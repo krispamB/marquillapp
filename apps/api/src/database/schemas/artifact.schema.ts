@@ -153,6 +153,20 @@ export class Artifact extends Document {
 
   @Prop()
   deletedAt?: Date;
+
+  /**
+   * Set when a purge claims the Artifact, before it deletes any object: from
+   * then on it cannot be restored.
+   */
+  @Prop()
+  purgeStartedAt?: Date;
+
+  /**
+   * Set once the purge has deleted the Artifact's objects and tombstoned its
+   * versions. It is no longer in Trash and counts nothing against storage.
+   */
+  @Prop()
+  purgedAt?: Date;
 }
 
 export const ArtifactSchema = SchemaFactory.createForClass(Artifact);

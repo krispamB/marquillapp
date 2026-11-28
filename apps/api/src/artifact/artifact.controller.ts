@@ -31,6 +31,7 @@ import {
   RefineArtifactDto,
   UpdateArtifactDto,
 } from './dto';
+import { TrashService } from './trash.service';
 import { VersionDeletionService } from './version-deletion.service';
 import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import { Throttle, minutes } from '@nestjs/throttler';
@@ -42,6 +43,7 @@ export class ArtifactController {
     private readonly generation: ArtifactGenerationService,
     private readonly library: LibraryArtifactService,
     private readonly versions: VersionDeletionService,
+    private readonly trash: TrashService,
   ) {}
 
   /**
@@ -90,6 +92,29 @@ export class ArtifactController {
       filters: result.filters,
       page: result.page,
       pages: result.pages,
+    };
+  }
+
+  // Declared before `:id`, which would otherwise capture `trash`.
+  @Get('trash')
+  async listTrash(@GetUser() user: User): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Trash retrieved successfully',
+      data: await this.trash.list(user._id.toString()),
+    };
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Post(':id/restore')
+  async restore(
+    @GetUser() user: User,
+    @Param('id') id: string,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Artifact restored successfully',
+      data: await this.trash.restore(user._id.toString(), id),
     };
   }
 
