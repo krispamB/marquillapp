@@ -54,7 +54,7 @@ export default function ArtifactDocumentVersions({
     <section className="mq-card mq-document-versions" id="versions" aria-labelledby="document-versions-title">
       <div className="mq-card-heading">
         <span className="mq-title" id="document-versions-title">Version storage</span>
-        <span className="mq-mono">{storedCount} {storedCount === 1 ? "version" : "versions"} stored</span>
+        <span className="mq-storage-count">{storedCount} {storedCount === 1 ? "version" : "versions"} stored</span>
       </div>
       <p className="mq-studio-refine-note">The Current Version and versions used by a scheduled or published post are kept.</p>
       {sorted.map((version) => {

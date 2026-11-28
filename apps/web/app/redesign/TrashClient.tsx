@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Trash2 } from "lucide-react";
+import { useAuth } from "@clerk/nextjs";
+import { RefreshCw, RotateCcw } from "lucide-react";
 import RedesignShell from "./Shell";
 import { formatBytes } from "./formatBytes";
 import { fetchTrashArtifacts, restoreTrashArtifact } from "./storageRequests";
@@ -10,13 +11,29 @@ import type { TrashArtifactRow } from "./storageTypes";
 import { artifactTypeLabels } from "./ArtifactResponse";
 import type { ConnectedAccount, PaymentUsageResponse, SubscriptionTier, UserProfile } from "../lib/types";
 
-function formatPurgeDate(purgeAt: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(purgeAt));
+const DAY_MS = 86_400_000;
+/** Items this close to their purge date are called out. */
+const URGENT_DAYS = 7;
+
+function formatDate(iso: string) {
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(iso));
 }
+
+function formatDateTime(iso: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+}
+
+export function daysUntil(iso: string, now = Date.now()) {
+  return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / DAY_MS));
+}
+
+function purgeLabel(days: number) {
+  if (days <= 0) return "Deleted forever today";
+  if (days === 1) return "Deleted forever tomorrow";
+  return `Deleted forever in ${days} days`;
+}
+
+type Notice = { tone: "success" | "error"; text: string; href?: string };
 
 export default function TrashClient({
   user,
@@ -34,38 +51,59 @@ export default function TrashClient({
   const [selectedAccountId, setSelectedAccountId] = useState(primaryAccountId ?? connectedAccounts[0]?.id);
   const [items, setItems] = useState<TrashArtifactRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // Days left are counted from when the list was loaded, so they stay stable between renders.
+  const [now, setNow] = useState(() => Date.now());
 
   const loadTrash = useCallback(async () => {
     setIsLoading(true);
-    setError(null);
+    setLoadFailed(false);
     try {
-      setItems(await fetchTrashArtifacts());
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Trash could not be loaded.");
+      const rows = await fetchTrashArtifacts();
+      // Soonest to be deleted first, so nothing expires unnoticed.
+      setItems([...rows].sort((a, b) => new Date(a.purgeAt).getTime() - new Date(b.purgeAt).getTime()));
+      setNow(Date.now());
+    } catch {
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
+  // Wait for Clerk, so the first request carries a fresh session token. On a
+  // direct load the session cookie may already have expired.
+  const { isLoaded: authLoaded } = useAuth();
   useEffect(() => {
+    if (!authLoaded) return;
     const timer = window.setTimeout(() => void loadTrash(), 0);
     return () => window.clearTimeout(timer);
-  }, [loadTrash]);
+  }, [authLoaded, loadTrash]);
 
-  async function restore(artifactId: string) {
-    setRestoringId(artifactId);
-    setError(null);
+  async function restore(item: TrashArtifactRow) {
+    const name = item.title?.trim() || artifactTypeLabels[item.type];
+    setRestoringId(item.id);
+    setNotice(null);
     try {
-      await restoreTrashArtifact(artifactId);
-      setItems((current) => current.filter((item) => item.id !== artifactId));
+      await restoreTrashArtifact(item.id);
+      setItems((current) => current.filter((row) => row.id !== item.id));
+      setNotice({ tone: "success", text: `Restored “${name}”.`, href: `/artifacts/${encodeURIComponent(item.id)}` });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "This artifact could not be restored.");
+      const message = reason instanceof Error && reason.message ? reason.message : "";
+      setNotice({
+        tone: "error",
+        text: /not found|404/i.test(message)
+          ? `“${name}” was already removed and can't be restored.`
+          : `“${name}” couldn't be restored. Try again.`,
+      });
+      void loadTrash();
     } finally {
       setRestoringId(null);
     }
   }
+
+  const totalBytes = items.reduce((sum, item) => sum + item.bytes, 0);
 
   return (
     <RedesignShell
@@ -79,50 +117,99 @@ export default function TrashClient({
       title="Trash"
       topbar={{ back: { href: "/settings/storage", label: "Back to storage" } }}
     >
-      <div className="mq-page-heading mq-page-heading-compact">
-        <div>
-          <span className="mq-eyebrow">Recover or review</span>
-          <h1 className="mq-h1-dup">Trash</h1>
-          <p>Deleted artifacts stay here for 30 days, then their stored files are removed.</p>
+      <div className="mq-storage-page">
+        <div className="mq-page-heading mq-page-heading-compact">
+          <div>
+            <span className="mq-eyebrow">Storage</span>
+            <h1 className="mq-h1-dup">Trash</h1>
+            <p>Deleted artifacts stay here for 30 days, then they&apos;re deleted forever. Until then, their files count toward your storage. <Link href="/settings/storage">See storage</Link></p>
+          </div>
         </div>
-      </div>
 
-      {error ? <div className="mq-alert mq-alert-error" role="alert">{error}</div> : null}
-      {isLoading ? <div className="mq-alert">Loading trash…</div> : null}
-
-      <section className="mq-card mq-settings-card">
-        <div className="mq-card-heading">
-          <span className="mq-title"><Trash2 size={16} /> Trashed artifacts</span>
-          {error ? null : <span className="mq-mono">{items.length} {items.length === 1 ? "item" : "items"}</span>}
+        <div className="mq-storage-live" aria-live="polite">
+          {notice ? (
+            <div className={`mq-alert ${notice.tone === "success" ? "mq-alert-success" : "mq-alert-error"} mq-storage-notice`}>
+              <span>{notice.text}</span>
+              {notice.href ? <Link href={notice.href}>Open it</Link> : null}
+            </div>
+          ) : null}
         </div>
-        {!isLoading && !error && !items.length ? (
-          <p className="mq-empty">Trash is empty.</p>
-        ) : null}
-        {items.map((item) => (
-          <div key={item.id} className="mq-setting-row mq-trash-row">
-            <span className="mq-storage-artifact-copy">
-              <strong>{item.title?.trim() || artifactTypeLabels[item.type]}</strong>
-              <small>
-                {item.bytes > 0
-                  ? `Frees ${formatBytes(item.bytes)} on ${formatPurgeDate(item.purgeAt)}`
-                  : `Removed on ${formatPurgeDate(item.purgeAt)}`}
-              </small>
-            </span>
-            <button
-              type="button"
-              className="mq-secondary-button mq-button-small"
-              disabled={restoringId === item.id}
-              onClick={() => void restore(item.id)}
-            >
-              {restoringId === item.id ? "Restoring…" : "Restore"}
+
+        {loadFailed ? (
+          <div className="mq-alert mq-alert-error mq-storage-error" role="alert">
+            <span>We couldn&apos;t load Trash. Check your connection and try again.</span>
+            <button type="button" className="mq-secondary-button mq-button-small" onClick={() => void loadTrash()}>
+              <RefreshCw size={14} aria-hidden="true" /> Try again
             </button>
           </div>
-        ))}
-      </section>
+        ) : null}
 
-      <p className="mq-storage-trash-footnote">
-        <Link href="/settings">Back to settings</Link>
-      </p>
+        <section className="mq-card mq-storage-card" aria-labelledby="trash-title" aria-busy={isLoading}>
+          <div className="mq-card-heading">
+            <h2 id="trash-title" className="mq-title">In Trash</h2>
+            {!isLoading && !loadFailed && items.length ? (
+              <span className="mq-storage-count">
+                {items.length} {items.length === 1 ? "item" : "items"}
+                {totalBytes > 0 ? ` · ${formatBytes(totalBytes)}` : ""}
+              </span>
+            ) : null}
+          </div>
+
+          {isLoading && !items.length ? (
+            <div className="mq-storage-card-body" role="status">
+              <span className="mq-sr-only">Loading Trash…</span>
+              <span className="mq-skeleton-line is-wide" />
+              <span className="mq-skeleton-line" />
+              <span className="mq-skeleton-line is-wide" />
+            </div>
+          ) : null}
+
+          {!isLoading && !loadFailed && !items.length ? (
+            <p className="mq-empty">Trash is empty. Artifacts you delete will wait here for 30 days.</p>
+          ) : null}
+
+          {items.length ? (
+            <ul className="mq-storage-list">
+              {items.map((item) => {
+                const name = item.title?.trim() || artifactTypeLabels[item.type];
+                const days = daysUntil(item.purgeAt, now);
+                const urgent = days <= URGENT_DAYS;
+                return (
+                  <li key={item.id} className={`mq-storage-row${urgent ? " is-urgent" : ""}`}>
+                    <span className="mq-storage-row-copy">
+                      <span className="mq-storage-row-title">{name}</span>
+                      <small>
+                        {urgent ? <span className="mq-sr-only">Expiring soon: </span> : null}
+                        <time
+                          dateTime={item.purgeAt}
+                          title={`Deleted forever ${formatDateTime(item.purgeAt)}`}
+                          className={`mq-nowrap${urgent ? " mq-storage-urgent" : ""}`}
+                        >
+                          {purgeLabel(days)}
+                        </time>
+                        {" · "}
+                        <span className="mq-nowrap">{item.bytes > 0 ? `uses ${formatBytes(item.bytes)}` : "no stored files"}</span>
+                        {" · "}
+                        <span className="mq-nowrap">deleted {formatDate(item.deletedAt)}</span>
+                      </small>
+                    </span>
+                    <button
+                      type="button"
+                      className="mq-secondary-button mq-button-small mq-storage-row-action"
+                      disabled={restoringId !== null}
+                      onClick={() => void restore(item)}
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                      {restoringId === item.id ? "Restoring…" : "Restore"}
+                      <span className="mq-sr-only"> {name}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </section>
+      </div>
     </RedesignShell>
   );
 }

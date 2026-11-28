@@ -217,6 +217,10 @@ export default function BillingRedesignClient({
               <StorageMeter
                 usedBytes={storage.usedBytes}
                 limitBytes={storage.limitBytes}
+                overQuota={storage.overQuota}
+                trashBytes={storage.trashBytes}
+                legend={false}
+                title="Storage"
                 compact
               />
             </div>
