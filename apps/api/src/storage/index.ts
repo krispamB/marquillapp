@@ -6,5 +6,6 @@ export * from './stored-size';
 export * from './object-keys';
 export * from './trash-retention';
 export * from './artifact-objects.service';
+export * from './artifact-purge.service';
 export * from './document-object-store';
 export * from './dto';
