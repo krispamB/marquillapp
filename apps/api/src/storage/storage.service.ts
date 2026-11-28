@@ -54,6 +54,9 @@ const DOCUMENT_KEY_FIELDS = [
 /** How often `reconcileUser` retries a counter that moved under it. */
 const RECONCILE_ATTEMPTS = 3;
 
+/** How many users `reconcileAll` reconciles at once. */
+const RECONCILE_BATCH_SIZE = 10;
+
 const isDuplicateKeyError = (error: unknown): boolean =>
   typeof error === 'object' &&
   error !== null &&
@@ -268,6 +271,49 @@ export class StorageService {
     throw new Error(
       `The storage counter of user ${userId} kept changing during reconcile; try again`,
     );
+  }
+
+  /**
+   * Every user who may store anything or already has a counter: owners of a
+   * DOCUMENT Artifact (Trash included), and users with a `storage_usages` row.
+   */
+  async listUserIds(): Promise<string[]> {
+    const [owners, counted]: unknown[][] = await Promise.all([
+      this.artifactModel.distinct('user', { type: ArtifactType.DOCUMENT }),
+      this.storageUsageModel.distinct('userId'),
+    ]);
+    return [...new Set([...owners, ...counted].map(String))];
+  }
+
+  /**
+   * `reconcileUser` with `apply` for every user of `listUserIds`, a batch at a
+   * time. One user's failure is logged and counted, and the rest still run.
+   */
+  async reconcileAll(): Promise<{
+    users: number;
+    corrected: number;
+    failed: number;
+  }> {
+    const userIds = await this.listUserIds();
+    let corrected = 0;
+    let failed = 0;
+    for (let i = 0; i < userIds.length; i += RECONCILE_BATCH_SIZE) {
+      const batch = userIds.slice(i, i + RECONCILE_BATCH_SIZE);
+      await Promise.all(
+        batch.map(async (userId) => {
+          try {
+            const result = await this.reconcileUser(userId, { apply: true });
+            if (result.driftBytes !== 0) corrected += 1;
+          } catch (error: unknown) {
+            failed += 1;
+            this.logger.error(
+              `storage.reconcile_failed user=${userId}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+        }),
+      );
+    }
+    return { users: userIds.length, corrected, failed };
   }
 
   /** Sets `usedBytes` only if it still holds `expected` (`null`: no row yet). */

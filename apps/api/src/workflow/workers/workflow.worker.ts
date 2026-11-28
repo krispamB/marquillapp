@@ -49,6 +49,7 @@ import {
 } from './worker-shutdown';
 import { workflowWorkerOptions } from './workflow-worker-options';
 import { ArtifactObjectsService } from '../../storage/artifact-objects.service';
+import { StorageService } from '../../storage/storage.service';
 import { ArtifactPurgeService } from '../../storage/artifact-purge.service';
 import { readTrashRetentionDays } from '../../storage/trash-retention';
 import { StorageMaintenanceQueue } from '../storage-maintenance.queue';
@@ -256,7 +257,7 @@ async function bootstrapWorker() {
     );
   });
 
-  // One job at a time, so a purge and a reconcile never overlap.
+  // One job at a time in this process, so its purge and reconcile don't overlap.
   const storageMaintenanceWorker = new Worker(
     STORAGE_MAINTENANCE_QUEUE_NAME,
     async (job: Job) => {
@@ -264,6 +265,7 @@ async function bootstrapWorker() {
         await processStorageMaintenanceJob(job, {
           purge: app.get(ArtifactPurgeService),
           objects: app.get(ArtifactObjectsService),
+          storage: app.get(StorageService),
           retentionDays: trashRetentionDays,
           logger,
         });

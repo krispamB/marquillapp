@@ -2,10 +2,7 @@ import type { StorageReconcileResult } from '../storage/storage.service';
 
 /** What the backfill needs, narrowed so it runs without Nest. */
 export interface StorageBackfillStore {
-  /**
-   * Every user who may store anything or already has a counter: owners of a
-   * DOCUMENT Artifact (Trash included), and users with a `storage_usages` row.
-   */
+  /** `StorageService.listUserIds`. */
   listUserIds(): Promise<string[]>;
   reconcileUser(
     userId: string,
