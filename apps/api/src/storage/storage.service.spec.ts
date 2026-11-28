@@ -209,6 +209,34 @@ describe('StorageService', () => {
       );
     });
 
+    it('should write nothing on a repeat run once every version is measured and the counter matches', async () => {
+      mocks.artifactModel.find.mockReturnValue(
+        mocks.lean([
+          {
+            _id: artifactId,
+            versions: [
+              {
+                version: 1,
+                status: VersionStatus.READY,
+                content: documentContent('a/1'),
+                sizeBytes: 3_000,
+              },
+            ],
+          },
+        ]),
+      );
+      mocks.storageUsageModel.findOne.mockReturnValue(
+        mocks.lean({ usedBytes: 3_000, reservedBytes: 0 }),
+      );
+
+      await expect(
+        service.reconcileUser(userId, { apply: true }),
+      ).resolves.toMatchObject({ driftBytes: 0, versionsMeasured: 0 });
+      expect(mocks.objects.sizeOf).not.toHaveBeenCalled();
+      expect(mocks.artifactModel.updateOne).not.toHaveBeenCalled();
+      expect(mocks.storageUsageModel.updateOne).not.toHaveBeenCalled();
+    });
+
     it('should recompute when a promotion moved the counter meanwhile', async () => {
       mocks.storageUsageModel.findOne
         .mockReturnValueOnce(mocks.lean({ usedBytes: 3_000 }))
