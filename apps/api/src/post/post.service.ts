@@ -327,6 +327,10 @@ export class PostService {
       );
       const channelPostId = response.headers.get('x-restli-id');
       if (channelPostId) post.channelPostId = channelPostId;
+      // The hold's lease is wall-clock: a process paused past it may have
+      // lost the hold during the LinkedIn call. Never save PUBLISHED against
+      // a version deleted meanwhile; that Post fails instead.
+      await fence();
       post.status = PostStatus.PUBLISHED;
       post.publishedAt = new Date();
       post.failureReason = undefined;
@@ -1018,13 +1022,14 @@ export class PostService {
       );
     }
 
-    return this.holdingPin(post, () =>
+    return this.holdingPin(post, (fence) =>
       this.enqueuePinnedPost(
         user,
         post,
         scheduledDate,
         delay,
         isFirstTimeSchedule,
+        fence,
       ),
     );
   }
@@ -1035,6 +1040,7 @@ export class PostService {
     scheduledDate: Date,
     delay: number,
     isFirstTimeSchedule: boolean,
+    fence: PinFence,
   ): Promise<Post> {
     const scheduledJob = await this.scheduleQueue.queue.getJob(
       post._id.toString(),
@@ -1071,6 +1077,16 @@ export class PostService {
           }
         }
       }
+      throw error;
+    }
+
+    // As for publish: never save SCHEDULED against a version deleted while
+    // a paused process had lost its hold. Withdraw the job and leave the Post as it was.
+    try {
+      await fence();
+    } catch (error) {
+      const job = await this.scheduleQueue.queue.getJob(post._id.toString());
+      await job?.remove();
       throw error;
     }
 
@@ -1421,8 +1437,9 @@ export class PostService {
       throw error;
     }
 
+    let finished = false;
     const renewal = setInterval(() => {
-      this.renewPinHold(hold).catch((error: unknown) => {
+      this.renewPinHold(hold, () => !finished).catch((error: unknown) => {
         this.logger.warn(
           `Could not renew the pin hold of post ${String(post._id)}: ${error instanceof Error ? error.message : String(error)}`,
         );
@@ -1432,6 +1449,7 @@ export class PostService {
     try {
       return await work(() => this.renewPinHold(hold));
     } finally {
+      finished = true;
       clearInterval(renewal);
       try {
         await this.releasePinHold(hold);
@@ -1494,7 +1512,10 @@ export class PostService {
    * tombstoned or the hold removed), takes a new one, which fails if the
    * version has no content any more.
    */
-  private async renewPinHold(hold: PinHoldRef): Promise<void> {
+  private async renewPinHold(
+    hold: PinHoldRef,
+    mayReacquire: () => boolean = () => true,
+  ): Promise<void> {
     const renewed = await this.artifactModel.updateOne(
       {
         _id: hold.artifact,
@@ -1523,6 +1544,9 @@ export class PostService {
       },
     );
     if (renewed.matchedCount === 1) return;
+    // A renewal that was already running when `work` ended finds the hold
+    // released; taking a new one would leave it behind until it expired.
+    if (!mayReacquire()) return;
     await this.acquirePinHold(hold);
   }
 
