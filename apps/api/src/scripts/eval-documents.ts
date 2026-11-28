@@ -20,12 +20,12 @@
  * The runs belong to a dedicated Mongo-only user (`eval@marquill.internal`,
  * no `clerkId`, nothing in Clerk). It gets an active Subscription row (no
  * Paddle or Polar id) on the Tier with the most credits, and before each
- * launch the script zeroes that one user's `credits` Usage, so credit gating
- * never stops the 20 runs, including the worker's own check when it starts
+ * launch the script zeroes that one user's `credits` Usage and storage
+ * counter, so neither gate ever stops the 20 runs, including the worker's own check when it starts
  * the next queued run. Research is off for every run.
  *
  * `--cleanup` runs nothing: it deletes that user's Subscription and `credits`
- * Usage rows and exits. The User and its artifacts, runs and diagnostics stay.
+ * Usage rows, zeroes its storage counter, and exits. The User and its artifacts, runs and diagnostics stay.
  */
 import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
@@ -50,7 +50,7 @@ async function run(): Promise<boolean> {
       const cleaned = await cleanupEvalDeps(app);
       console.log(
         cleaned.found
-          ? `Removed ${cleaned.subscriptionsDeleted} subscription(s) and ${cleaned.creditUsageDeleted} credits usage row(s) for ${EVAL_USER_EMAIL}.`
+          ? `Removed ${cleaned.subscriptionsDeleted} subscription(s) and ${cleaned.creditUsageDeleted} credits usage row(s), and reset ${cleaned.storageBytesReset} storage bytes, for ${EVAL_USER_EMAIL}.`
           : `No user ${EVAL_USER_EMAIL}: nothing to clean up.`,
       );
       return true;

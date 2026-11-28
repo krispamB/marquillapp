@@ -15,6 +15,7 @@ const makeStore = (overrides: Partial<EvalAccountStore> = {}) => {
     createUser: jest.fn().mockResolvedValue('new-user'),
     upsertSubscription: jest.fn().mockResolvedValue(undefined),
     deleteCreditUsage: jest.fn().mockResolvedValue(undefined),
+    resetStorage: jest.fn().mockResolvedValue(0),
     ...overrides,
   };
   return store;
@@ -130,6 +131,7 @@ describe('cleanupEvalAccount', () => {
     findUserIdByEmail: jest.fn().mockResolvedValue('eval-user'),
     deleteSubscriptions: jest.fn().mockResolvedValue(1),
     deleteCreditUsage: jest.fn().mockResolvedValue(3),
+    resetStorage: jest.fn().mockResolvedValue(2048),
     ...overrides,
   });
 
@@ -141,10 +143,12 @@ describe('cleanupEvalAccount', () => {
     expect(store.findUserIdByEmail).toHaveBeenCalledWith(EVAL_USER_EMAIL);
     expect(store.deleteSubscriptions).toHaveBeenCalledWith('eval-user');
     expect(store.deleteCreditUsage).toHaveBeenCalledWith('eval-user');
+    expect(store.resetStorage).toHaveBeenCalledWith('eval-user');
     expect(result).toEqual({
       found: true,
       subscriptionsDeleted: 1,
       creditUsageDeleted: 3,
+      storageBytesReset: 2048,
     });
   });
 
@@ -161,6 +165,7 @@ describe('cleanupEvalAccount', () => {
       found: false,
       subscriptionsDeleted: 0,
       creditUsageDeleted: 0,
+      storageBytesReset: 0,
     });
   });
 });
