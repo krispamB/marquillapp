@@ -1,13 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+// The schema files, not the barrel: every module that injects
+// FeatureGatingService loads this file, and its specs mock the barrel.
 import {
   Artifact,
   ArtifactType,
-  StorageUsage,
   StoredObject,
   VersionStatus,
-} from '../database/schemas';
+} from '../database/schemas/artifact.schema';
+import { StorageUsage } from '../database/schemas/storage-usage.schema';
 import { headFile } from '../s3';
 import { sumSizes } from './stored-size';
 

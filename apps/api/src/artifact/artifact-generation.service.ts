@@ -53,6 +53,7 @@ export class ArtifactGenerationService {
     // after doing work.
     await this.featureGating.assertLaunch(userId, {
       withResearch: input.withResearch,
+      artifactType: input.type,
     });
 
     // The run's id is chosen here so the in-flight slot is taken, over the
@@ -94,8 +95,17 @@ export class ArtifactGenerationService {
     feedback: string,
     designSystemId?: string,
   ): Promise<RefineLaunchResult> {
-    // A refine reuses the run's research, so only the headroom is gated.
-    await this.featureGating.assertLaunch(userId, { withResearch: false });
+    // A refine reuses the run's research, so only the headroom is gated, and
+    // storage too for a DOCUMENT, whose type is read first for that (and a
+    // missing artifact is its 404).
+    const artifactType = await this.artifactService.readOwnedType(
+      userId,
+      artifactId,
+    );
+    await this.featureGating.assertLaunch(userId, {
+      withResearch: false,
+      artifactType,
+    });
 
     const runId = new Types.ObjectId().toString();
     await this.inflight.reserve(userId, runId);

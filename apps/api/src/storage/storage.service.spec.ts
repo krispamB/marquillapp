@@ -1,21 +1,10 @@
 jest.mock('../s3', () => ({ headFile: jest.fn() }), { virtual: true });
-jest.mock(
-  '../database/schemas',
-  () => ({
-    Artifact: { name: 'Artifact' },
-    StorageUsage: { name: 'StorageUsage' },
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-    VersionStatus: {
-      GENERATING: 'GENERATING',
-      READY: 'READY',
-      FAILED: 'FAILED',
-    },
-  }),
-  { virtual: true },
-);
 
 import { Types } from 'mongoose';
-import { ArtifactType, VersionStatus } from '../database/schemas';
+import {
+  ArtifactType,
+  VersionStatus,
+} from '../database/schemas/artifact.schema';
 import { headFile } from '../s3';
 import { StorageService } from './storage.service';
 

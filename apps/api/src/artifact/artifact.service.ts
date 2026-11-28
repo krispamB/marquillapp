@@ -359,6 +359,32 @@ export class ArtifactService implements ArtifactWriter {
     };
   }
 
+  /**
+   * The type of a live artifact the user owns; a missing, deleted or foreign
+   * one is a 404. Read before a refine is gated, which depends on the type.
+   */
+  async readOwnedType(
+    userId: string,
+    artifactId: string,
+  ): Promise<ArtifactType> {
+    const artifact = Types.ObjectId.isValid(artifactId)
+      ? await this.artifactModel
+          .findOne(
+            {
+              _id: new Types.ObjectId(artifactId),
+              user: new Types.ObjectId(userId),
+              deletedAt: { $exists: false },
+            },
+            { type: 1 },
+          )
+          .lean()
+      : null;
+    if (!artifact) {
+      throw new NotFoundException(`Artifact ${artifactId} not found`);
+    }
+    return artifact.type;
+  }
+
   /** The refine's base is the Current Version recorded when it was appended. */
   async readRefineInput(
     artifactId: string,
