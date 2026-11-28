@@ -323,21 +323,9 @@ export default function ArtifactStudioClient({
             ) : null}
 
             {creationLimitError ? (
-              <FeatureLimitNotice error={creationLimitError} title="Storage full" />
+              <FeatureLimitNotice error={creationLimitError} />
             ) : creationError ? (
               <div className="mq-artifact-create-error" role="alert">{creationError}</div>
-            ) : documentBlockedSelected ? (
-              <FeatureLimitNotice
-                error={new FeatureLimitExceededError({
-                  code: "FEATURE_LIMIT_EXCEEDED",
-                  feature: "storage_bytes",
-                  limit: storageSummary?.limitBytes ?? 0,
-                  currentUsage: storageSummary?.usedBytes ?? 0,
-                  tier: { id: "", name: subscription?.name ?? user.tier?.name ?? "Current" },
-                  upgradeHint: "Your storage is full. Delete old versions or upgrade for more space.",
-                })}
-                title="Storage full"
-              />
             ) : null}
           </form>
 

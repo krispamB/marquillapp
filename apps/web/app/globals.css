@@ -1213,18 +1213,18 @@ html[data-theme="dark"] .mq-studio-refine-submit:disabled { background: var(--ca
 .mq-storage-artifact-copy a:hover strong { color: var(--accent-ink); }
 .mq-storage-artifact-copy small { color: var(--ink-500); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
 .mq-storage-banner { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 var(--gap-section); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink-700); font-size: var(--fs-sm); }
-.mq-storage-banner.is-full { border-color: rgba(229,72,77,.28); background: var(--neg-bg); color: var(--ink-800); }
+.mq-storage-banner.is-full { border-color: rgba(229,72,77,.25); background: var(--neg-bg); color: var(--ink-800); }
 .mq-storage-banner-icon { display: inline-flex; flex: none; margin-top: 2px; color: var(--ink-500); }
 .mq-storage-banner.is-full .mq-storage-banner-icon { color: var(--neg); }
 .mq-storage-banner-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .mq-storage-banner-copy strong { color: var(--ink-900); font-size: var(--fs-sm); }
-.mq-storage-gate { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid rgba(229,72,77,.28); border-radius: var(--r-md); background: var(--neg-bg); color: var(--ink-800); }
+.mq-storage-gate { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid rgba(229,72,77,.25); border-radius: var(--r-md); background: var(--neg-bg); color: var(--ink-800); }
 .mq-storage-gate-icon { display: inline-flex; flex: none; color: var(--neg); }
 .mq-storage-gate-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 180px; }
 .mq-storage-gate-copy strong { font-size: var(--fs-sm); }
 .mq-storage-gate-copy span { color: var(--ink-700); font-size: var(--fs-xs); }
 .mq-document-versions { margin-top: var(--gap-section); }
-.mq-version-tag { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-600); font-size: var(--fs-2xs); font-weight: 600; }
+.mq-version-tag { margin-left: 8px; padding: 2px 8px; border-radius: var(--r-full); background: var(--surface-2); color: var(--ink-600); font-size: var(--fs-2xs); font-weight: 600; }
 .mq-billing-storage-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-faint); }
 .mq-storage-trash-footnote { margin-top: 12px; font-size: var(--fs-xs); }
 .mq-storage-trash-footnote a { color: var(--accent-ink); font-weight: 600; text-decoration: none; }

@@ -215,6 +215,17 @@ export default function ArtifactConversationClient({
     return response.data;
   }, [artifactId]);
 
+  const reloadVersionSummaries = useCallback(async () => {
+    const detail = await readArtifact(undefined, true);
+    setVersionSummaries(detail.versions ?? []);
+    setCurrentVersionNumber(detail.currentVersion);
+    try {
+      setStorageSummary(await fetchStorageSummary());
+    } catch {
+      // Keep the version list in sync even when storage totals fail.
+    }
+  }, [readArtifact]);
+
   const handleArtifactReady = useCallback(async (
     version: number,
     credits: number,
@@ -234,11 +245,13 @@ export default function ArtifactConversationClient({
       } : await readArtifact(version);
       appendArtifact(artifact, credits);
       setLoadError(null);
+      // A new document version changes the version list and the storage totals.
+      if (artifact.type === "DOCUMENT") void reloadVersionSummaries().catch(() => undefined);
     } finally {
       setActiveRunId(undefined);
       replaceUrlWithoutNavigation(cleanArtifactUrl);
     }
-  }, [appendArtifact, cleanArtifactUrl, readArtifact]);
+  }, [appendArtifact, cleanArtifactUrl, readArtifact, reloadVersionSummaries]);
 
   const handleTerminalFailure = useCallback(() => {
     // Keep ?run= in the URL so refresh can replay the retained terminal reason.
@@ -352,17 +365,6 @@ export default function ArtifactConversationClient({
     if (!isHydrated || window.location.hash !== "#versions") return;
     document.getElementById("versions")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [isHydrated, versionSummaries.length]);
-
-  const reloadVersionSummaries = useCallback(async () => {
-    const detail = await readArtifact(undefined, true);
-    setVersionSummaries(detail.versions ?? []);
-    setCurrentVersionNumber(detail.currentVersion);
-    try {
-      setStorageSummary(await fetchStorageSummary());
-    } catch {
-      // Keep the version list in sync even when storage totals fail.
-    }
-  }, [readArtifact]);
 
   const responses = useMemo(
     () => entries.filter((entry): entry is Extract<ConversationEntry, { role: "assistant" }> => entry.role === "assistant"),
@@ -724,21 +726,9 @@ export default function ArtifactConversationClient({
               </div>
             </form>
             {refineLimitError ? (
-              <FeatureLimitNotice error={refineLimitError} title="Storage full" />
+              <FeatureLimitNotice error={refineLimitError} />
             ) : refineError ? (
               <p className="mq-studio-refine-error" role="alert">{refineError}</p>
-            ) : documentStorageBlocked ? (
-              <FeatureLimitNotice
-                error={new FeatureLimitExceededError({
-                  code: "FEATURE_LIMIT_EXCEEDED",
-                  feature: "storage_bytes",
-                  limit: storageSummary?.limitBytes ?? 0,
-                  currentUsage: storageSummary?.usedBytes ?? 0,
-                  tier: { id: "", name: subscription?.name ?? user.tier?.name ?? "Current" },
-                  upgradeHint: "Your storage is full. Delete old versions or upgrade for more space.",
-                })}
-                title="Storage full"
-              />
             ) : null}
             <p className="mq-studio-refine-note">Every reply creates a new version of this artifact.</p>
           </div>

@@ -46,6 +46,7 @@ export default function ArtifactVersionDeleteModal({
               : "This version's stored files will be removed."}
           </p>
           <p>The version stays in history without its files. This cannot be undone.</p>
+          <p>The Current Version and versions used by a scheduled or published post are kept.</p>
           {error ? <p className="mq-delete-error" role="alert">{error}</p> : null}
           <div className="mq-delete-actions">
             <button type="button" className="mq-secondary-button" onClick={onClose} disabled={isDeleting}>Keep version</button>

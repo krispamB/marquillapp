@@ -93,9 +93,9 @@ export default function TrashClient({
       <section className="mq-card mq-settings-card">
         <div className="mq-card-heading">
           <span className="mq-title"><Trash2 size={16} /> Trashed artifacts</span>
-          <span className="mq-mono">{items.length} items</span>
+          {error ? null : <span className="mq-mono">{items.length} {items.length === 1 ? "item" : "items"}</span>}
         </div>
-        {!isLoading && !items.length ? (
+        {!isLoading && !error && !items.length ? (
           <p className="mq-empty">Trash is empty.</p>
         ) : null}
         {items.map((item) => (

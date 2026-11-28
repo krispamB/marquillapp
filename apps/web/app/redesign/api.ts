@@ -60,14 +60,8 @@ export async function readApi<T>(input: string, init: RequestInit = {}) {
     }
   }
   if (!response.ok) {
-    const limitPayload = isFeatureLimitError(payload)
-      ? payload
-      : payload && typeof payload === "object" && "message" in payload
-        && isFeatureLimitError((payload as { message?: unknown }).message)
-        ? (payload as { message: Partial<FeatureLimitErrorResponse> & { code: "FEATURE_LIMIT_EXCEEDED" } }).message
-        : null;
-    if (limitPayload) {
-      throw new FeatureLimitExceededError(normalizeFeatureLimitError(limitPayload));
+    if (isFeatureLimitError(payload)) {
+      throw new FeatureLimitExceededError(normalizeFeatureLimitError(payload));
     }
     const message =
       payload && typeof payload === "object" && payload !== null && "message" in payload

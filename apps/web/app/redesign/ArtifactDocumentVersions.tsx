@@ -39,10 +39,14 @@ export default function ArtifactDocumentVersions({
           ? reason.message
           : "This version could not be deleted.";
       setDeleteError(message);
+      // Already deleted elsewhere: refresh so the row drops its Delete button.
+      if (reason instanceof ApiRequestError && reason.status === 404) onChanged();
     } finally {
       setIsDeleting(false);
     }
   }
+
+  const storedCount = sorted.filter((version) => typeof version.sizeBytes === "number" && !version.contentDeletedAt).length;
 
   if (!sorted.length) return null;
 
@@ -50,8 +54,9 @@ export default function ArtifactDocumentVersions({
     <section className="mq-card mq-document-versions" id="versions" aria-labelledby="document-versions-title">
       <div className="mq-card-heading">
         <span className="mq-title" id="document-versions-title">Version storage</span>
-        <span className="mq-mono">{sorted.length} versions</span>
+        <span className="mq-mono">{storedCount} {storedCount === 1 ? "version" : "versions"} stored</span>
       </div>
+      <p className="mq-studio-refine-note">The Current Version and versions used by a scheduled or published post are kept.</p>
       {sorted.map((version) => {
         const isCurrent = version.version === currentVersion;
         const tombstoned = Boolean(version.contentDeletedAt);

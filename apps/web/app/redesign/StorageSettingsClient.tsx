@@ -96,7 +96,7 @@ export default function StorageSettingsClient({
                   </Link>
                   <small>
                     {formatBytes(artifact.bytes)}
-                    {artifact.versionCount > 0 ? ` · ${artifact.versionCount} versions stored` : null}
+                    {artifact.versionCount > 0 ? ` · ${artifact.versionCount} ${artifact.versionCount === 1 ? "version" : "versions"} stored` : null}
                   </small>
                 </span>
                 {artifact.deletableVersionCount > 0 ? (
