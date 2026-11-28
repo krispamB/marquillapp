@@ -21,6 +21,9 @@ jest.mock(
   () => ({ DesignSystemsService: class {} }),
   { virtual: true },
 );
+jest.mock('../storage/storage.service', () => ({ StorageService: class {} }), {
+  virtual: true,
+});
 jest.mock(
   'src/workflow/workflow-run.service',
   () => ({ WorkflowRunService: class {} }),
@@ -58,6 +61,7 @@ const makeService = () => {
       postModel as never,
       workflowRuns as never,
       designSystems as never,
+      { add: jest.fn() } as never,
     ),
     artifactModel,
     postModel,
@@ -353,7 +357,7 @@ describe('ArtifactService library API', () => {
       expect(detail).not.toHaveProperty('currentVersion');
     });
 
-    it('returns the DOCUMENT allowlist with the pin, its name and a signed PDF URL, and no HTML key or hash', async () => {
+    it('returns the DOCUMENT allowlist with the pin, its name, a signed PDF URL and every version size, and no object key or hash', async () => {
       jest.useFakeTimers().setSystemTime(new Date('2026-07-03T00:00:00.000Z'));
       const { service, artifactModel, designSystems } = makeService();
       const createdAt = new Date('2026-07-01T00:00:00.000Z');
@@ -374,6 +378,11 @@ describe('ArtifactService library API', () => {
             createdAt,
             editedAt,
             refineFeedback: 'Make it sharper',
+            storedObjects: [
+              { key: 'artifacts/deck/1/source.html', sizeBytes: 2_000 },
+              { key: 'artifacts/deck/1/document.pdf', sizeBytes: 98_000 },
+            ],
+            sizeBytes: 100_000,
           },
         ],
       };
@@ -409,6 +418,8 @@ describe('ArtifactService library API', () => {
             createdAt,
             editedAt,
             refineFeedback: 'Make it sharper',
+            // The size, never the object keys.
+            sizeBytes: 100_000,
           },
         ],
       });

@@ -28,6 +28,7 @@ import { DocumentRendererService } from '../../document-render/document-renderer
 import { FontInlinerService } from '../../document-render/font-inliner.service';
 import { DesignSystemsService } from '../../design-system/design-systems.service';
 import { findFile, uploadFile } from '../../s3';
+import { createDocumentObjectStore } from '../../storage/document-object-store';
 import { CreditMeterService } from '../../feature-gating/credit-meter.service';
 import { FeatureGatingService } from '../../feature-gating/feature-gating.service';
 import { InflightRunLimiter } from '../inflight-run-limiter';
@@ -75,12 +76,8 @@ async function bootstrapWorker() {
     designSystems: app.get(DesignSystemsService),
     renderer: app.get(DocumentRendererService),
     fonts: app.get(FontInlinerService),
-    objects: {
-      put: async (key, body, contentType) => {
-        await uploadFile(key, body, contentType);
-      },
-      get: findFile,
-    },
+    // HTML is stored gzipped and read back inflated.
+    objects: createDocumentObjectStore({ upload: uploadFile, find: findFile }),
     creditMeter: app.get(CreditMeterService),
     featureGating: app.get(FeatureGatingService),
     runs: app.get(WorkflowRunService),

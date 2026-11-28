@@ -10,3 +10,4 @@ export * from './artifact.schema';
 export * from './workflow-run.schema';
 export * from './run-candidate-source.schema';
 export * from './design-system.schema';
+export * from './storage-usage.schema';

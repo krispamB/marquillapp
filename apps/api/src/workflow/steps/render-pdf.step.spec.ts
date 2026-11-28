@@ -50,7 +50,10 @@ const PNG = new Uint8Array([137, 80, 78, 71]);
 const makeStep = () => {
   const renderer = { render: jest.fn() };
   const fonts = { inlineCss: jest.fn().mockResolvedValue(null) };
-  const objects = { put: jest.fn().mockResolvedValue(undefined) };
+  // The store reports the bytes it holds: here, the body as written.
+  const objects = {
+    put: jest.fn((_key: string, body: Buffer) => Promise.resolve(body.length)),
+  };
   const run = {
     runId: 'run-1',
     recordRenderAttempt: jest.fn().mockResolvedValue(undefined),
@@ -253,6 +256,23 @@ describe('renderPdfStep', () => {
           pageCount: 4,
           coverKey: 'artifacts/artifact-1/3/cover.png',
         },
+        // Each object's stored size, for promotion to count.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- an asymmetric matcher
+        storedObjects: expect.arrayContaining([
+          {
+            key: 'artifacts/artifact-1/3/candidate.html',
+            sizeBytes: Buffer.byteLength(CANDIDATE),
+          },
+          {
+            key: 'artifacts/artifact-1/3/source.html',
+            sizeBytes: Buffer.byteLength(SOURCE),
+          },
+          { key: 'artifacts/artifact-1/3/document.pdf', sizeBytes: PDF.length },
+          {
+            key: 'artifacts/artifact-1/3/cover.png',
+            sizeBytes: PNG.length,
+          },
+        ]),
       });
     });
 
@@ -340,7 +360,7 @@ describe('renderPdfStep', () => {
       const done = renderPdfStep(fixtures.state, ctx);
       await new Promise((resolve) => setImmediate(resolve));
 
-      const keys = mocks.objects.put.mock.calls.map(([key]) => key as string);
+      const keys = mocks.objects.put.mock.calls.map(([key]) => key);
       expect(keys).toContain('artifacts/artifact-1/3/document.pdf');
       expect(keys).toContain('artifacts/artifact-1/3/cover.png');
       releasePdf();

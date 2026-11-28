@@ -27,6 +27,9 @@ jest.mock(
   () => ({ DesignSystemsService: class {} }),
   { virtual: true },
 );
+jest.mock('../storage/storage.service', () => ({ StorageService: class {} }), {
+  virtual: true,
+});
 jest.mock(
   'src/workflow/workflow-run.service',
   () => ({ WorkflowRunService: class {} }),
@@ -52,11 +55,13 @@ const makeService = () => {
   const postModel = { exists: jest.fn().mockResolvedValue(false) };
   const workflowRuns = { findRunsForVersions: jest.fn().mockResolvedValue([]) };
   const designSystems = { resolve: jest.fn(), pinForRefine: jest.fn() };
+  const storage = { add: jest.fn().mockResolvedValue(undefined) };
   const service = new ArtifactService(
     artifactModel as any,
     postModel as any,
     workflowRuns as any,
     designSystems as any,
+    storage as never,
   );
 
   const userId = new Types.ObjectId().toString();
@@ -72,7 +77,7 @@ const makeService = () => {
   };
   return {
     service,
-    mocks: { artifactModel, postModel, designSystems },
+    mocks: { artifactModel, postModel, designSystems, storage },
     fixtures,
   };
 };
@@ -648,6 +653,102 @@ describe('ArtifactService', () => {
         pdfKey: 'artifacts/abc/1/document.pdf',
         pageCount: 4,
       },
+    });
+
+    describe('storage accounting', () => {
+      const ownerId = new Types.ObjectId();
+      const storedObjects = [
+        { key: 'artifacts/abc/1/candidate.html', sizeBytes: 1_000 },
+        { key: 'artifacts/abc/1/source.html', sizeBytes: 40_000 },
+        { key: 'artifacts/abc/1/document.pdf', sizeBytes: 250_000 },
+        { key: 'artifacts/abc/1/cover.png', sizeBytes: 9_000 },
+      ];
+      const ownedDocument = () => ({ ...generatingDocument(), user: ownerId });
+
+      it('should record the stored objects and count their total against the owner when the promotion lands', async () => {
+        mocks.artifactModel.findById.mockResolvedValue(ownedDocument());
+
+        await service.promoteVersion(
+          fixtures.artifactId,
+          1,
+          documentContent(),
+          { storedObjects },
+        );
+
+        expect(mocks.artifactModel.updateOne).toHaveBeenCalledWith(
+          promotionFilter(1),
+          {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- an asymmetric matcher
+            $set: expect.objectContaining({
+              'versions.$.status': VersionStatus.READY,
+              'versions.$.storedObjects': storedObjects,
+              'versions.$.sizeBytes': 300_000,
+            }),
+          },
+        );
+        expect(mocks.storage.add).toHaveBeenCalledTimes(1);
+        expect(mocks.storage.add).toHaveBeenCalledWith(
+          ownerId.toString(),
+          300_000,
+        );
+      });
+
+      it('should count nothing when a replay finds the version already READY', async () => {
+        mocks.artifactModel.findById
+          .mockResolvedValueOnce(ownedDocument())
+          .mockResolvedValueOnce({
+            ...ownedDocument(),
+            versions: [
+              {
+                version: 1,
+                status: VersionStatus.READY,
+                content: documentContent(),
+              },
+            ],
+          });
+        mocks.artifactModel.updateOne.mockResolvedValueOnce({
+          matchedCount: 0,
+        });
+
+        await service.promoteVersion(
+          fixtures.artifactId,
+          1,
+          documentContent(),
+          { storedObjects },
+        );
+
+        expect(mocks.storage.add).not.toHaveBeenCalled();
+      });
+
+      it('should count nothing when the Attempt already FAILED', async () => {
+        mocks.artifactModel.findById
+          .mockResolvedValueOnce(ownedDocument())
+          .mockResolvedValueOnce({
+            ...ownedDocument(),
+            versions: [{ version: 1, status: VersionStatus.FAILED }],
+          });
+        mocks.artifactModel.updateOne.mockResolvedValueOnce({
+          matchedCount: 0,
+        });
+
+        await expect(
+          service.promoteVersion(fixtures.artifactId, 1, documentContent(), {
+            storedObjects,
+          }),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(mocks.storage.add).not.toHaveBeenCalled();
+      });
+
+      it('should still promote when counting the storage fails', async () => {
+        mocks.artifactModel.findById.mockResolvedValue(ownedDocument());
+        mocks.storage.add.mockRejectedValueOnce(new Error('mongo down'));
+
+        await expect(
+          service.promoteVersion(fixtures.artifactId, 1, documentContent(), {
+            storedObjects,
+          }),
+        ).resolves.toBeUndefined();
+      });
     });
 
     it('should set the content, READY and currentVersion in one conditional write when the Attempt is GENERATING', async () => {

@@ -39,6 +39,19 @@ export class ArtifactSource {
 export const ArtifactSourceSchema =
   SchemaFactory.createForClass(ArtifactSource);
 
+/** One object a Document Version stored, with the bytes it occupies. */
+@Schema({ _id: false })
+export class StoredObject {
+  @Prop({ required: true })
+  key: string;
+
+  /** What the store holds: the bytes written, after any compression. */
+  @Prop({ required: true, min: 0 })
+  sizeBytes: number;
+}
+
+export const StoredObjectSchema = SchemaFactory.createForClass(StoredObject);
+
 /**
  * One version of an Artifact. Until it is `READY` it is an Attempt: content-less
  * while `GENERATING`, and kept content-less forever once `FAILED`.
@@ -66,6 +79,19 @@ export class ArtifactVersion {
 
   @Prop()
   editedAt?: Date;
+
+  /**
+   * DOCUMENT, once READY: every object the version stored and the total of
+   * their sizes, which is what the version counts against the owner's
+   * storage. Storage metadata, not content, so it is kept outside `content`.
+   * Absent on versions stored before storage accounting, until the backfill
+   * measures them (`db:backfill:storage`).
+   */
+  @Prop({ type: [StoredObjectSchema], default: undefined })
+  storedObjects?: StoredObject[];
+
+  @Prop({ min: 0 })
+  sizeBytes?: number;
 
   @Prop({ type: String, enum: FailureCode })
   failureCode?: FailureCode;

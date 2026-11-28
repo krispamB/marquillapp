@@ -21,6 +21,7 @@ bun run build            # nest build -> dist/
 bun run start:worker     # the worker process (node dist/workflow/workers/workflow.worker.js); build first
 
 bun run seed:design-systems  # seed Design Systems from assets/design-systems; the API and worker refuse to boot without it
+bun run db:backfill:storage  # report each user's stored bytes against their storage counter; `-- --apply` measures and corrects (Mongo + R2)
 bun run typecheck        # tsc against tsconfig.build.json, i.e. exactly what ships
 bun run eval:text         # POST/POLL model comparison: latency and tokens per model (spends OpenRouter budget; docs/text-eval-runbook.md)
 bun run eval:research     # agent vs snippet research A/B on fixed briefs (spends OpenRouter and Tavily credit; `--modes ...,native` adds Anthropic; RESEARCH_MODE below)
@@ -78,9 +79,19 @@ Queue producers (`WorkflowQueue`, `ScheduleQueue`, etc.) live in `src/workflow/`
 
 ### Feature gating
 
-`src/feature-gating/FeatureGatingService` enforces tier-based limits on `credits`, `scheduled_posts`, and `connected_accounts`. `resolveEntitlement` reads `Subscription` (Paddle-managed) once and returns the tier, with fallback to the default `Tier`, and the usage period from the same decision; tiers are cached in process (`FEATURE_TIER_CACHE_TTL_MS`). Callers that already resolved an entitlement pass it on: a launch gates through `assertLaunch`, and the worker resolves it once per job attempt for the research check and `RunCreditMeter`. Usage is tracked in the `Usage` collection keyed by `(user_id, feature, periodStart)`, and artifact runs settle LLM and web-search cost through `CreditMeterService`.
+`src/feature-gating/FeatureGatingService` enforces tier-based limits on `credits`, `scheduled_posts`, `connected_accounts`, and `storage_bytes`. `resolveEntitlement` reads `Subscription` (Paddle-managed) once and returns the tier, with fallback to the default `Tier`, and the usage period from the same decision; tiers are cached in process (`FEATURE_TIER_CACHE_TTL_MS`). Callers that already resolved an entitlement pass it on: a launch gates through `assertLaunch` (research, balance, and, for a `DOCUMENT` launch or refine only, `assertStorage`: `usedBytes + reservedBytes >= storage_bytes` is the `storage_bytes` feature-gate `403`; a refine reads the artifact's type first with `ArtifactService.readOwnedType`; a tier without `storage_bytes` is unlimited until the next tier seed), and the worker resolves it once per job attempt for the research check and `RunCreditMeter`. Usage is tracked in the `Usage` collection keyed by `(user_id, feature, periodStart)`, and artifact runs settle LLM and web-search cost through `CreditMeterService`.
 
 `SubscriptionAccessGuard` runs on protected routes to attach `entitlementTier`, `entitlementSource`, and `subscriptionStatus` to the request object.
+
+### Storage accounting
+
+`src/storage/StorageService` (`StorageModule`) keeps each user's stored bytes in `storage_usages` (`StorageUsage`, one row per user: `usedBytes`, `reservedBytes`), changed only by atomic `$inc` and conditional updates. Design: `../../docs/storage-quotas.md`; client contract: `docs/api/storage.md`.
+
+- **Counting.** `RENDER_PDF` keeps each object's stored size (what `DocumentObjectStore.put` returns) as `storedObjects` in run state, and `ArtifactService.promoteVersion` writes `storedObjects` and their total `sizeBytes` onto the version in the promotion update, then `add`s the total for the owner, only when that update made the version READY. A replay or a failed Attempt counts nothing, even if its objects are in R2. The count is best-effort: a failed `add` is logged as `storage.count_failed` and never fails the run.
+- **Compression.** The worker's `DocumentObjectStore` (`createDocumentObjectStore`, `src/storage/document-object-store.ts`) stores `candidate.html` and `source.html` gzipped with `Content-Encoding: gzip`, and `get` inflates anything that starts with the gzip magic bytes, so objects stored before compression read unchanged and the frozen `sha256` hashes stay over the uncompressed text. Storage counts the compressed bytes. Read version HTML only through that store, never with `getFile`/`findFile` directly.
+- **`GET /storage`.** `StorageController` and `StorageReportService` live in `StorageApiModule`, apart from `StorageModule` because they need `FeatureGatingModule`, which imports `StorageModule`. `usedBytes` is the counter; `trashBytes`, each Artifact's `bytes` and its version counts come from the versions' `sizeBytes` (READY, without `contentDeletedAt`); `deletableVersionCount` leaves out the Current Version and versions a `SCHEDULED` or `PUBLISHED` Post uses (`Post.artifacts[].{artifact, version}`).
+- **Backfill and reconcile.** `bun run db:backfill:storage` (`src/scripts/backfill-storage.ts`, logic in `storage-backfill.ts`) runs `reconcileUser` for every owner of a DOCUMENT Artifact and every user with a counter: a dry-run report by default, `-- --apply` to write `storedObjects`/`sizeBytes` onto unmeasured versions and correct the counters. It is safe to repeat, and must run with `--apply` before the storage gate matters, since versions stored before accounting count nothing until measured. A nightly job can call `reconcileUser(userId, { apply: true })` the same way.
+- **Interface.** `add(userId, deltaBytes)` (negative to free space; clamps at 0 with a `storage.drift` warning), `usage(userId)`, `reserve(userId, bytes, limitBytes)` / `release(userId, bytes)` for future direct uploads, and `reconcileUser(userId, { apply })`, which recomputes `usedBytes` from the READY DOCUMENT versions in Mongo (Trash included), measures unmeasured versions with `HeadObject`, and sets the counter only if it did not move meanwhile.
 
 ### Auth flow
 
@@ -101,6 +112,7 @@ Key schemas in `src/database/schemas/`:
 - `Subscription` — Paddle subscription state; `currentPeriodStart`/`currentPeriodEnd` drives usage period calculation
 - `Tier` — holds feature `limits` map (keyed by `FeatureKey`); one tier has `isDefault: true`
 - `Usage` — metered usage counters per `(user_id, feature, periodStart)`
+- `StorageUsage` — one storage counter per user (`storage_usages`), written only by `StorageService`
 - `DesignSystem` — one immutable Design System Version per `(id, version)` in `design_systems`, written only by `seed:design-systems`; only `status` changes after insert
 
 ## Conventions

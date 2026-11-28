@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -18,6 +19,8 @@ import { getSignedUrl } from '../s3';
 import type { StylePreset } from 'src/agent/style-presets.config';
 import type { FailureCode } from 'src/workflow/workflow.constants';
 import { WorkflowRunService } from 'src/workflow/workflow-run.service';
+import { StorageService } from '../storage/storage.service';
+import { sumSizes } from '../storage/stored-size';
 import {
   DesignSystemVersionRef,
   DesignSystemsService,
@@ -115,6 +118,8 @@ export interface ArtifactVersionMetadata {
   refineFeedback?: string;
   failureCode?: FailureCode;
   failureReason?: string;
+  /** A READY DOCUMENT version's stored bytes (docs/api/storage.md). */
+  sizeBytes?: number;
 }
 
 export interface ArtifactDetail {
@@ -218,11 +223,14 @@ interface ArtifactTimestampFields {
 type TimestampedArtifact = Artifact & ArtifactTimestampFields;
 @Injectable()
 export class ArtifactService implements ArtifactWriter {
+  private readonly logger = new Logger(ArtifactService.name);
+
   constructor(
     @InjectModel(Artifact.name) private readonly artifactModel: Model<Artifact>,
     @InjectModel(Post.name) private readonly postModel: Model<Post>,
     private readonly workflowRuns: WorkflowRunService,
     private readonly designSystems: DesignSystemsService,
+    private readonly storage: StorageService,
   ) {}
 
   async createArtifact(
@@ -353,6 +361,32 @@ export class ArtifactService implements ArtifactWriter {
     };
   }
 
+  /**
+   * The type of a live artifact the user owns; a missing, deleted or foreign
+   * one is a 404. Read before a refine is gated, which depends on the type.
+   */
+  async readOwnedType(
+    userId: string,
+    artifactId: string,
+  ): Promise<ArtifactType> {
+    const artifact = Types.ObjectId.isValid(artifactId)
+      ? await this.artifactModel
+          .findOne(
+            {
+              _id: new Types.ObjectId(artifactId),
+              user: new Types.ObjectId(userId),
+              deletedAt: { $exists: false },
+            },
+            { type: 1 },
+          )
+          .lean()
+      : null;
+    if (!artifact) {
+      throw new NotFoundException(`Artifact ${artifactId} not found`);
+    }
+    return artifact.type;
+  }
+
   /** The refine's base is the Current Version recorded when it was appended. */
   async readRefineInput(
     artifactId: string,
@@ -408,6 +442,14 @@ export class ArtifactService implements ArtifactWriter {
         ? artifactTitleSchema.parse(options.title)
         : undefined;
 
+    // A DOCUMENT's stored objects are recorded with the promotion itself, so
+    // a READY version always says what it counts against storage.
+    const storedObjects =
+      artifact.type === ArtifactType.DOCUMENT
+        ? options.storedObjects
+        : undefined;
+    const sizeBytes = storedObjects ? sumSizes(storedObjects) : undefined;
+
     const result = await this.artifactModel.updateOne(
       {
         _id: artifact._id,
@@ -421,11 +463,22 @@ export class ArtifactService implements ArtifactWriter {
           ...(title !== undefined ? { title } : {}),
           'versions.$.content': parsed,
           'versions.$.status': VersionStatus.READY,
+          ...(storedObjects
+            ? {
+                'versions.$.storedObjects': storedObjects,
+                'versions.$.sizeBytes': sizeBytes,
+              }
+            : {}),
           currentVersion: version,
         },
       },
     );
     if (result.matchedCount === 1) {
+      // Only the write that made the version READY counts it, so a replay
+      // never counts it twice and a failed Attempt never counts at all.
+      if (sizeBytes) {
+        await this.countStorage(artifact, version, sizeBytes);
+      }
       return;
     }
 
@@ -443,6 +496,25 @@ export class ArtifactService implements ArtifactWriter {
     throw new ConflictException(
       `Version ${version} of artifact ${artifactId} is ${target?.status ?? 'missing'} and cannot be promoted`,
     );
+  }
+
+  /**
+   * Counts a promoted version against its owner's storage. Best-effort: the
+   * version is already READY, and a run must never fail over storage. A
+   * missed increment is drift that `StorageService.reconcileUser` corrects.
+   */
+  private async countStorage(
+    artifact: Artifact,
+    version: number,
+    sizeBytes: number,
+  ): Promise<void> {
+    try {
+      await this.storage.add(this.objectIdString(artifact.user), sizeBytes);
+    } catch (error: unknown) {
+      this.logger.error(
+        `storage.count_failed artifact=${artifact._id.toString()} v${version} bytes=${sizeBytes}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /**
@@ -1037,6 +1109,13 @@ export class ArtifactService implements ArtifactWriter {
           if (candidate.failureReason !== undefined) {
             metadata.failureReason = candidate.failureReason;
           }
+        }
+        if (
+          artifact.type === ArtifactType.DOCUMENT &&
+          candidate.status === VersionStatus.READY &&
+          typeof candidate.sizeBytes === 'number'
+        ) {
+          metadata.sizeBytes = candidate.sizeBytes;
         }
         return metadata;
       });

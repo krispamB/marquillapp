@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { DocumentVersion } from '../../artifact/schemas';
-import { RunKind } from '../../database/schemas';
+import { RunKind, type StoredObject } from '../../database/schemas';
 import type { DesignSystemDefinition } from '../../design-system/design-system-definition';
 import { judge } from '../../document-render/judge';
 import { remedyOf } from '../../document-render/render-remedy';
@@ -408,16 +408,19 @@ async function publish(
   const pdfKey = keyOf('document.pdf');
 
   // Written before promotion, so a READY version always has its objects.
-  await ctx.objects.put(
-    candidateKey,
-    Buffer.from(draft.candidate, 'utf8'),
-    HTML_MIME_TYPE,
-  );
-  await ctx.objects.put(
-    sourceKey,
-    Buffer.from(documentSource, 'utf8'),
-    HTML_MIME_TYPE,
-  );
+  // Each upload's stored size is kept for storage accounting, which counts
+  // the version only once it is promoted, so a failed Attempt counts nothing.
+  const storedObjects: StoredObject[] = [];
+  const put = async (
+    key: string,
+    body: Buffer,
+    contentType: string,
+  ): Promise<void> => {
+    const sizeBytes = await ctx.objects.put(key, body, contentType);
+    storedObjects.push({ key, sizeBytes });
+  };
+  await put(candidateKey, Buffer.from(draft.candidate, 'utf8'), HTML_MIME_TYPE);
+  await put(sourceKey, Buffer.from(documentSource, 'utf8'), HTML_MIME_TYPE);
   // The PDF and the cover upload together. The cover keeps its own catch, so
   // its failure is reported as `coverFailure` and never fails the PDF.
   const uploadCover = async (): Promise<{
@@ -426,7 +429,7 @@ async function publish(
   }> => {
     if (!session.cover.ok) return { coverFailure: session.cover.reason };
     try {
-      await ctx.objects.put(
+      await put(
         keyOf('cover.png'),
         Buffer.from(session.cover.png),
         PNG_MIME_TYPE,
@@ -439,7 +442,7 @@ async function publish(
     }
   };
   const [, { coverKey, coverFailure }] = await Promise.all([
-    ctx.objects.put(pdfKey, Buffer.from(pdf), PDF_MIME_TYPE),
+    put(pdfKey, Buffer.from(pdf), PDF_MIME_TYPE),
     uploadCover(),
   ]);
   if (coverFailure !== undefined) {
@@ -477,7 +480,7 @@ async function publish(
     pageCount,
     ...(coverKey !== undefined ? { coverKey } : {}),
   };
-  return { draft, document };
+  return { draft, document, storedObjects };
 }
 
 /** How a judged session ended, by the strongest remedy among its findings. */
