@@ -63,7 +63,7 @@ Every Refinement writes a complete new set of version objects, so a user's versi
 
 Update `apps/api/docs/api/` together with the web callers:
 
-- `GET /storage` returns `{ usedBytes, limitBytes, reservedBytes, trashBytes, artifacts: [{ id, title, bytes, versions }] }`.
+- `GET /storage` returns `{ usedBytes, limitBytes, trashBytes, overQuota, artifacts: [{ id, title, type, bytes, versionCount, deletableVersionCount }] }`. `apps/api/docs/api/storage.md` is the authoritative shape.
 - `DELETE /artifacts/:id/versions/:version` deletes one version, under the rules above.
 - `POST /artifacts/:id/restore` restores an Artifact from Trash within 30 days.
 - Document launches and refines return the existing feature-gate `403` shape when the user is over quota.
@@ -93,10 +93,10 @@ Update `apps/api/docs/api/` together with the web callers:
 
 Follow `apps/web/docs/design-system.md`.
 
-- **Settings → Storage:** a used/limit meter with a breakdown by Artifact, largest first. Each row gets one action: delete the Artifact, or delete its old versions.
+- **Settings → Storage:** a used/limit meter with a breakdown by Artifact, largest first. Each row links to its Artifact, where old versions can be deleted. Deleting the whole Artifact moves it to Trash.
 - **Artifact view:** each version in the list shows its size, and the list offers "Delete old versions". Keep the Current Version and any version a Post uses, and say in the dialog that they're kept and why.
 - **Trash:** restorable Artifacts, each showing "frees X MB on <date>".
-- **Thresholds:** a quiet banner at 80%. At 100%, the Studio's document type and document Refine show the feature-gate message with an upgrade link, as the other gates already do.
+- **Thresholds:** a quiet banner at 80%. At 100%, document creation (`/artifacts/new`) and document Refine (`/artifacts/[id]`) show the feature-gate message with an upgrade link, as the other gates already do.
 - **Billing:** the storage meter sits next to credits.
 
 ## Plan copy and policies
