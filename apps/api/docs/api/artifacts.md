@@ -181,7 +181,7 @@ Returns a selected version in full. Without `?version=` it returns the Current V
 
 `currentVersion` and `latestAttempt` have the same meaning as in [`GET /artifacts`](#current-version-latest-attempt-and-status). Here `version` and `status` describe the returned version itself, not the artifact; the artifact's derived status is `GENERATING` when `latestAttempt.status` is `GENERATING`, else `READY` when `currentVersion` is present, else `FAILED`.
 
-A version that is not `READY`, including one read with `?version=`, has `content: {}`. A `FAILED` version also carries `failureCode` and `failureReason`.
+A version that is not `READY`, including one read with `?version=`, has `content: {}`, as does a version whose content was [deleted](./storage.md#delete-artifactsidversionsversion), which also carries `contentDeletedAt`. A `FAILED` version also carries `failureCode` and `failureReason`.
 
 ### Query parameters
 

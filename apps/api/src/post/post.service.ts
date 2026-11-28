@@ -48,6 +48,10 @@ import type { DocumentContent, PollContent } from '../artifact/schemas';
 import { CONTENT_TITLE_MAX_LENGTH } from '../common/constants';
 import { randomUUID } from 'crypto';
 import { isLinkedinAccessUsable } from '../common/HelperFn/linkedin-access.helper';
+import {
+  VERSION_DELETED_MESSAGE,
+  VersionContentDeletedException,
+} from '../artifact/version-deletion.errors';
 
 interface PostFilters {
   availableMonths: string[];
@@ -57,6 +61,8 @@ interface PostFilters {
 const POST_PAGE_SIZE = 20;
 const PUBLISH_RECONNECT_MESSAGE =
   'Reconnect connected account to publish posts.';
+/** Longer than any publish or schedule request or job runs. */
+const PIN_HOLD_TTL_MS = 10 * 60 * 1000;
 
 export interface PostArtifactMetadata {
   _id: Types.ObjectId;
@@ -192,9 +198,25 @@ export class PostService {
       throw error;
     }
 
+    return this.holdingPin(post, () =>
+      this.publishPinnedPost(post, connectedAccount),
+    );
+  }
+
+  private async publishPinnedPost(
+    post: Post,
+    connectedAccount: ConnectedAccount,
+  ): Promise<Post> {
     const source = post.artifacts[0];
     if (source) {
-      await this.bumpArtifactPinRevision(source.artifact, source.version);
+      try {
+        await this.bumpArtifactPinRevision(source.artifact, source.version);
+      } catch (error) {
+        if (error instanceof VersionContentDeletedException) {
+          await this.failPost(post, VERSION_DELETED_MESSAGE);
+        }
+        throw error;
+      }
     }
     const artifact = source
       ? await this.artifactModel.findById(source.artifact)
@@ -860,7 +882,19 @@ export class PostService {
           ...(artifact.title !== undefined ? { title: artifact.title } : {}),
           source: { prompt: artifact.source.prompt },
         };
-        return { artifact: artifactMetadata, version };
+        return {
+          artifact: artifactMetadata,
+          // A deleted version reads as its tombstone, with empty content.
+          version: version.contentDeletedAt
+            ? {
+                version: version.version,
+                status: version.status,
+                createdAt: version.createdAt,
+                contentDeletedAt: version.contentDeletedAt,
+                content: {},
+              }
+            : version,
+        };
       }),
     );
 
@@ -965,6 +999,24 @@ export class PostService {
       );
     }
 
+    return this.holdingPin(post, () =>
+      this.enqueuePinnedPost(
+        user,
+        post,
+        scheduledDate,
+        delay,
+        isFirstTimeSchedule,
+      ),
+    );
+  }
+
+  private async enqueuePinnedPost(
+    user: User,
+    post: Post,
+    scheduledDate: Date,
+    delay: number,
+    isFirstTimeSchedule: boolean,
+  ): Promise<Post> {
     const source = post.artifacts?.[0];
     if (source) {
       await this.bumpArtifactPinRevision(source.artifact, source.version);
@@ -1317,7 +1369,40 @@ export class PostService {
     if (!version || version.status !== VersionStatus.READY) {
       throw new BadRequestException(notReadyMessage);
     }
+    if (version.contentDeletedAt) {
+      throw new VersionContentDeletedException();
+    }
     return version;
+  }
+
+  /**
+   * Marks the Post as being published or scheduled while `work` runs, so a
+   * version delete sees the use before the Post's status shows it. The mark is
+   * written before the pin: a delete either finds it, or has not claimed the
+   * version yet and then misses on `pinRevision`.
+   */
+  private async holdingPin<T>(post: Post, work: () => Promise<T>): Promise<T> {
+    await this.postModel.updateOne(
+      { _id: post._id },
+      { $set: { pinHoldUntil: new Date(Date.now() + PIN_HOLD_TTL_MS) } },
+      { timestamps: false },
+    );
+    try {
+      return await work();
+    } finally {
+      try {
+        await this.postModel.updateOne(
+          { _id: post._id },
+          { $unset: { pinHoldUntil: '' } },
+          { timestamps: false },
+        );
+      } catch (error) {
+        // The hold expires by itself; the outcome of `work` stands.
+        this.logger.warn(
+          `Could not release the pin hold of post ${String(post._id)}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
   }
 
   /**
@@ -1335,11 +1420,24 @@ export class PostService {
     const result = await this.artifactModel.updateOne(
       {
         _id: artifactId,
-        versions: { $elemMatch: { version, status: VersionStatus.READY } },
+        versions: {
+          $elemMatch: {
+            version,
+            status: VersionStatus.READY,
+            contentDeletedAt: { $exists: false },
+          },
+        },
       },
       { $inc: { pinRevision: 1 } },
     );
     if (result.matchedCount === 0) {
+      const artifact = await this.artifactModel.findById(artifactId);
+      if (
+        artifact?.versions.find((item) => item.version === version)
+          ?.contentDeletedAt
+      ) {
+        throw new VersionContentDeletedException();
+      }
       throw new ConflictException(
         'Selected artifact version is no longer READY and cannot be pinned',
       );

@@ -65,6 +65,7 @@ type LeanVersion = {
   status: VersionStatus;
   content?: Record<string, unknown>;
   sizeBytes?: number;
+  contentDeletedAt?: Date;
 };
 
 /**
@@ -327,6 +328,7 @@ export class StorageService {
                   version: version.version,
                   status: VersionStatus.READY,
                   sizeBytes: { $exists: false },
+                  contentDeletedAt: { $exists: false },
                 },
               },
             },
@@ -371,7 +373,9 @@ export class StorageService {
  * (a tombstone, or a failed Attempt) stores nothing.
  */
 function storedKeysOf(version: LeanVersion): string[] {
-  if (version.status !== VersionStatus.READY) return [];
+  if (version.status !== VersionStatus.READY || version.contentDeletedAt) {
+    return [];
+  }
   const document = version.content?.document;
   if (typeof document !== 'object' || document === null) return [];
   const record = document as Record<string, unknown>;

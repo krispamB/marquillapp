@@ -201,6 +201,7 @@ describe('StorageService', () => {
               version: 3,
               status: VersionStatus.READY,
               sizeBytes: { $exists: false },
+              contentDeletedAt: { $exists: false },
             },
           },
         },

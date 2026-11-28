@@ -93,6 +93,22 @@ export class ArtifactVersion {
   @Prop({ min: 0 })
   sizeBytes?: number;
 
+  /**
+   * Set when the version's content was permanently deleted (a version delete,
+   * or a Trash purge). The version stays in the history without `content`,
+   * `storedObjects` or `sizeBytes`, and can no longer be posted.
+   */
+  @Prop()
+  contentDeletedAt?: Date;
+
+  /**
+   * Set once the objects of a version without content (content-deleted, or
+   * `FAILED`) are gone from the store. Until then the daily storage
+   * maintenance job deletes them again.
+   */
+  @Prop()
+  objectsDeletedAt?: Date;
+
   @Prop({ type: String, enum: FailureCode })
   failureCode?: FailureCode;
 

@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -30,6 +31,7 @@ import {
   RefineArtifactDto,
   UpdateArtifactDto,
 } from './dto';
+import { VersionDeletionService } from './version-deletion.service';
 import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import { Throttle, minutes } from '@nestjs/throttler';
 
@@ -39,6 +41,7 @@ export class ArtifactController {
   constructor(
     private readonly generation: ArtifactGenerationService,
     private readonly library: LibraryArtifactService,
+    private readonly versions: VersionDeletionService,
   ) {}
 
   /**
@@ -125,6 +128,19 @@ export class ArtifactController {
       statusCode: HttpStatus.OK,
       message: 'Artifact deleted successfully',
       data: await this.library.deleteArtifact(user._id.toString(), id),
+    };
+  }
+
+  @Delete(':id/versions/:version')
+  async removeVersion(
+    @GetUser() user: User,
+    @Param('id') id: string,
+    @Param('version', ParseIntPipe) version: number,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Version deleted successfully',
+      data: await this.versions.deleteVersion(user._id.toString(), id, version),
     };
   }
 }

@@ -3,5 +3,7 @@ export * from './storage-api.module';
 export * from './storage.service';
 export * from './storage-report.service';
 export * from './stored-size';
+export * from './object-keys';
+export * from './artifact-objects.service';
 export * from './document-object-store';
 export * from './dto';

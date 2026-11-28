@@ -8,6 +8,7 @@ import { ArtifactService } from './artifact.service';
 import { ArtifactGenerationService } from './artifact-generation.service';
 import { RunEventStreamService } from './run-event-stream.service';
 import { ArtifactController } from './artifact.controller';
+import { VersionDeletionService } from './version-deletion.service';
 import { RunEventsController } from './run-events.controller';
 
 // The Artifact model is registered globally by DatabaseModule, and RedisService
@@ -26,6 +27,7 @@ import { RunEventsController } from './run-events.controller';
     ArtifactService,
     ArtifactGenerationService,
     RunEventStreamService,
+    VersionDeletionService,
   ],
   exports: [ArtifactService],
 })

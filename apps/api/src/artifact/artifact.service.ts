@@ -120,6 +120,8 @@ export interface ArtifactVersionMetadata {
   failureReason?: string;
   /** A READY DOCUMENT version's stored bytes (docs/api/storage.md). */
   sizeBytes?: number;
+  /** When the version's content was permanently deleted. */
+  contentDeletedAt?: Date;
 }
 
 export interface ArtifactDetail {
@@ -134,7 +136,9 @@ export interface ArtifactDetail {
   failureCode?: FailureCode;
   failureReason?: string;
   updatedAt?: Date;
-  /** `{}` unless the returned version is `READY`. */
+  /** Set when the returned version's content was permanently deleted. */
+  contentDeletedAt?: Date;
+  /** `{}` unless the returned version is `READY` and still has its content. */
   content: Record<string, unknown>;
   versions?: ArtifactVersionMetadata[];
 }
@@ -487,9 +491,11 @@ export class ArtifactService implements ArtifactWriter {
     // this Attempt can no longer become READY.
     const latest = await this.getLiveArtifact(artifactId);
     const target = latest.versions.find((v) => v.version === version);
+    // A version whose content was deleted since is one that did land.
     if (
       target?.status === VersionStatus.READY &&
-      this.isSamePromotion(artifact.type, target.content, parsed)
+      (target.contentDeletedAt ||
+        this.isSamePromotion(artifact.type, target.content, parsed))
     ) {
       // A retried job re-renders and rewrites the same keys, and the new PDF
       // need not be byte-identical. Record what is stored now, and move the
@@ -1118,9 +1124,13 @@ export class ArtifactService implements ArtifactWriter {
         ? { failureReason: version.failureReason }
         : {}),
       ...(artifact.updatedAt ? { updatedAt: artifact.updatedAt } : {}),
-      // Only a READY version has content; an Attempt never shows any.
+      ...(version.contentDeletedAt
+        ? { contentDeletedAt: version.contentDeletedAt }
+        : {}),
+      // Only a READY version has content, until it is deleted; an Attempt
+      // never shows any.
       content:
-        version.status === VersionStatus.READY
+        version.status === VersionStatus.READY && !version.contentDeletedAt
           ? await this.serializeContent(artifact.type, version.content ?? {})
           : {},
     };
@@ -1146,7 +1156,9 @@ export class ArtifactService implements ArtifactWriter {
             metadata.failureReason = candidate.failureReason;
           }
         }
-        if (
+        if (candidate.contentDeletedAt) {
+          metadata.contentDeletedAt = candidate.contentDeletedAt;
+        } else if (
           artifact.type === ArtifactType.DOCUMENT &&
           candidate.status === VersionStatus.READY &&
           typeof candidate.sizeBytes === 'number'
