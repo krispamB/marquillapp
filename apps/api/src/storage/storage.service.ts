@@ -171,6 +171,22 @@ export class StorageService {
   }
 
   /**
+   * Zeroes the user's counter and resolves to the `usedBytes` it held. Only
+   * for an account purge and the eval account: `reconcileUser` counts again
+   * whatever is still stored.
+   */
+  async reset(userId: string): Promise<number> {
+    const before = await this.storageUsageModel
+      .findOneAndUpdate(
+        { userId: new Types.ObjectId(userId) },
+        { $set: { usedBytes: 0, reservedBytes: 0 } },
+        { returnDocument: 'before' },
+      )
+      .lean();
+    return before?.usedBytes ?? 0;
+  }
+
+  /**
    * Holds `bytes` for an upload, only while `usedBytes + reservedBytes +
    * bytes <= limitBytes` (`-1` is unlimited). Returns whether it was held;
    * one conditional update, so parallel reservations cannot both pass.
