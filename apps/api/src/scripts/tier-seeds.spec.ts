@@ -14,6 +14,19 @@ describe('TIER_SEEDS', () => {
     });
   });
 
+  it('should seed the storage allowance in binary bytes for every tier', () => {
+    expect(
+      Object.fromEntries(
+        TIER_SEEDS.map(({ name, limits }) => [name, limits.storage_bytes]),
+      ),
+    ).toEqual({
+      Free: 50 * 1024 ** 2,
+      Starter: 200 * 1024 ** 2,
+      Creator: 500 * 1024 ** 2,
+      'Pro Writer': 2 * 1024 ** 3,
+    });
+  });
+
   it('should keep connected-account and scheduling limits unchanged', () => {
     expect(
       Object.fromEntries(

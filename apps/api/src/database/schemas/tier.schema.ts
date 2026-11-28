@@ -5,7 +5,8 @@ export type Feature =
   | 'credits'
   | 'research'
   | 'connected_accounts'
-  | 'scheduled_posts';
+  | 'scheduled_posts'
+  | 'storage_bytes';
 
 @Schema({ timestamps: true })
 export class Tier extends Document {

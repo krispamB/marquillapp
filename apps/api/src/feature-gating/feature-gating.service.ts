@@ -157,6 +157,17 @@ export class FeatureGatingService {
     return limit;
   }
 
+  /**
+   * The tier's storage allowance in bytes, `-1` for unlimited. A tier document
+   * seeded before `storage_bytes` existed has no limit, and is unlimited until
+   * the next tier seed writes one, so a deploy never blocks a launch on a key
+   * the database does not have yet.
+   */
+  getStorageLimit(tier: Tier): number {
+    if (tier?.limits?.[FEATURE_KEYS.STORAGE_BYTES] === undefined) return -1;
+    return this.getLimitFromTier(tier, FEATURE_KEYS.STORAGE_BYTES);
+  }
+
   async assertScheduledPostQuota(userId: string): Promise<void> {
     const tier = await this.resolveEntitlementTier(userId);
     const limit = this.getLimitFromTier(tier, FEATURE_KEYS.SCHEDULED_POSTS);

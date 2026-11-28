@@ -28,6 +28,8 @@ export const TIER_SEEDS: TierSeed[] = [
       research: 0,
       connected_accounts: 1,
       scheduled_posts: 1,
+      // Binary units: 50 MB, 200 MB, 500 MB, 2 GB (docs/storage-quotas.md).
+      storage_bytes: 52_428_800,
     },
     metadata: {
       features: [
@@ -51,6 +53,7 @@ export const TIER_SEEDS: TierSeed[] = [
       research: 1,
       connected_accounts: 1,
       scheduled_posts: 5,
+      storage_bytes: 209_715_200,
     },
     metadata: {
       features: [
@@ -75,6 +78,7 @@ export const TIER_SEEDS: TierSeed[] = [
       research: 1,
       connected_accounts: 1,
       scheduled_posts: 15,
+      storage_bytes: 524_288_000,
     },
     metadata: {
       features: [
@@ -99,6 +103,7 @@ export const TIER_SEEDS: TierSeed[] = [
       research: 1,
       connected_accounts: 5,
       scheduled_posts: -1,
+      storage_bytes: 2_147_483_648,
     },
     metadata: {
       features: [
