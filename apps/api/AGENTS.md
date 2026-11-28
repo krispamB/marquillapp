@@ -20,6 +20,7 @@ bun run dev              # HTTP server in watch mode (nest start --watch), port 
 bun run build            # nest build -> dist/
 bun run start:worker     # the worker process (node dist/workflow/workers/workflow.worker.js); build first
 
+bun run seed:tiers:temp -- --dev  # upsert the Tiers with Paddle sandbox price IDs; `--prod` for production (must match PADDLE_ENVIRONMENT)
 bun run seed:design-systems  # seed Design Systems from assets/design-systems; the API and worker refuse to boot without it
 bun run db:backfill:storage  # report each user's stored bytes against their storage counter; `-- --apply` measures and corrects (Mongo + R2)
 bun run db:purge:account-storage -- --user <id or email>  # account-deletion request: report what one user's purge would delete; add `--apply` to delete it (Mongo + R2)

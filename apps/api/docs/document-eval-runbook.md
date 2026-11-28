@@ -57,7 +57,7 @@ Subscription and the credit Usage rows are the only things to remove, with `--cl
 2. **Design Systems seeded:** `bun run seed:design-systems`. The six launch systems must all be `ACTIVE`
    and listed; the script refuses to start otherwise. An unlisted system cannot be evaluated, so run the
    eval before listing decisions land.
-3. **Tiers seeded** (`bun run seed:tiers:temp`), so the eval user has a Tier to subscribe to.
+3. **Tiers seeded** (`bun run seed:tiers:temp -- --dev`), so the eval user has a Tier to subscribe to.
 4. **A worker running against the same MongoDB and Redis**, started separately:
    ```bash
    cd apps/api
