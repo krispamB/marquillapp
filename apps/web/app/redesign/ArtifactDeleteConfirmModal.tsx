@@ -46,14 +46,14 @@ export default function ArtifactDeleteConfirmModal({
         </button>
         <div className="mq-feedback-result">
           <span className="mq-feedback-result-icon is-error"><AlertTriangle size={24} /></span>
-          <span className="mq-eyebrow">Permanent action</span>
+          <span className="mq-eyebrow">Move to Trash</span>
           <h2 id="delete-artifact-title">Delete artifact?</h2>
           <p>
             {artifactTitle?.trim()
-              ? `“${artifactTitle.trim()}” will be permanently removed.`
-              : "This artifact will be permanently removed."}
+              ? `“${artifactTitle.trim()}” will move to Trash for 30 days.`
+              : "This artifact will move to Trash for 30 days."}
           </p>
-          <p>This cannot be undone.</p>
+          <p>You can restore it from Trash before then. After 30 days, its stored files are removed.</p>
           {error ? <p className="mq-delete-error" role="alert">{error}</p> : null}
           <div className="mq-delete-actions">
             <button type="button" className="mq-secondary-button" onClick={onClose} disabled={isDeleting}>
