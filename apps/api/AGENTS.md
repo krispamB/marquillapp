@@ -58,7 +58,7 @@ The application runs as **two separate processes**:
    - `media-upload` — uploads post media to LinkedIn
    - `storage-maintenance` — the daily storage jobs (see Storage accounting). The worker registers its BullMQ job schedulers at boot and is its only producer
 
-   **Deploy order:** a release that adds or renames a queue ships the worker first, then the API, so nothing is enqueued on a queue no worker consumes.
+   **Deploy order:** a release that adds or renames a queue ships the worker first, then the API, so nothing is enqueued on a queue no worker consumes. The release that adds `storage-maintenance` follows it too. Only the worker enqueues there, but its first purge, at 03:00 UTC after it deploys, permanently deletes every Artifact already soft-deleted more than `TRASH_RETENTION_DAYS` ago.
 
 ### AI Workflow engine
 
