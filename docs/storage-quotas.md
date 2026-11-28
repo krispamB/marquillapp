@@ -68,6 +68,11 @@ Update `apps/api/docs/api/` together with the web callers:
 - `POST /artifacts/:id/restore` restores an Artifact from Trash within 30 days.
 - Document launches and refines return the existing feature-gate `403` shape when the user is over quota.
 
+### Known limits
+
+- **Reconcile can race a promotion.** A version becomes READY and its bytes are counted in two writes. A reconcile that runs between them sets the counter to a total that already includes the version, and the increment then adds it again. The next reconcile, which runs nightly, corrects it. Mongo transactions would close the gap, but the over-count is bounded to one version for at most a day.
+- **A retried render that produces different source** after its version is READY fails with a conflict, and leaves the R2 objects of the second render under the version's keys. This predates storage accounting. A retry that produces the same source corrects the recorded size and the counter by the difference.
+
 ## Security
 
 - **Trust only sizes the server measured.** Server-side writes use the Buffer length. For any future direct upload by the user, the presigned PUT signs the content length; on completion the api runs `headFile`, counts the measured size, and deletes the object if it is larger than declared. The media flow in `presigned-media-upload-spec.md` already does the `headFile` half.

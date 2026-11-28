@@ -105,3 +105,7 @@ export class Post extends Document {
 }
 
 export const PostSchema = SchemaFactory.createForClass(Post);
+
+// GET /storage and version deletion look up a user's scheduled and published
+// Posts by the artifacts they use.
+PostSchema.index({ user: 1, status: 1 });

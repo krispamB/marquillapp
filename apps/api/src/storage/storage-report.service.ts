@@ -73,7 +73,10 @@ export class StorageReportService {
     ]);
     const limitBytes = this.featureGating.getStorageLimit(tier);
     const live = aggregate?.live ?? [];
-    const posted = await this.postedVersions(live.map(({ _id }) => _id));
+    const posted = await this.postedVersions(
+      new Types.ObjectId(userId),
+      live.map(({ _id }) => _id),
+    );
 
     const artifacts: StorageArtifactUsageDto[] = live.map((row) => {
       const id = row._id.toString();
@@ -167,6 +170,7 @@ export class StorageReportService {
 
   /** Per Artifact id, the versions a `SCHEDULED` or `PUBLISHED` Post uses. */
   private async postedVersions(
+    userId: Types.ObjectId,
     artifactIds: Types.ObjectId[],
   ): Promise<Map<string, Set<number>>> {
     const posted = new Map<string, Set<number>>();
@@ -175,8 +179,9 @@ export class StorageReportService {
     const posts = await this.postModel
       .find(
         {
-          'artifacts.artifact': { $in: artifactIds },
+          user: userId,
           status: { $in: PROTECTING_POST_STATUSES },
+          'artifacts.artifact': { $in: artifactIds },
         },
         { artifacts: 1 },
       )

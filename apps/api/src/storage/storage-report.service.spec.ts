@@ -132,6 +132,7 @@ describe('StorageReportService', () => {
       });
       expect(mocks.postModel.find).toHaveBeenCalledWith(
         {
+          user: new Types.ObjectId(userId),
           'artifacts.artifact': { $in: [deck, memo] },
           status: { $in: [PostStatus.SCHEDULED, PostStatus.PUBLISHED] },
         },

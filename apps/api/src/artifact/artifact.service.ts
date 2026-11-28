@@ -491,6 +491,42 @@ export class ArtifactService implements ArtifactWriter {
       target?.status === VersionStatus.READY &&
       this.isSamePromotion(artifact.type, target.content, parsed)
     ) {
+      // A retried job re-renders and rewrites the same keys, and the new PDF
+      // need not be byte-identical. Record what is stored now, and move the
+      // counter by the difference, once (the write is conditional on the old size).
+      if (
+        storedObjects &&
+        sizeBytes !== undefined &&
+        target.sizeBytes !== undefined &&
+        target.sizeBytes !== sizeBytes
+      ) {
+        const corrected = await this.artifactModel.updateOne(
+          {
+            _id: artifact._id,
+            versions: {
+              $elemMatch: {
+                version,
+                status: VersionStatus.READY,
+                // A tombstone has no sizeBytes, so it never matches.
+                sizeBytes: target.sizeBytes,
+              },
+            },
+          },
+          {
+            $set: {
+              'versions.$.storedObjects': storedObjects,
+              'versions.$.sizeBytes': sizeBytes,
+            },
+          },
+        );
+        if (corrected.matchedCount === 1) {
+          await this.countStorage(
+            artifact,
+            version,
+            sizeBytes - target.sizeBytes,
+          );
+        }
+      }
       return;
     }
     throw new ConflictException(

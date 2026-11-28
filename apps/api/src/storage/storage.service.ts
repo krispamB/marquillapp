@@ -103,6 +103,7 @@ export class StorageService {
     assertWholeBytes(deltaBytes, 'deltaBytes');
     if (deltaBytes === 0) return;
     const filter = { userId: new Types.ObjectId(userId) };
+    if (deltaBytes < 0) return this.subtract(userId, filter, deltaBytes);
     const update = {
       $inc: { usedBytes: deltaBytes },
       $setOnInsert: { reservedBytes: 0 },
@@ -117,17 +118,40 @@ export class StorageService {
         $inc: { usedBytes: deltaBytes },
       });
     }
+  }
 
-    if (deltaBytes < 0) {
-      const clamped = await this.storageUsageModel.updateOne(
-        { ...filter, usedBytes: { $lt: 0 } },
-        { $set: { usedBytes: 0 } },
+  /**
+   * Frees bytes in one atomic write that clamps at 0, so a concurrent
+   * increment can never be overwritten by a separate clamp. A user with no
+   * counter has nothing to free.
+   */
+  private async subtract(
+    userId: string,
+    filter: { userId: Types.ObjectId },
+    deltaBytes: number,
+  ): Promise<void> {
+    const before = await this.storageUsageModel
+      .findOneAndUpdate(
+        filter,
+        [
+          {
+            $set: {
+              usedBytes: {
+                $max: [
+                  0,
+                  { $add: [{ $ifNull: ['$usedBytes', 0] }, deltaBytes] },
+                ],
+              },
+            },
+          },
+        ],
+        { returnDocument: 'before', updatePipeline: true },
+      )
+      .lean();
+    if (before && (before.usedBytes ?? 0) + deltaBytes < 0) {
+      this.logger.warn(
+        `storage.drift user=${userId} usedBytes went below 0 on a ${deltaBytes} byte delta; clamped to 0`,
       );
-      if (clamped.modifiedCount > 0) {
-        this.logger.warn(
-          `storage.drift user=${userId} usedBytes went below 0 on a ${deltaBytes} byte delta; clamped to 0`,
-        );
-      }
     }
   }
 

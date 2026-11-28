@@ -720,6 +720,57 @@ describe('ArtifactService', () => {
         expect(mocks.storage.add).not.toHaveBeenCalled();
       });
 
+      it('should move the counter by the size difference, once, when a retried render rewrote a READY version', async () => {
+        mocks.artifactModel.findById
+          .mockResolvedValueOnce(ownedDocument())
+          .mockResolvedValueOnce({
+            ...ownedDocument(),
+            versions: [
+              {
+                version: 1,
+                status: VersionStatus.READY,
+                content: documentContent(),
+                sizeBytes: 280_000,
+              },
+            ],
+          });
+        mocks.artifactModel.updateOne
+          .mockResolvedValueOnce({ matchedCount: 0 })
+          .mockResolvedValueOnce({ matchedCount: 1 });
+
+        await service.promoteVersion(
+          fixtures.artifactId,
+          1,
+          documentContent(),
+          { storedObjects },
+        );
+
+        expect(mocks.artifactModel.updateOne).toHaveBeenLastCalledWith(
+          {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- an asymmetric matcher
+            _id: expect.anything(),
+            versions: {
+              $elemMatch: {
+                version: 1,
+                status: VersionStatus.READY,
+                sizeBytes: 280_000,
+              },
+            },
+          },
+          {
+            $set: {
+              'versions.$.storedObjects': storedObjects,
+              'versions.$.sizeBytes': 300_000,
+            },
+          },
+        );
+        expect(mocks.storage.add).toHaveBeenCalledTimes(1);
+        expect(mocks.storage.add).toHaveBeenCalledWith(
+          ownerId.toString(),
+          20_000,
+        );
+      });
+
       it('should count nothing when the Attempt already FAILED', async () => {
         mocks.artifactModel.findById
           .mockResolvedValueOnce(ownedDocument())

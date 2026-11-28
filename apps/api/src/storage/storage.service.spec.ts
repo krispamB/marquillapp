@@ -23,6 +23,7 @@ const makeService = () => {
     updateOne: jest
       .fn()
       .mockResolvedValue({ matchedCount: 1, modifiedCount: 0 }),
+    findOneAndUpdate: jest.fn().mockReturnValue(lean(null)),
   };
   const artifactModel = {
     find: jest.fn().mockReturnValue(lean([])),
@@ -64,16 +65,26 @@ describe('StorageService', () => {
       );
     });
 
-    it('should clamp the counter at 0 when a negative delta overshoots it', async () => {
-      mocks.storageUsageModel.updateOne
-        .mockResolvedValueOnce({ matchedCount: 1 })
-        .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 });
+    it('should subtract and clamp at 0 in one pipeline write when given a negative delta', async () => {
+      mocks.storageUsageModel.findOneAndUpdate.mockReturnValue(
+        mocks.lean({ usedBytes: 2_000 }),
+      );
 
       await service.add(userId, -5_000);
 
-      expect(mocks.storageUsageModel.updateOne).toHaveBeenLastCalledWith(
-        { userId: new Types.ObjectId(userId), usedBytes: { $lt: 0 } },
-        { $set: { usedBytes: 0 } },
+      expect(mocks.storageUsageModel.updateOne).not.toHaveBeenCalled();
+      expect(mocks.storageUsageModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { userId: new Types.ObjectId(userId) },
+        [
+          {
+            $set: {
+              usedBytes: {
+                $max: [0, { $add: [{ $ifNull: ['$usedBytes', 0] }, -5_000] }],
+              },
+            },
+          },
+        ],
+        { returnDocument: 'before', updatePipeline: true },
       );
     });
 
