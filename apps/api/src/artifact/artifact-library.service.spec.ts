@@ -21,6 +21,9 @@ jest.mock(
   () => ({ DesignSystemsService: class {} }),
   { virtual: true },
 );
+jest.mock('../storage/storage.service', () => ({ StorageService: class {} }), {
+  virtual: true,
+});
 jest.mock(
   'src/workflow/workflow-run.service',
   () => ({ WorkflowRunService: class {} }),
@@ -58,6 +61,7 @@ const makeService = () => {
       postModel as never,
       workflowRuns as never,
       designSystems as never,
+      { add: jest.fn() } as never,
     ),
     artifactModel,
     postModel,

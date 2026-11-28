@@ -78,6 +78,7 @@ async function bootstrapWorker() {
     objects: {
       put: async (key, body, contentType) => {
         await uploadFile(key, body, contentType);
+        return body.length;
       },
       get: findFile,
     },

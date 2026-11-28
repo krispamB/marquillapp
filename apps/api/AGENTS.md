@@ -82,6 +82,13 @@ Queue producers (`WorkflowQueue`, `ScheduleQueue`, etc.) live in `src/workflow/`
 
 `SubscriptionAccessGuard` runs on protected routes to attach `entitlementTier`, `entitlementSource`, and `subscriptionStatus` to the request object.
 
+### Storage accounting
+
+`src/storage/StorageService` (`StorageModule`) keeps each user's stored bytes in `storage_usages` (`StorageUsage`, one row per user: `usedBytes`, `reservedBytes`), changed only by atomic `$inc` and conditional updates. Design: `../../docs/storage-quotas.md`; client contract: `docs/api/storage.md`.
+
+- **Counting.** `RENDER_PDF` keeps each object's stored size (what `DocumentObjectStore.put` returns) as `storedObjects` in run state, and `ArtifactService.promoteVersion` writes `storedObjects` and their total `sizeBytes` onto the version in the promotion update, then `add`s the total for the owner, only when that update made the version READY. A replay or a failed Attempt counts nothing, even if its objects are in R2. The count is best-effort: a failed `add` is logged as `storage.count_failed` and never fails the run.
+- **Interface.** `add(userId, deltaBytes)` (negative to free space; clamps at 0 with a `storage.drift` warning), `usage(userId)`, `reserve(userId, bytes, limitBytes)` / `release(userId, bytes)` for future direct uploads, and `reconcileUser(userId, { apply })`, which recomputes `usedBytes` from the READY DOCUMENT versions in Mongo (Trash included), measures unmeasured versions with `HeadObject`, and sets the counter only if it did not move meanwhile.
+
 ### Auth flow
 
 - **Clerk** is the only auth. `ClerkAuthGuard` (`src/auth/clerk/`) verifies the Clerk session token (the `__session` cookie, or a Bearer header) without a network call and attaches the local Mongo `User`, provisioning it on first sight (`UserProvisioningService`). A missing or invalid token is a `401`. The legacy Google OAuth login and its `access_token` JWT cookie have been removed.
@@ -101,6 +108,7 @@ Key schemas in `src/database/schemas/`:
 - `Subscription` — Paddle subscription state; `currentPeriodStart`/`currentPeriodEnd` drives usage period calculation
 - `Tier` — holds feature `limits` map (keyed by `FeatureKey`); one tier has `isDefault: true`
 - `Usage` — metered usage counters per `(user_id, feature, periodStart)`
+- `StorageUsage` — one storage counter per user (`storage_usages`), written only by `StorageService`
 - `DesignSystem` — one immutable Design System Version per `(id, version)` in `design_systems`, written only by `seed:design-systems`; only `status` changes after insert
 
 ## Conventions
