@@ -111,19 +111,16 @@ Clears `deletedAt`. Returns `200` with `{ "id", "restoredAt" }`.
 
 ## Over quota
 
-`POST /artifacts` with `type: "DOCUMENT"`, and `POST /artifacts/:id/refine` on a `DOCUMENT`, return the standard feature-gate `403` while the caller is over quota. Nothing is created or charged.
+`POST /artifacts` with `type: "DOCUMENT"`, and `POST /artifacts/:id/refine` on a `DOCUMENT`, return the standard feature-gate `403` while the caller is over quota (see [README.md](./README.md); the payload is the whole body). Nothing is created or charged.
 
 ```json
 {
-  "statusCode": 403,
-  "message": {
-    "code": "FEATURE_LIMIT_EXCEEDED",
-    "feature": "storage_bytes",
-    "limit": 52428800,
-    "currentUsage": 53477376,
-    "tier": { "id": "...", "name": "Free" },
-    "upgradeHint": "Your storage is full. Delete old versions or documents, or upgrade for more storage."
-  }
+  "code": "FEATURE_LIMIT_EXCEEDED",
+  "feature": "storage_bytes",
+  "limit": 52428800,
+  "currentUsage": 53477376,
+  "tier": { "id": "...", "name": "Free" },
+  "upgradeHint": "Your storage is full. Delete old versions or documents, or upgrade for more storage."
 }
 ```
 
