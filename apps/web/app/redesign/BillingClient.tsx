@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { Check, CreditCard, Plus } from "lucide-react";
 import InvoiceHistory, { type Invoice } from "./InvoiceHistory";
 import RedesignShell from "./Shell";
+import StorageMeter from "./StorageMeter";
 import { API_BASE, jsonRequest, readApi } from "./api";
+import { fetchStorageSummary } from "./storageRequests";
+import type { StorageSummary } from "./storageTypes";
 import {
   CHECKOUT_POLL_INTERVAL_MS,
   CHECKOUT_POLL_TIMEOUT_MS,
@@ -45,6 +48,7 @@ export default function BillingRedesignClient({
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [invoicesFailed, setInvoicesFailed] = useState(false);
   const [usage, setUsage] = useState<PaymentUsageResponse["data"] | null>(null);
+  const [storage, setStorage] = useState<StorageSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [checkoutTierId, setCheckoutTierId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,12 +61,14 @@ export default function BillingRedesignClient({
       readApi<unknown>(`${API_BASE}/tiers/active`),
       readApi<unknown>(`${API_BASE}/payment/invoices`).catch(() => null),
       readApi<PaymentUsageResponse>(`${API_BASE}/payment/usage`).catch(() => null),
+      fetchStorageSummary().catch(() => null),
     ])
-      .then(([tierResponse, invoiceResponse, usageResponse]) => {
+      .then(([tierResponse, invoiceResponse, usageResponse, storageSummary]) => {
         setTiers(unwrapList<Tier>(tierResponse));
         setInvoices(unwrapList<Invoice>(invoiceResponse));
         setInvoicesFailed(invoiceResponse === null);
         setUsage(usageResponse?.data ?? null);
+        setStorage(storageSummary);
       })
       .catch((reason) => setError(reason instanceof Error ? reason.message : "Unable to load billing data."))
       .finally(() => setIsLoading(false))
@@ -168,7 +174,7 @@ export default function BillingRedesignClient({
 
       <section className="mq-billing-top">
         <div className="mq-plan-card"><div className="mq-plan-card-header"><span className="mq-mono">Current plan</span><span className="mq-active-badge">Active</span></div><div className="mq-plan-name">{planName}<span>{activeTier?.monthlyPrice ? `$${activeTier.monthlyPrice} / mo` : ""}</span></div><p>{activeTier?.metadata?.description ?? "Your current Marquill plan and publishing limits."}</p><div className="mq-plan-actions"><a href="#change-plan" className="mq-light-button">Change plan</a><button type="button" className="mq-dark-outline-button" disabled title="Payment-management endpoint is not connected"><CreditCard size={14} /> Manage payment</button></div></div>
-        <div className="mq-card mq-usage-card">
+        <div className="mq-card mq-usage-card mq-billing-usage-card">
           <div className="mq-usage-heading">
             <span className="mq-title">Credit balance</span>
             <span className="mq-mono">{usage?.billingCycle?.end ? `resets ${new Date(usage.billingCycle.end).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "cycle unavailable"}</span>
@@ -205,6 +211,16 @@ export default function BillingRedesignClient({
               </div>
             </>
           ) : <p className="mq-empty">No usage data found.</p>}
+
+          {storage ? (
+            <div className="mq-billing-storage-section">
+              <StorageMeter
+                usedBytes={storage.usedBytes}
+                limitBytes={storage.limitBytes}
+                compact
+              />
+            </div>
+          ) : null}
         </div>
       </section>
 
