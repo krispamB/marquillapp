@@ -45,7 +45,7 @@ Open the SSE stream in [runs.md](./runs.md) with `runId`. The version is ready o
 ### Common errors
 
 - `400` invalid body or enum value; a `designSystemId` that is unknown, superseded, retired or not listed by `GET /design-systems`; or a `designSystemId` on a type other than `DOCUMENT`. Nothing is created or charged.
-- `403` insufficient credits or no research access when `withResearch` is `true`.
+- `403` insufficient credits, no research access when `withResearch` is `true`, or, for a `DOCUMENT`, storage over quota (`feature: "storage_bytes"`; see [storage.md](./storage.md#over-quota)).
 - `429` with `code: "run.too_many_in_flight"`: the caller already has the maximum number of runs in progress (`MAX_INFLIGHT_RUNS_PER_USER`; off by default). Nothing is created or charged. `message` is safe to show; retry once a run finishes. See [README.md](./README.md#rate-limits).
 
 ## `POST /artifacts/:id/refine`
@@ -85,7 +85,7 @@ At most one Attempt is in flight per artifact.
 - `400` invalid body; a `designSystemId` that is unknown, superseded, retired or not listed by `GET /design-systems`; or a `designSystemId` on a type other than `DOCUMENT`. Nothing is appended or charged.
 - `409` an Attempt is already `GENERATING`, the artifact has no `READY` version to refine, or another refine started concurrently.
 - `409` with `code: "design_system.unavailable"`: the Current Version's Design System can no longer be used, so it cannot be refined with the same look. Nothing is appended or charged. `message` is safe to show; retry with a `designSystemId`.
-- `403` insufficient credits.
+- `403` insufficient credits, or, for a `DOCUMENT`, storage over quota (see [storage.md](./storage.md#over-quota)).
 - `429` with `code: "run.too_many_in_flight"`, as for `POST /artifacts`. Nothing is appended or charged.
 
 ```json
@@ -234,7 +234,7 @@ A version that is not `READY`, including one read with `?version=`, has `content
 
 A read of a failed version, `GET /artifacts/:id?version=2` above, returns `"version": 2`, `"status": "FAILED"`, the same `failureCode` and `failureReason`, and `"content": {}`.
 
-`versions` is omitted unless `includeVersions=true`. `editedAt`, `refineFeedback`, `failureCode`, and `failureReason` are omitted when absent; the failure fields appear only on `FAILED` versions.
+`versions` is omitted unless `includeVersions=true`. A `DOCUMENT` version's storage fields (`sizeBytes`, `contentDeletedAt`) are described in [storage.md](./storage.md#version-metadata). `editedAt`, `refineFeedback`, `failureCode`, and `failureReason` are omitted when absent; the failure fields appear only on `FAILED` versions.
 
 For documents, `content.document` is an allowlist: the version's Design System pin and its display name, the page count, and a PDF URL signed for one hour per read, with its expiry. The generated HTML is internal: no key, hash or URL of it is ever returned.
 
@@ -304,7 +304,7 @@ The response is the same artifact detail shape as `GET /artifacts/:id`, inside `
 
 ## `DELETE /artifacts/:id`
 
-Soft-deletes an artifact. It disappears from list results and cannot be refined, edited, or posted.
+Soft-deletes an artifact. It disappears from list results and cannot be refined, edited, or posted. It moves to Trash, where it can be restored for 30 days before its stored objects are purged; see [storage.md](./storage.md#trash).
 
 ### Response: `200 OK`
 

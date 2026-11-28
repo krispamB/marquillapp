@@ -13,6 +13,7 @@ The API is versioned under `/api/v1`:
 | LinkedIn connected accounts         | [linkedin.md](./linkedin.md)   |
 | Paddle checkout and billing         | [payment.md](./payment.md)     |
 | User profile and preferences        | [users.md](./users.md)         |
+| Storage, Trash and version deletion | [storage.md](./storage.md)     |
 
 ## Common conventions
 
