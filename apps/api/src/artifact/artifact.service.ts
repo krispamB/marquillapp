@@ -20,6 +20,7 @@ import type { StylePreset } from 'src/agent/style-presets.config';
 import type { FailureCode } from 'src/workflow/workflow.constants';
 import { WorkflowRunService } from 'src/workflow/workflow-run.service';
 import { StorageService } from '../storage/storage.service';
+import { ArtifactObjectsService } from '../storage/artifact-objects.service';
 import { sumSizes } from '../storage/stored-size';
 import {
   DesignSystemVersionRef,
@@ -235,6 +236,7 @@ export class ArtifactService implements ArtifactWriter {
     private readonly workflowRuns: WorkflowRunService,
     private readonly designSystems: DesignSystemsService,
     private readonly storage: StorageService,
+    private readonly objects: ArtifactObjectsService,
   ) {}
 
   async createArtifact(
@@ -597,6 +599,31 @@ export class ArtifactService implements ArtifactWriter {
       return 'ARTIFACT_DELETED';
     }
     return result.matchedCount === 1 ? 'FAILED' : 'NOT_GENERATING';
+  }
+
+  async discardFailedAttempt(
+    artifactId: string,
+    version: number,
+  ): Promise<void> {
+    try {
+      // Read the stored status: a promotion that landed leaves the version
+      // READY, deleted Artifact or not, and its objects must stay.
+      const artifact = await this.artifactModel.findById(artifactId);
+      const target = artifact?.versions.find((v) => v.version === version);
+      if (
+        !artifact ||
+        artifact.type !== ArtifactType.DOCUMENT ||
+        target?.status !== VersionStatus.FAILED
+      ) {
+        return;
+      }
+      await this.objects.deleteVersionObjects(artifact._id, version);
+    } catch (error: unknown) {
+      // The daily maintenance job deletes what is left.
+      this.logger.error(
+        `storage.discard_failed artifact=${artifactId} v${version}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   async readVersion(artifactId: string, version: number): Promise<VersionRead> {

@@ -48,6 +48,7 @@ import {
   readWorkerShutdownTimeoutMs,
 } from './worker-shutdown';
 import { workflowWorkerOptions } from './workflow-worker-options';
+import { ArtifactObjectsService } from '../../storage/artifact-objects.service';
 import { ArtifactPurgeService } from '../../storage/artifact-purge.service';
 import { readTrashRetentionDays } from '../../storage/trash-retention';
 import { StorageMaintenanceQueue } from '../storage-maintenance.queue';
@@ -262,6 +263,7 @@ async function bootstrapWorker() {
       try {
         await processStorageMaintenanceJob(job, {
           purge: app.get(ArtifactPurgeService),
+          objects: app.get(ArtifactObjectsService),
           retentionDays: trashRetentionDays,
           logger,
         });

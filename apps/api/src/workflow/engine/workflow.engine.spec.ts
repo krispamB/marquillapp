@@ -590,7 +590,10 @@ describe('handleTerminalFailure', () => {
       emit: jest.fn(),
       flush: jest.fn().mockResolvedValue(undefined),
     };
-    const artifacts = { failVersion: jest.fn().mockResolvedValue('FAILED') };
+    const artifacts = {
+      failVersion: jest.fn().mockResolvedValue('FAILED'),
+      discardFailedAttempt: jest.fn().mockResolvedValue(undefined),
+    };
     const run = { fail: jest.fn().mockResolvedValue(undefined) };
     const meter = { commit: jest.fn() };
     const logger = { error: jest.fn(), warn: jest.fn(), log: jest.fn() };
@@ -676,6 +679,11 @@ describe('handleTerminalFailure', () => {
     );
     expect(mocks.emitter.emit).not.toHaveBeenCalled();
     expect(mocks.meter.commit).not.toHaveBeenCalled();
+    // The Attempt's objects go too, once the run has its verdict.
+    expect(mocks.artifacts.discardFailedAttempt).toHaveBeenCalledWith(
+      artifactId,
+      2,
+    );
   });
 
   it('should never commit credits — a failed run is not charged', async () => {

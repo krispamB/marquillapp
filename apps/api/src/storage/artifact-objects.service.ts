@@ -2,7 +2,11 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 // The schema file, not the barrel; see storage.service.ts.
-import { Artifact } from '../database/schemas/artifact.schema';
+import {
+  Artifact,
+  ArtifactType,
+  VersionStatus,
+} from '../database/schemas/artifact.schema';
 import { artifactObjectPrefix, versionObjectPrefix } from './object-keys';
 
 /**
@@ -62,6 +66,54 @@ export class ArtifactObjectsService {
       );
       return false;
     }
+  }
+
+  /**
+   * Deletes the objects of every version that holds no content (`FAILED`, or
+   * content-deleted) and has no `objectsDeletedAt` yet: a cleanup that failed
+   * or never ran. Purged Artifacts are done already.
+   */
+  async sweepLeftoverObjects(): Promise<{ swept: number; failed: number }> {
+    const artifacts = await this.artifactModel
+      .find(
+        {
+          type: ArtifactType.DOCUMENT,
+          purgedAt: { $exists: false },
+          versions: {
+            $elemMatch: {
+              objectsDeletedAt: { $exists: false },
+              $or: [
+                { status: VersionStatus.FAILED },
+                { contentDeletedAt: { $exists: true } },
+              ],
+            },
+          },
+        },
+        {
+          'versions.version': 1,
+          'versions.status': 1,
+          'versions.contentDeletedAt': 1,
+          'versions.objectsDeletedAt': 1,
+        },
+      )
+      .lean();
+
+    const summary = { swept: 0, failed: 0 };
+    for (const artifact of artifacts) {
+      for (const version of artifact.versions) {
+        const leftover =
+          !version.objectsDeletedAt &&
+          (version.status === VersionStatus.FAILED ||
+            Boolean(version.contentDeletedAt));
+        if (!leftover) continue;
+        if (await this.deleteVersionObjects(artifact._id, version.version)) {
+          summary.swept += 1;
+        } else {
+          summary.failed += 1;
+        }
+      }
+    }
+    return summary;
   }
 
   /** Deletes every object of an Artifact. Throws when the store fails. */

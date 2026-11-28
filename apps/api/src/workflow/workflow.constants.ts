@@ -28,11 +28,15 @@ export const MEDIA_UPLOAD_JOB_NAME = 'upload-post-media';
 /** The worker's own daily storage jobs. */
 export const STORAGE_MAINTENANCE_QUEUE_NAME = 'storage-maintenance';
 export const TRASH_PURGE_JOB_NAME = 'purge-expired-trash';
+export const LEFTOVER_OBJECTS_JOB_NAME = 'delete-leftover-objects';
 /** Each daily job and when it runs, as a cron pattern in UTC. */
 export const STORAGE_MAINTENANCE_SCHEDULES: readonly {
   jobName: string;
   pattern: string;
-}[] = [{ jobName: TRASH_PURGE_JOB_NAME, pattern: '0 3 * * *' }];
+}[] = [
+  { jobName: TRASH_PURGE_JOB_NAME, pattern: '0 3 * * *' },
+  { jobName: LEFTOVER_OBJECTS_JOB_NAME, pattern: '20 3 * * *' },
+];
 export const WELCOME_EMAIL_JOB_NAME = 'welcome-email';
 export const SCHEDULED_POST_PUBLISHED_EMAIL_JOB_NAME =
   'scheduled-post-published-email';

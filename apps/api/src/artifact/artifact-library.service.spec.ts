@@ -62,6 +62,7 @@ const makeService = () => {
       workflowRuns as never,
       designSystems as never,
       { add: jest.fn() } as never,
+      { deleteVersionObjects: jest.fn() } as never,
     ),
     artifactModel,
     postModel,
