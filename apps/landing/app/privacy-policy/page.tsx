@@ -115,7 +115,7 @@ export default function PrivacyPolicyPage() {
             <ul className="list-disc pl-6 mb-4 text-text-secondary space-y-2">
               <li>Each plan includes a storage allowance for the documents you create and their earlier versions.</li>
               <li>If you move to a plan with less storage, or cancel a paid plan, we keep everything you have made. While you are over the allowance you can still open, download, publish, and delete your content, but you cannot create new documents until you free up space or upgrade.</li>
-              <li>When you delete a document, it stays in Trash for 30 days so you can restore it. After that we permanently delete it from our storage.</li>
+              <li>When you delete a document, post, or poll, it stays in Trash for 30 days so you can restore it. After that we permanently delete its content from our storage. A post already published on LinkedIn stays on LinkedIn.</li>
               <li>When you delete a single version of a document, we permanently delete that version right away.</li>
               <li>Images and videos you attach to a post are held only until they are uploaded to LinkedIn, then deleted from our storage.</li>
               <li>When you ask us to delete your account, we permanently delete all of your stored content.</li>
