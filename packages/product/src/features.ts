@@ -322,7 +322,18 @@ export const features: Feature[] = [
     since: '2026-04-14',
     docs: ['apps/api/docs/api/payment.md'],
     notes: [
-      'The plan cards list "30 day / 90 day / 1 year / unlimited history", but nothing in the api enforces a history window.',
+      'The plan cards used to list "30 day / 90 day / 1 year / unlimited history", which the api never enforced. They now list storage (50 MB / 200 MB / 500 MB / 2 GB), which the api does not enforce until storage-quotas ships.',
+    ],
+  },
+  {
+    id: 'storage-quotas',
+    name: 'Storage quotas',
+    area: 'billing',
+    status: 'building',
+    summary: 'Each plan has a storage allowance (Free 50 MB, Starter 200 MB, Creator 500 MB, Pro Writer 2 GB) that Document Version objects count against. Over the allowance, document launches and refines are blocked; nothing is ever deleted on a downgrade. Deleted Artifacts (posts and polls too) sit in Trash for 30 days and can be restored, then a daily job purges their content. Settings shows a storage meter and Trash, and old document versions can be deleted. A nightly job reconciles every counter.',
+    docs: ['docs/storage-quotas.md'],
+    notes: [
+      'The plan cards, landing FAQ, and Privacy Policy describe storage. They ship in the same release as the code, because the copy promises the Trash purge.',
     ],
   },
   {

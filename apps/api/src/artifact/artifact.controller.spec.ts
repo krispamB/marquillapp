@@ -24,6 +24,14 @@ jest.mock(
   { virtual: true },
 );
 jest.mock(
+  './version-deletion.service',
+  () => ({ VersionDeletionService: class VersionDeletionService {} }),
+  { virtual: true },
+);
+jest.mock('./trash.service', () => ({ TrashService: class TrashService {} }), {
+  virtual: true,
+});
+jest.mock(
   './dto',
   () => ({
     CreateArtifactDto: class CreateArtifactDto {},
@@ -47,7 +55,12 @@ describe('ArtifactController', () => {
           runId: 'run-2',
         }),
       };
-      const controller = new ArtifactController(generation as any, {} as any);
+      const controller = new ArtifactController(
+        generation as any,
+        {} as any,
+        {} as never,
+        {} as never,
+      );
       const user = { _id: { toString: () => 'user-1' } };
 
       await expect(
@@ -83,6 +96,9 @@ describe('ArtifactController', () => {
       const controller = new ArtifactController(
         { launchInitialRun: jest.fn() } as any,
         library as any,
+        {} as never,
+        {} as never,
+        {} as never,
       );
 
       await expect(

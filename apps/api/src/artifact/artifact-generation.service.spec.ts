@@ -52,6 +52,7 @@ jest.mock(
 import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { FeatureGatingService } from '../feature-gating/feature-gating.service';
+import { NotFoundException } from '@nestjs/common';
 import { ArtifactType, RunKind } from 'src/database/schemas';
 import { RunTooManyInFlightException } from '../workflow/run-too-many-in-flight.exception';
 import { ArtifactGenerationService } from './artifact-generation.service';
@@ -60,6 +61,7 @@ describe('ArtifactGenerationService', () => {
   const makeService = () => {
     const artifactService = {
       createArtifact: jest.fn().mockResolvedValue({ _id: 'artifact123' }),
+      readOwnedType: jest.fn().mockResolvedValue('POST'),
       appendRefineVersion: jest.fn().mockResolvedValue({
         version: 2,
         type: 'POST',
@@ -167,7 +169,7 @@ describe('ArtifactGenerationService', () => {
         expect(mocks.featureGating.assertLaunch).toHaveBeenCalledTimes(1);
         expect(mocks.featureGating.assertLaunch).toHaveBeenCalledWith(
           fixtures.userId,
-          { withResearch: true },
+          { withResearch: true, artifactType: type },
         );
       },
     );
@@ -180,7 +182,7 @@ describe('ArtifactGenerationService', () => {
 
       expect(mocks.featureGating.assertLaunch).toHaveBeenCalledWith(
         fixtures.userId,
-        { withResearch: false },
+        { withResearch: false, artifactType: fixtures.dto.type },
       );
     });
 
@@ -381,6 +383,7 @@ describe('ArtifactGenerationService', () => {
       // A refine reuses the run's research, so only the balance is gated.
       expect(mocks.featureGating.assertLaunch).toHaveBeenCalledWith('user123', {
         withResearch: false,
+        artifactType: 'POST',
       });
       expect(mocks.artifactService.appendRefineVersion).toHaveBeenCalledWith(
         'user123',
@@ -475,6 +478,35 @@ describe('ArtifactGenerationService', () => {
       expect(mocks.artifactService.appendRefineVersion).not.toHaveBeenCalled();
       expect(mocks.workflowRunService.createRun).not.toHaveBeenCalled();
       expect(mocks.workflowQueue.addArtifactRunJob).not.toHaveBeenCalled();
+    });
+
+    it('should gate a DOCUMENT refine on storage, by the type of the artifact it refines', async () => {
+      mocks.artifactService.readOwnedType.mockResolvedValue(
+        ArtifactType.DOCUMENT,
+      );
+
+      await service.launchRefineRun('user123', 'artifact123', 'Tighter');
+
+      expect(mocks.artifactService.readOwnedType).toHaveBeenCalledWith(
+        'user123',
+        'artifact123',
+      );
+      expect(mocks.featureGating.assertLaunch).toHaveBeenCalledWith('user123', {
+        withResearch: false,
+        artifactType: ArtifactType.DOCUMENT,
+      });
+    });
+
+    it('should neither gate nor append when the user does not own the artifact', async () => {
+      mocks.artifactService.readOwnedType.mockRejectedValue(
+        new NotFoundException('Artifact artifact123 not found'),
+      );
+
+      await expect(
+        service.launchRefineRun('user123', 'artifact123', 'Tighter'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(mocks.featureGating.assertLaunch).not.toHaveBeenCalled();
+      expect(mocks.artifactService.appendRefineVersion).not.toHaveBeenCalled();
     });
   });
 
@@ -635,6 +667,7 @@ describe('ArtifactGenerationService', () => {
         {} as never,
         {} as never,
         {} as never,
+        { usage: jest.fn() } as never,
       );
       const gated = makeService();
       const service = new ArtifactGenerationService(

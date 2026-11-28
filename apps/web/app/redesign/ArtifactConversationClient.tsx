@@ -28,8 +28,16 @@ import type {
   ArtifactDetailData,
   ArtifactDetailResponse,
   ArtifactType,
+  ArtifactVersionSummary,
   UpdateArtifactRequest,
 } from "./artifactTypes";
+import { FeatureLimitExceededError } from "../lib/types";
+import ArtifactDocumentVersions from "./ArtifactDocumentVersions";
+import FeatureLimitNotice from "./FeatureLimitNotice";
+import StorageQuotaBanner from "./StorageQuotaBanner";
+import { fetchStorageSummary } from "./storageRequests";
+import type { StorageSummary } from "./storageTypes";
+import { documentCreationBlocked, storageBannerLevel } from "./storageThresholds";
 import ArtifactDeleteConfirmModal from "./ArtifactDeleteConfirmModal";
 import ArtifactResponse, {
   artifactTypeLabels,
@@ -146,6 +154,10 @@ export default function ArtifactConversationClient({
   const [isAccountPickerOpen, setIsAccountPickerOpen] = useState(false);
   // Earlier versions the user unfolded; every other non-current version stays collapsed.
   const [expandedVersions, setExpandedVersions] = useState<ReadonlySet<number>>(() => new Set());
+  const [versionSummaries, setVersionSummaries] = useState<ArtifactVersionSummary[]>([]);
+  const [currentVersionNumber, setCurrentVersionNumber] = useState<number | undefined>();
+  const [storageSummary, setStorageSummary] = useState<StorageSummary | null>(null);
+  const [refineLimitError, setRefineLimitError] = useState<FeatureLimitExceededError | null>(null);
   const entryRefs = useRef(new Map<string, HTMLElement>());
   const seenEntryIds = useRef<Set<string> | null>(null);
   const feedbackRef = useRef<HTMLTextAreaElement>(null);
@@ -203,6 +215,17 @@ export default function ArtifactConversationClient({
     return response.data;
   }, [artifactId]);
 
+  const reloadVersionSummaries = useCallback(async () => {
+    const detail = await readArtifact(undefined, true);
+    setVersionSummaries(detail.versions ?? []);
+    setCurrentVersionNumber(detail.currentVersion);
+    try {
+      setStorageSummary(await fetchStorageSummary());
+    } catch {
+      // Keep the version list in sync even when storage totals fail.
+    }
+  }, [readArtifact]);
+
   const handleArtifactReady = useCallback(async (
     version: number,
     credits: number,
@@ -222,11 +245,13 @@ export default function ArtifactConversationClient({
       } : await readArtifact(version);
       appendArtifact(artifact, credits);
       setLoadError(null);
+      // A new document version changes the version list and the storage totals.
+      if (artifact.type === "DOCUMENT") void reloadVersionSummaries().catch(() => undefined);
     } finally {
       setActiveRunId(undefined);
       replaceUrlWithoutNavigation(cleanArtifactUrl);
     }
-  }, [appendArtifact, cleanArtifactUrl, readArtifact]);
+  }, [appendArtifact, cleanArtifactUrl, readArtifact, reloadVersionSummaries]);
 
   const handleTerminalFailure = useCallback(() => {
     // Keep ?run= in the URL so refresh can replay the retained terminal reason.
@@ -263,6 +288,8 @@ export default function ArtifactConversationClient({
         if (cancelled) return;
         setArtifactType(detail.type);
         if (detail.title?.trim()) setArtifactTitle(detail.title.trim());
+        setVersionSummaries(detail.versions ?? []);
+        setCurrentVersionNumber(detail.currentVersion);
 
         // Without ?version= the detail is the Current Version, or the latest
         // Attempt while there is none. An Attempt newer than the Current
@@ -314,6 +341,31 @@ export default function ArtifactConversationClient({
     showDurableFailure,
   ]);
 
+  useEffect(() => {
+    if (!isHydrated || artifactType !== "DOCUMENT") return;
+    let cancelled = false;
+
+    const timer = window.setTimeout(() => {
+      void fetchStorageSummary()
+        .then((summary) => {
+          if (!cancelled) setStorageSummary(summary);
+        })
+        .catch(() => {
+          if (!cancelled) setStorageSummary(null);
+        });
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [artifactType, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated || window.location.hash !== "#versions") return;
+    document.getElementById("versions")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, [isHydrated, versionSummaries.length]);
+
   const responses = useMemo(
     () => entries.filter((entry): entry is Extract<ConversationEntry, { role: "assistant" }> => entry.role === "assistant"),
     [entries],
@@ -343,13 +395,22 @@ export default function ArtifactConversationClient({
     requestAnimationFrame(() => node.scrollIntoView({ behavior, block: "start" }));
   }, [entries, isHydrated]);
 
+  const documentStorageBlocked = storageSummary
+    ? documentCreationBlocked(
+      storageSummary.usedBytes,
+      storageSummary.limitBytes,
+      storageSummary.overQuota,
+    )
+    : false;
+
   const canRefine = responses.length > 0
     && !activeRunId
     && !isStartingRefine
     && !isEditing
     && savingVersion === null
     && !isDeleting
-    && !isAttaching;
+    && !isAttaching
+    && !(artifactType === "DOCUMENT" && documentStorageBlocked);
 
   async function saveArtifact(version: number, request: UpdateArtifactRequest) {
     setSavingVersion(version);
@@ -442,6 +503,7 @@ export default function ArtifactConversationClient({
     const trimmedFeedback = feedback.trim();
     if (!trimmedFeedback || !canRefine || needsDesignChoice) return;
     setRefineError(null);
+    setRefineLimitError(null);
     setIsStartingRefine(true);
     try {
       const response = await refineArtifactRequest(
@@ -464,6 +526,11 @@ export default function ArtifactConversationClient({
         // The message is safe to show; the user must pick a system to retry with.
         setDesignUnavailableMessage(reason.message);
         setRefineDesignSystemId(KEEP_DESIGN_SYSTEM);
+        return;
+      }
+      if (reason instanceof FeatureLimitExceededError) {
+        setRefineLimitError(reason);
+        setRefineError(null);
         return;
       }
       setRefineError(reason instanceof Error ? reason.message : "The refinement run could not be started.");
@@ -497,6 +564,17 @@ export default function ArtifactConversationClient({
       showAccountSelector={false}
     >
       <section className="mq-studio-conversation" aria-label="Artifact conversation">
+        {storageSummary ? (
+          <StorageQuotaBanner
+            level={storageBannerLevel(
+              storageSummary.usedBytes,
+              storageSummary.limitBytes,
+              storageSummary.overQuota,
+            )}
+            usedBytes={storageSummary.usedBytes}
+            limitBytes={storageSummary.limitBytes}
+          />
+        ) : null}
         <div className="mq-studio-thread">
           {loadError ? (
             <div className="mq-studio-load-error" role="alert">
@@ -647,9 +725,22 @@ export default function ArtifactConversationClient({
                 </button>
               </div>
             </form>
-            {refineError ? <p className="mq-studio-refine-error" role="alert">{refineError}</p> : null}
+            {refineLimitError ? (
+              <FeatureLimitNotice error={refineLimitError} />
+            ) : refineError ? (
+              <p className="mq-studio-refine-error" role="alert">{refineError}</p>
+            ) : null}
             <p className="mq-studio-refine-note">Every reply creates a new version of this artifact.</p>
           </div>
+        ) : null}
+
+        {isDocument && versionSummaries.length ? (
+          <ArtifactDocumentVersions
+            artifactId={artifactId}
+            currentVersion={currentVersionNumber}
+            versions={versionSummaries}
+            onChanged={() => void reloadVersionSummaries()}
+          />
         ) : null}
       </section>
       <ArtifactDeleteConfirmModal

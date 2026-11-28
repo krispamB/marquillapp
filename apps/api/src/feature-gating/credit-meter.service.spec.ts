@@ -17,6 +17,11 @@ jest.mock(
   }),
   { virtual: true },
 );
+jest.mock(
+  '../storage/storage.service',
+  () => ({ StorageService: class StorageService {} }),
+  { virtual: true },
+);
 
 import { CreditMeterService } from './credit-meter.service';
 

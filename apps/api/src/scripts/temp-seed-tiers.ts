@@ -2,18 +2,47 @@
  * TEMPORARY SCRIPT:
  * Seed/update billing tiers in MongoDB for Paddle setup.
  *
- * Fill in the paddleMonthlyPriceId / paddleYearlyPriceId values from your
- * Paddle dashboard (format: pri_xxxx) before running.
+ * Pass exactly one of `--dev` (Paddle sandbox price IDs) or `--prod` (Paddle
+ * production price IDs). When PADDLE_ENVIRONMENT is set, it must match the
+ * flag, so sandbox prices never land in a production database or the reverse.
  *
  * Run:
- *   npx ts-node src/scripts/temp-seed-tiers.ts
+ *   bun run seed:tiers:temp --dev
+ *   bun run seed:tiers:temp --prod
  */
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import { Tier, TierSchema } from '../database/schemas/tier.schema';
-import { TIER_SEEDS } from '.';
+import {
+  PADDLE_ENVIRONMENT_FOR,
+  tierSeedsFor,
+  type TierSeedEnvironment,
+} from '.';
+
+export function parseSeedEnvironment(
+  argv: string[],
+  paddleEnvironment: string | undefined,
+): TierSeedEnvironment {
+  const dev = argv.includes('--dev');
+  const prod = argv.includes('--prod');
+  if (dev === prod) {
+    throw new Error('Pass exactly one of --dev or --prod.');
+  }
+  const environment: TierSeedEnvironment = dev ? 'dev' : 'prod';
+  const expected = PADDLE_ENVIRONMENT_FOR[environment];
+  if (paddleEnvironment && paddleEnvironment !== expected) {
+    throw new Error(
+      `--${environment} seeds Paddle ${expected} price IDs, but PADDLE_ENVIRONMENT is "${paddleEnvironment}".`,
+    );
+  }
+  return environment;
+}
 
 async function run() {
+  const environment = parseSeedEnvironment(
+    process.argv.slice(2),
+    process.env.PADDLE_ENVIRONMENT,
+  );
   const mongoUri = process.env.MONGO_URI;
   if (!mongoUri) {
     throw new Error('MONGO_URI is missing. Please set it in your environment.');
@@ -22,11 +51,13 @@ async function run() {
   await mongoose.connect(mongoUri);
   const TierModel = mongoose.model<Tier>('Tier', TierSchema);
 
-  console.log('[tiers:temp-seed] Connected to MongoDB');
+  console.log(
+    `[tiers:temp-seed] Connected to MongoDB (${environment} price IDs)`,
+  );
 
   try {
     // Ensure only the Free tier can be default by definition.
-    const normalizedSeeds = TIER_SEEDS.map((tier) => ({
+    const normalizedSeeds = tierSeedsFor(environment).map((tier) => ({
       ...tier,
       isDefault: tier.name === 'Free',
     }));
@@ -63,9 +94,11 @@ async function run() {
   }
 }
 
-run()
-  .then(() => process.exit(0))
-  .catch((error) => {
-    console.error('[tiers:temp-seed] Failed:', error);
-    process.exit(1);
-  });
+if (require.main === module) {
+  run()
+    .then(() => process.exit(0))
+    .catch((error) => {
+      console.error('[tiers:temp-seed] Failed:', error);
+      process.exit(1);
+    });
+}

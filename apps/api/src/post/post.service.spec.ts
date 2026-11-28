@@ -378,6 +378,7 @@ describe('PostService.schedulePost', () => {
 
     (service as any).postModel = {
       findById,
+      updateOne: jest.fn().mockResolvedValue({ matchedCount: 1 }),
     };
     (service as any).scheduleQueue = {
       addScheduleJob,
@@ -735,6 +736,55 @@ describe('PostService.schedulePost', () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
+  it('should withdraw the job and not save SCHEDULED when the version was deleted while the hold had lapsed', async () => {
+    const { service, mocks } = createService();
+    const userId = new Types.ObjectId();
+    const postId = new Types.ObjectId();
+    const artifactId = new Types.ObjectId();
+    const remove = jest.fn().mockResolvedValue(undefined);
+    const post = {
+      _id: postId,
+      user: userId,
+      connectedAccount: new Types.ObjectId(),
+      artifacts: [{ artifact: artifactId, version: 1 }],
+      status: 'DRAFT',
+      scheduledPostUsageCounted: false,
+      save: mocks.save,
+    } as any;
+    mocks.findById.mockResolvedValue(post);
+    mocks.findConnectedAccountById.mockResolvedValue({
+      user: userId,
+      provider: 'LINKEDIN',
+      isActive: true,
+      accessToken: 'encrypted-token',
+    });
+    // No job before enqueue; the enqueued job when the fence fails.
+    mocks.getJob
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ remove });
+    // Acquire succeeds; at the fence the hold is gone and re-acquiring finds a tombstone.
+    mocks.updateArtifactPinRevision
+      .mockResolvedValueOnce({ matchedCount: 1 })
+      .mockResolvedValueOnce({ matchedCount: 0 })
+      .mockResolvedValueOnce({ matchedCount: 0 })
+      .mockResolvedValue({ matchedCount: 1 });
+    (service as any).artifactModel.findById = jest.fn().mockResolvedValue({
+      versions: [{ version: 1, contentDeletedAt: new Date() }],
+    });
+
+    await expect(
+      service.schedulePost({ _id: userId } as any, postId.toString(), {
+        scheduledAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+      } as any),
+    ).rejects.toMatchObject({ response: { code: 'storage.version_deleted' } });
+
+    expect(mocks.addScheduleJob).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(post.status).toBe('DRAFT');
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
+  });
+
   it('should restore the previous queue job when rescheduling enqueue fails', async () => {
     const { service, mocks } = createService();
     const userId = new Types.ObjectId();
@@ -775,9 +825,23 @@ describe('PostService.schedulePost', () => {
     expect(mocks.updateArtifactPinRevision).toHaveBeenCalledWith(
       {
         _id: artifactId,
-        versions: { $elemMatch: { version: 1, status: 'READY' } },
+        versions: {
+          $elemMatch: {
+            version: 1,
+            status: 'READY',
+            contentDeletedAt: { $exists: false },
+          },
+        },
       },
-      { $inc: { pinRevision: 1 } },
+      {
+        $inc: { pinRevision: 1 },
+        $push: {
+          'versions.$.pinHolds': {
+            id: expect.any(String) as string,
+            until: expect.any(Date) as Date,
+          },
+        },
+      },
     );
     expect(mocks.addScheduleJob).toHaveBeenCalledTimes(2);
     expect(mocks.addScheduleJob).toHaveBeenLastCalledWith(
@@ -875,6 +939,7 @@ describe('PostService artifact publishing', () => {
     Object.assign(service as any, {
       postModel: Object.assign(mocks.postModel, {
         findById: mocks.findPostById,
+        updateOne: jest.fn().mockResolvedValue({ matchedCount: 1 }),
       }),
       artifactModel: {
         findById: mocks.findArtifactById,
@@ -1266,9 +1331,23 @@ describe('PostService artifact publishing', () => {
       expect(mocks.updateArtifactPinRevision).toHaveBeenCalledWith(
         {
           _id: fixtures.artifactId,
-          versions: { $elemMatch: { version: 1, status: 'READY' } },
+          versions: {
+            $elemMatch: {
+              version: 1,
+              status: 'READY',
+              contentDeletedAt: { $exists: false },
+            },
+          },
         },
-        { $inc: { pinRevision: 1 } },
+        {
+          $inc: { pinRevision: 1 },
+          $push: {
+            'versions.$.pinHolds': {
+              id: expect.any(String) as string,
+              until: expect.any(Date) as Date,
+            },
+          },
+        },
       );
       expect(lastLinkedinBody().commentary).toBe('Approved text');
       expect(post.artifacts).toEqual([

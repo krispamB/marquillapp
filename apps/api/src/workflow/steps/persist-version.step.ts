@@ -34,6 +34,9 @@ export const persistVersionStep: StepHandler = async (state, ctx) => {
       ...(state.generatedTitle !== undefined
         ? { title: state.generatedTitle }
         : {}),
+      ...(state.storedObjects !== undefined
+        ? { storedObjects: state.storedObjects }
+        : {}),
     });
   } catch (error: unknown) {
     if (

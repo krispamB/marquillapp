@@ -39,6 +39,36 @@ export class ArtifactSource {
 export const ArtifactSourceSchema =
   SchemaFactory.createForClass(ArtifactSource);
 
+/** One object a Document Version stored, with the bytes it occupies. */
+@Schema({ _id: false })
+export class StoredObject {
+  @Prop({ required: true })
+  key: string;
+
+  /** What the store holds: the bytes written, after any compression. */
+  @Prop({ required: true, min: 0 })
+  sizeBytes: number;
+}
+
+export const StoredObjectSchema = SchemaFactory.createForClass(StoredObject);
+
+/**
+ * A publish or schedule using a version right now. While `until` is in the
+ * future the version cannot be content-deleted: the delete's claim requires
+ * that no hold is live. The holder renews it while it works and pulls it when
+ * it ends; a crashed holder's hold just expires.
+ */
+@Schema({ _id: false })
+export class PinHold {
+  @Prop({ required: true })
+  id: string;
+
+  @Prop({ required: true })
+  until: Date;
+}
+
+export const PinHoldSchema = SchemaFactory.createForClass(PinHold);
+
 /**
  * One version of an Artifact. Until it is `READY` it is an Attempt: content-less
  * while `GENERATING`, and kept content-less forever once `FAILED`.
@@ -66,6 +96,50 @@ export class ArtifactVersion {
 
   @Prop()
   editedAt?: Date;
+
+  /**
+   * DOCUMENT, once READY: every object the version stored and the total of
+   * their sizes, which is what the version counts against the owner's
+   * storage. Storage metadata, not content, so it is kept outside `content`.
+   * Absent on versions stored before storage accounting, until the backfill
+   * measures them (`db:backfill:storage`).
+   */
+  @Prop({ type: [StoredObjectSchema], default: undefined })
+  storedObjects?: StoredObject[];
+
+  @Prop({ min: 0 })
+  sizeBytes?: number;
+
+  /**
+   * Set when the version's content was permanently deleted (a version delete,
+   * or a Trash purge). The version stays in the history without `content` or
+   * `storedObjects`, and can no longer be posted. It keeps `sizeBytes` only
+   * while `freePendingAt` is set.
+   */
+  @Prop()
+  contentDeletedAt?: Date;
+
+  /**
+   * Set by the write that tombstones the version, and unset together with
+   * `sizeBytes` once the owner's counter has been decreased by them. Until
+   * then the reconcile still counts `sizeBytes`, so a reconcile landing between
+   * the tombstone and the decrease cannot free the bytes a second time. One
+   * left by a crash is finished by the nightly reconcile job.
+   */
+  @Prop()
+  freePendingAt?: Date;
+
+  /** In-flight publishes and schedules of this version (see `PinHold`). */
+  @Prop({ type: [PinHoldSchema], default: undefined })
+  pinHolds?: PinHold[];
+
+  /**
+   * Set once the objects of a version without content (content-deleted, or
+   * `FAILED`) are gone from the store. Until then the daily storage
+   * maintenance job deletes them again.
+   */
+  @Prop()
+  objectsDeletedAt?: Date;
 
   @Prop({ type: String, enum: FailureCode })
   failureCode?: FailureCode;
@@ -111,6 +185,20 @@ export class Artifact extends Document {
 
   @Prop()
   deletedAt?: Date;
+
+  /**
+   * Set when a purge claims the Artifact, before it deletes any object: from
+   * then on it cannot be restored.
+   */
+  @Prop()
+  purgeStartedAt?: Date;
+
+  /**
+   * Set once the purge has deleted the Artifact's objects and tombstoned its
+   * versions. It is no longer in Trash and counts nothing against storage.
+   */
+  @Prop()
+  purgedAt?: Date;
 }
 
 export const ArtifactSchema = SchemaFactory.createForClass(Artifact);

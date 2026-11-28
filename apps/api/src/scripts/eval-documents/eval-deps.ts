@@ -16,6 +16,7 @@ import { DesignSystemsService } from '../../design-system/design-systems.service
 import { DocumentMetricsService } from '../../diagnostics/document-metrics.service';
 import { FEATURE_KEYS } from '../../feature-gating/feature-gating.constants';
 import { getSignedUrl } from '../../s3';
+import { StorageService } from '../../storage/storage.service';
 import { WorkflowRunService } from '../../workflow/workflow-run.service';
 import {
   cleanupEvalAccount,
@@ -57,6 +58,8 @@ export async function cleanupEvalDeps(
           feature: FEATURE_KEYS.CREDITS,
         })
       ).deletedCount,
+    resetStorage: (userId) =>
+      app.get(StorageService, { strict: false }).reset(userId),
   };
   return cleanupEvalAccount(store);
 }
@@ -121,6 +124,8 @@ export async function createEvalDeps(
         feature: FEATURE_KEYS.CREDITS,
       });
     },
+    resetStorage: (userId) =>
+      app.get(StorageService, { strict: false }).reset(userId),
   };
 
   const metrics = app.get(DocumentMetricsService, { strict: false });

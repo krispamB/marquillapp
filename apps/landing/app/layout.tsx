@@ -6,17 +6,18 @@ import Footer from '@/components/Footer';
 import ThemeScript from '@/components/ThemeScript';
 import { Analytics } from '@vercel/analytics/next';
 
+// Variable fonts load without `weight`, as in apps/web. Pinning static weights
+// can make Google serve `/l/font?kit=…&skey=…` URLs, which Turbopack's
+// next/font/google loader can't resolve ("queries have exactly one entry").
 const inter = Inter({
   subsets: ['latin'],
   variable: '--font-inter',
-  weight: ['400', '500', '600', '700'],
   display: 'swap',
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   variable: '--font-jbmono',
-  weight: ['400', '500'],
   display: 'swap',
 });
 
@@ -38,7 +39,6 @@ const courierPrime = Courier_Prime({
 const sourceCodePro = Source_Code_Pro({
   subsets: ['latin'],
   variable: '--font-source-code-pro-raw',
-  weight: ['400', '500', '600', '700'],
   display: 'swap',
 });
 

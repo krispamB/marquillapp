@@ -3,10 +3,13 @@ import { WorkflowModule } from '../workflow/workflow.module';
 import { WorkflowRunModule } from '../workflow/workflow-run.module';
 import { FeatureGatingModule } from '../feature-gating';
 import { DesignSystemModule } from '../design-system/design-system.module';
+import { StorageModule } from '../storage/storage.module';
 import { ArtifactService } from './artifact.service';
 import { ArtifactGenerationService } from './artifact-generation.service';
 import { RunEventStreamService } from './run-event-stream.service';
 import { ArtifactController } from './artifact.controller';
+import { VersionDeletionService } from './version-deletion.service';
+import { TrashService } from './trash.service';
 import { RunEventsController } from './run-events.controller';
 
 // The Artifact model is registered globally by DatabaseModule, and RedisService
@@ -18,12 +21,15 @@ import { RunEventsController } from './run-events.controller';
     WorkflowRunModule,
     FeatureGatingModule,
     DesignSystemModule,
+    StorageModule,
   ],
   controllers: [ArtifactController, RunEventsController],
   providers: [
     ArtifactService,
     ArtifactGenerationService,
     RunEventStreamService,
+    VersionDeletionService,
+    TrashService,
   ],
   exports: [ArtifactService],
 })

@@ -21,8 +21,13 @@ jest.mock(
   }),
   { virtual: true },
 );
+jest.mock(
+  '../storage/storage.service',
+  () => ({ StorageService: class StorageService {} }),
+  { virtual: true },
+);
 
-import { SubscriptionStatus, Tier } from '../database/schemas';
+import { ArtifactType, SubscriptionStatus, Tier } from '../database/schemas';
 import { FeatureGatingService } from './feature-gating.service';
 
 const PERIOD = {
@@ -58,6 +63,9 @@ describe('FeatureGatingService', () => {
     const artifactModel = {
       aggregate: jest.fn().mockResolvedValue([]),
     };
+    const storage = {
+      usage: jest.fn().mockResolvedValue({ usedBytes: 0, reservedBytes: 0 }),
+    };
 
     const service = new FeatureGatingService(
       subscriptionModel as any,
@@ -66,6 +74,7 @@ describe('FeatureGatingService', () => {
       connectedAccountModel as any,
       artifactModel as any,
       env as any,
+      storage as never,
     );
 
     return {
@@ -76,6 +85,7 @@ describe('FeatureGatingService', () => {
         usageModel,
         connectedAccountModel,
         artifactModel,
+        storage,
       },
     };
   };
@@ -1044,6 +1054,7 @@ describe('FeatureGatingService', () => {
 
       await service.assertLaunch(new Types.ObjectId().toString(), {
         withResearch: true,
+        artifactType: ArtifactType.POST,
       });
 
       expect(readsOf(mocks)).toEqual({ subscription: 1, tier: 1, usage: 1 });
@@ -1057,10 +1068,16 @@ describe('FeatureGatingService', () => {
         creditsUsed: 10,
       });
       const userId = new Types.ObjectId().toString();
-      await service.assertLaunch(userId, { withResearch: true });
+      await service.assertLaunch(userId, {
+        withResearch: true,
+        artifactType: ArtifactType.POST,
+      });
       jest.clearAllMocks();
 
-      await service.assertLaunch(userId, { withResearch: false });
+      await service.assertLaunch(userId, {
+        withResearch: false,
+        artifactType: ArtifactType.POST,
+      });
 
       expect(readsOf(mocks)).toEqual({ subscription: 1, tier: 0, usage: 1 });
     });
@@ -1070,7 +1087,10 @@ describe('FeatureGatingService', () => {
       wireReads(mocks, { subscription: activeSubscription, paidTier });
       const userId = new Types.ObjectId().toString();
 
-      await service.assertLaunch(userId, { withResearch: false });
+      await service.assertLaunch(userId, {
+        withResearch: false,
+        artifactType: ArtifactType.POST,
+      });
 
       expect(mocks.usageModel.findOne).toHaveBeenCalledWith({
         user_id: new Types.ObjectId(userId),
@@ -1086,6 +1106,7 @@ describe('FeatureGatingService', () => {
       await expect(
         service.assertLaunch(new Types.ObjectId().toString(), {
           withResearch: false,
+          artifactType: ArtifactType.POST,
         }),
       ).resolves.toMatchObject({ tier: freeTier, period: PERIOD });
     });
@@ -1097,6 +1118,7 @@ describe('FeatureGatingService', () => {
       await expect(
         service.assertLaunch(new Types.ObjectId().toString(), {
           withResearch: true,
+          artifactType: ArtifactType.POST,
         }),
       ).rejects.toMatchObject({ response: { feature: 'research' } });
       expect(mocks.usageModel.findOne).not.toHaveBeenCalled();
@@ -1109,7 +1131,114 @@ describe('FeatureGatingService', () => {
       await expect(
         service.assertLaunch(new Types.ObjectId().toString(), {
           withResearch: false,
+          artifactType: ArtifactType.POST,
         }),
+      ).rejects.toMatchObject({ response: { feature: 'credits' } });
+    });
+  });
+
+  describe('the storage gate', () => {
+    const MB = 1024 ** 2;
+    const storedTier = {
+      _id: new Types.ObjectId(),
+      name: 'Free',
+      monthlyPrice: 0,
+      limits: { credits: 120, research: 0, storage_bytes: 50 * MB },
+    };
+    const launch = (
+      service: FeatureGatingService,
+      artifactType: ArtifactType,
+    ) =>
+      service.assertLaunch(new Types.ObjectId().toString(), {
+        withResearch: false,
+        artifactType,
+      });
+
+    it('should allow a DOCUMENT launch when used plus reserved bytes are under the limit', async () => {
+      const { service, mocks } = makeService();
+      wireReads(mocks, { defaultTier: storedTier });
+      mocks.storage.usage.mockResolvedValue({
+        usedBytes: 49 * MB,
+        reservedBytes: MB - 1,
+      });
+
+      await expect(
+        launch(service, ArtifactType.DOCUMENT),
+      ).resolves.toMatchObject({ tier: storedTier });
+    });
+
+    it('should refuse a DOCUMENT launch with the storage feature gate when used plus reserved bytes reach the limit', async () => {
+      const { service, mocks } = makeService();
+      wireReads(mocks, { defaultTier: storedTier });
+      mocks.storage.usage.mockResolvedValue({
+        usedBytes: 49 * MB,
+        reservedBytes: MB,
+      });
+
+      await expect(
+        launch(service, ArtifactType.DOCUMENT),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: {
+          code: 'FEATURE_LIMIT_EXCEEDED',
+          feature: 'storage_bytes',
+          limit: 50 * MB,
+          currentUsage: 50 * MB,
+          tier: { id: storedTier._id.toString(), name: 'Free' },
+          upgradeHint:
+            'Your storage is full. Delete old versions or documents, or upgrade for more storage.',
+        },
+      });
+    });
+
+    it('should never read storage for a POST or POLL launch, even over the limit', async () => {
+      const { service, mocks } = makeService();
+      wireReads(mocks, { defaultTier: storedTier });
+      mocks.storage.usage.mockResolvedValue({
+        usedBytes: 80 * MB,
+        reservedBytes: 0,
+      });
+
+      await expect(launch(service, ArtifactType.POST)).resolves.toBeDefined();
+      await expect(launch(service, ArtifactType.POLL)).resolves.toBeDefined();
+      expect(mocks.storage.usage).not.toHaveBeenCalled();
+    });
+
+    it('should allow a DOCUMENT launch without reading storage when the limit is unlimited', async () => {
+      const { service, mocks } = makeService();
+      wireReads(mocks, {
+        defaultTier: {
+          ...storedTier,
+          limits: { ...storedTier.limits, storage_bytes: -1 },
+        },
+      });
+
+      await expect(
+        launch(service, ArtifactType.DOCUMENT),
+      ).resolves.toBeDefined();
+      expect(mocks.storage.usage).not.toHaveBeenCalled();
+    });
+
+    it('should treat a tier seeded before storage_bytes as unlimited rather than fail the launch', async () => {
+      const { service, mocks } = makeService();
+      wireReads(mocks, { defaultTier: freeTier });
+
+      await expect(
+        launch(service, ArtifactType.DOCUMENT),
+      ).resolves.toBeDefined();
+      expect(mocks.storage.usage).not.toHaveBeenCalled();
+    });
+
+    it('should check credits before storage so an out-of-credits user hears about credits', async () => {
+      const { service, mocks } = makeService();
+      wireReads(mocks, { defaultTier: storedTier, creditsUsed: 120 });
+      mocks.storage.usage.mockResolvedValue({
+        usedBytes: 80 * MB,
+        reservedBytes: 0,
+      });
+
+      await expect(
+        launch(service, ArtifactType.DOCUMENT),
       ).rejects.toMatchObject({ response: { feature: 'credits' } });
     });
   });

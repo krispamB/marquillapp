@@ -63,6 +63,7 @@ export async function uploadFile(
   key: string,
   body: Buffer,
   mimeType: string,
+  options: { contentEncoding?: string } = {},
 ): Promise<string> {
   const { client, bucket } = getClient();
   const response = await client.send(
@@ -71,6 +72,9 @@ export async function uploadFile(
       Key: key,
       Body: body,
       ContentType: mimeType,
+      ...(options.contentEncoding
+        ? { ContentEncoding: options.contentEncoding }
+        : {}),
     }),
   );
 

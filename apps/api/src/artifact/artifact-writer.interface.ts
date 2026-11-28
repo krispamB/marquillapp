@@ -1,4 +1,8 @@
-import { ArtifactType, VersionStatus } from 'src/database/schemas';
+import {
+  ArtifactType,
+  StoredObject,
+  VersionStatus,
+} from 'src/database/schemas';
 import type { FailureCode } from 'src/workflow/workflow.constants';
 import { ArtifactContent } from './schemas';
 
@@ -6,6 +10,12 @@ export { ArtifactDeletedError } from './artifact-deleted.error';
 
 export interface VersionWriteOptions {
   title?: string;
+  /**
+   * DOCUMENT: the objects the version stored, with their sizes. Promotion
+   * records them on the version and counts their total against the owner's
+   * storage.
+   */
+  storedObjects?: StoredObject[];
 }
 
 export interface VersionRead {
@@ -64,4 +74,10 @@ export interface ArtifactWriter {
     failureCode: FailureCode,
     failureReason: string,
   ): Promise<FailVersionOutcome>;
+  /**
+   * Deletes whatever a `FAILED` Attempt had stored. Those objects were never
+   * counted, so storage is untouched. Does nothing for a version in any other
+   * state, and never throws.
+   */
+  discardFailedAttempt(artifactId: string, version: number): Promise<void>;
 }

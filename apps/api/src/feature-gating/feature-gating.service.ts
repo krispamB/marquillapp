@@ -16,6 +16,7 @@ import {
 } from '../database/schemas';
 
 import { readIntEnv } from '../common/env';
+import { StorageService } from '../storage/storage.service';
 import {
   FEATURE_GATE_ERROR_CODE,
   FEATURE_KEYS,
@@ -30,6 +31,10 @@ const isDuplicateKeyError = (error: unknown): boolean =>
   error.code === 11000;
 
 const DEFAULT_TIER_CACHE_TTL_MS = 60_000;
+
+/** The storage gate's message (docs/api/storage.md). */
+export const STORAGE_FULL_HINT =
+  'Your storage is full. Delete old versions or documents, or upgrade for more storage.';
 const DEFAULT_TIER_CACHE_KEY = 'default';
 
 /** The usage period credits and scheduled posts are counted in. */
@@ -71,6 +76,7 @@ export class FeatureGatingService {
     @InjectModel(Artifact.name)
     private readonly artifactModel: Model<Artifact>,
     configService: ConfigService,
+    private readonly storage: StorageService,
   ) {
     this.tierCacheTtlMs = readIntEnv(
       configService,
@@ -130,19 +136,56 @@ export class FeatureGatingService {
   }
 
   /**
-   * The launch gate: one entitlement for the research and balance checks, so
-   * a launch reads the subscription once. Returns what it checked.
+   * The launch gate: one entitlement for the research, balance and storage
+   * checks, so a launch reads the subscription once. `artifactType` is the
+   * type the run will write: only a DOCUMENT stores objects, so only a
+   * DOCUMENT launch or refine is gated on storage. Returns what it checked.
    */
   async assertLaunch(
     userId: string,
-    options: { withResearch: boolean },
+    options: { withResearch: boolean; artifactType: ArtifactType },
   ): Promise<Entitlement> {
     const entitlement = await this.resolveEntitlement(userId);
     if (options.withResearch) {
       await this.assertResearchAccess(userId, entitlement);
     }
     await this.assertBalance(userId, entitlement);
+    if (options.artifactType === ArtifactType.DOCUMENT) {
+      await this.assertStorage(userId, entitlement);
+    }
     return entitlement;
+  }
+
+  /**
+   * Refuses a new DOCUMENT run while the user's stored and reserved bytes
+   * reach the tier's `storage_bytes` (docs/storage-quotas.md). Only launches
+   * call it: a run already going always finishes, even past the limit.
+   */
+  async assertStorage(
+    userId: string,
+    entitlement?: Entitlement,
+  ): Promise<void> {
+    const tier = this.tierOf(
+      entitlement ?? (await this.resolveEntitlement(userId)),
+    );
+    const limit = this.getStorageLimit(tier);
+    if (limit === -1) return; // unlimited
+
+    const { usedBytes, reservedBytes } = await this.storage.usage(userId);
+    const currentUsage = usedBytes + reservedBytes;
+    if (currentUsage < limit) return;
+
+    throw new FeatureGateForbiddenException({
+      code: FEATURE_GATE_ERROR_CODE,
+      feature: FEATURE_KEYS.STORAGE_BYTES,
+      limit,
+      currentUsage,
+      tier: {
+        id: tier._id.toString(),
+        name: tier.name,
+      },
+      upgradeHint: STORAGE_FULL_HINT,
+    });
   }
 
   getLimitFromTier(tier: Tier, feature: FeatureKey): number {
@@ -155,6 +198,17 @@ export class FeatureGatingService {
     }
 
     return limit;
+  }
+
+  /**
+   * The tier's storage allowance in bytes, `-1` for unlimited. A tier document
+   * seeded before `storage_bytes` existed has no limit, and is unlimited until
+   * the next tier seed writes one, so a deploy never blocks a launch on a key
+   * the database does not have yet.
+   */
+  getStorageLimit(tier: Tier): number {
+    if (tier?.limits?.[FEATURE_KEYS.STORAGE_BYTES] === undefined) return -1;
+    return this.getLimitFromTier(tier, FEATURE_KEYS.STORAGE_BYTES);
   }
 
   async assertScheduledPostQuota(userId: string): Promise<void> {

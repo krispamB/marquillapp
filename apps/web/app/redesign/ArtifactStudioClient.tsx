@@ -17,6 +17,11 @@ import MarquillLockup from "../../components/brand/MarquillLockup";
 import MarquillSelect from "../../components/ui/MarquillSelect";
 import { StylePreset } from "../lib/types";
 import { FeatureLimitExceededError } from "../lib/types";
+import FeatureLimitNotice from "./FeatureLimitNotice";
+import StorageQuotaBanner from "./StorageQuotaBanner";
+import { fetchStorageSummary } from "./storageRequests";
+import type { StorageSummary } from "./storageTypes";
+import { documentCreationBlocked, storageBannerLevel } from "./storageThresholds";
 import type {
   ConnectedAccount,
   SubscriptionTier,
@@ -90,6 +95,8 @@ export default function ArtifactStudioClient({
   const [pickedDesignSystemId, setPickedDesignSystemId] = useState<string>();
   const [isCreating, setIsCreating] = useState(false);
   const [creationError, setCreationError] = useState<string | null>(null);
+  const [creationLimitError, setCreationLimitError] = useState<FeatureLimitExceededError | null>(null);
+  const [storageSummary, setStorageSummary] = useState<StorageSummary | null>(null);
   const researchAvailable = canUseResearch(subscription ?? user.tier);
   const isReady = Boolean(type && prompt.trim());
   const selectedArtifact = artifactOptions.find((option) => option.type === type);
@@ -97,6 +104,31 @@ export default function ArtifactStudioClient({
   // A failed or empty list leaves no choice to make: no id is sent and the API uses `margin`.
   const designSystemId = resolveDesignSystemId(designSystems.systems, pickedDesignSystemId);
   const selectedDesignSystem = designSystems.systems.find((system) => system.id === designSystemId);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void fetchStorageSummary()
+        .then((summary) => {
+          if (!cancelled) setStorageSummary(summary);
+        })
+        .catch(() => {
+          if (!cancelled) setStorageSummary(null);
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const documentStorageBlocked = storageSummary
+    ? documentCreationBlocked(
+      storageSummary.usedBytes,
+      storageSummary.limitBytes,
+      storageSummary.overQuota,
+    )
+    : false;
 
   useEffect(() => {
     if (!restoreKey) return;
@@ -112,6 +144,7 @@ export default function ArtifactStudioClient({
     if (!type || !trimmedPrompt || isCreating) return;
 
     setCreationError(null);
+    setCreationLimitError(null);
     setIsCreating(true);
     try {
       const response = await createArtifactRequest(createArtifactBody({
@@ -128,16 +161,22 @@ export default function ArtifactStudioClient({
       storeArtifactDesignSystem(response.artifactId, type === "DOCUMENT" ? designSystemId : undefined);
       router.push(`/artifacts/${encodeURIComponent(response.artifactId)}?run=${encodeURIComponent(response.runId)}`);
     } catch (reason) {
-      setCreationError(
-        reason instanceof FeatureLimitExceededError
-          ? reason.upgradeHint
-          : reason instanceof Error
+      if (reason instanceof FeatureLimitExceededError) {
+        setCreationLimitError(reason);
+        setCreationError(null);
+      } else {
+        setCreationError(
+          reason instanceof Error
             ? reason.message
             : "The artifact run could not be started.",
-      );
+        );
+      }
       setIsCreating(false);
     }
   }
+
+  const documentBlockedSelected = type === "DOCUMENT" && documentStorageBlocked;
+  const canSubmit = isReady && !isCreating && !documentBlockedSelected;
 
   return (
     <RedesignShell
@@ -151,6 +190,17 @@ export default function ArtifactStudioClient({
       showAccountSelector={false}
     >
       <section className="mq-artifact-studio" aria-labelledby="mq-artifact-studio-title">
+        {storageSummary ? (
+          <StorageQuotaBanner
+            level={storageBannerLevel(
+              storageSummary.usedBytes,
+              storageSummary.limitBytes,
+              storageSummary.overQuota,
+            )}
+            usedBytes={storageSummary.usedBytes}
+            limitBytes={storageSummary.limitBytes}
+          />
+        ) : null}
         <div className="mq-artifact-studio-hero">
           <span className="mq-artifact-studio-spacer mq-artifact-studio-spacer-top" aria-hidden="true" />
           <MarquillLockup size={28} theme="auto" className="mq-artifact-studio-logo" />
@@ -245,7 +295,7 @@ export default function ArtifactStudioClient({
                   <button
                     type="submit"
                     className={`mq-artifact-submit${isReady ? " is-ready" : ""}${isCreating ? " is-loading" : ""}`}
-                    disabled={!isReady || isCreating}
+                    disabled={!canSubmit}
                     aria-label="Create artifact"
                     title={isReady ? "Create artifact" : "Choose a format and describe your idea"}
                   >
@@ -272,7 +322,9 @@ export default function ArtifactStudioClient({
               </fieldset>
             ) : null}
 
-            {creationError ? (
+            {creationLimitError ? (
+              <FeatureLimitNotice error={creationLimitError} />
+            ) : creationError ? (
               <div className="mq-artifact-create-error" role="alert">{creationError}</div>
             ) : null}
           </form>

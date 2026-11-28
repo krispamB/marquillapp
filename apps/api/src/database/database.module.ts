@@ -33,6 +33,8 @@ import {
   RunCandidateSourceSchema,
   DesignSystem,
   DesignSystemSchema,
+  StorageUsage,
+  StorageUsageSchema,
 } from './schemas';
 import { mongoOptionsFrom } from './mongo-options';
 
@@ -58,6 +60,7 @@ import { mongoOptionsFrom } from './mongo-options';
       { name: WorkflowRun.name, schema: WorkflowRunSchema },
       { name: RunCandidateSource.name, schema: RunCandidateSourceSchema },
       { name: DesignSystem.name, schema: DesignSystemSchema },
+      { name: StorageUsage.name, schema: StorageUsageSchema },
     ]),
   ],
   exports: [MongooseModule],

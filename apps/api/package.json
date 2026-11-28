@@ -25,6 +25,8 @@
     "db:migrate:run-candidate-sources": "ts-node src/scripts/migrate-run-candidate-sources.ts",
     "db:migrate:artifact-library-index": "ts-node src/scripts/migrate-artifact-library-index.ts",
     "purge:template-documents": "ts-node src/scripts/purge-template-documents.ts",
+    "db:backfill:storage": "ts-node src/scripts/backfill-storage.ts",
+    "db:purge:account-storage": "ts-node src/scripts/purge-account-storage.ts",
     "review:credit-economics": "ts-node src/scripts/run-credit-economics-review.ts",
     "seed:tiers:temp": "ts-node src/scripts/temp-seed-tiers.ts",
     "seed:design-systems": "ts-node src/scripts/seed-design-systems.ts",

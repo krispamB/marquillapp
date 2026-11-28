@@ -9,7 +9,7 @@ export default function Pricing({ appUrl }: { appUrl: string }) {
           Free to start. Pay when you post more.
         </h2>
         <p className="mt-3.5 text-[16px] leading-[1.5] text-ink-500 sm:text-[17px]">
-          Plans differ in AI credits, research, connected accounts, scheduled posts, and history. Nothing else.
+          Plans differ in AI credits, research, connected accounts, scheduled posts, and storage. Nothing else.
         </p>
       </div>
 

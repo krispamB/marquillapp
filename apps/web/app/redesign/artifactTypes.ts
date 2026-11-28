@@ -25,6 +25,10 @@ export type ArtifactVersionSummary = {
   /** FAILED versions only. */
   failureCode?: RunFailureCode;
   failureReason?: string;
+  /** DOCUMENT versions with stored objects. */
+  sizeBytes?: number;
+  /** Present when the version's objects were deleted but the history remains. */
+  contentDeletedAt?: string;
 };
 
 /**

@@ -2,13 +2,18 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Link2, LogOut, RefreshCw, Trash2 } from "lucide-react";
-import { useClerk } from "@clerk/nextjs";
+import { HardDrive, Link2, LogOut, RefreshCw, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useAuth, useClerk } from "@clerk/nextjs";
 import RedesignShell from "./Shell";
 import LinkedInConnectButton from "./LinkedInConnectButton";
 import OrganizationConnectModal from "./OrganizationConnectModal";
 import PreferencesCard from "./PreferencesCard";
 import PlanBillingCard from "./PlanBillingCard";
+import StorageMeter from "./StorageMeter";
+import { formatBytes } from "./formatBytes";
+import { fetchStorageSummary } from "./storageRequests";
+import type { StorageSummary } from "./storageTypes";
 import { API_BASE, readApi } from "./api";
 import type { ConnectedAccount, PaymentUsageResponse, SubscriptionTier, UserProfile } from "../lib/types";
 import LinkedInIcon from "../../components/brand/LinkedInIcon";
@@ -37,6 +42,23 @@ export default function SettingsRedesignClient({
   const [accounts, setAccounts] = useState(connectedAccounts);
   const [isOrganizationModalOpen, setIsOrganizationModalOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [storage, setStorage] = useState<StorageSummary | null>(null);
+
+  const [storageState, setStorageState] = useState<"loading" | "ready" | "error">("loading");
+  const [storageAttempt, setStorageAttempt] = useState(0);
+  const { isLoaded: authLoaded } = useAuth();
+  useEffect(() => {
+    if (!authLoaded) return;
+    let cancelled = false;
+    fetchStorageSummary()
+      .then((summary) => {
+        if (cancelled) return;
+        setStorage(summary);
+        setStorageState("ready");
+      })
+      .catch(() => { if (!cancelled) setStorageState("error"); });
+    return () => { cancelled = true; };
+  }, [authLoaded, storageAttempt]);
   const [error, setError] = useState<string | null>(null);
   const [isDisconnecting, setIsDisconnecting] = useState<string | null>(null);
   const effectiveSelectedAccountId = accounts.some((account) => account.id === selectedAccountId)
@@ -159,6 +181,50 @@ export default function SettingsRedesignClient({
         </div>
 
         <PreferencesCard initialPreferences={user.preferences} />
+
+        <div className="mq-card mq-settings-card">
+          <div className="mq-card-heading">
+            <h2 className="mq-title"><HardDrive size={16} /> Storage</h2>
+            <Link href="/settings/storage" className="mq-secondary-button mq-button-small">Manage storage</Link>
+          </div>
+          <div className="mq-settings-storage-body">
+            {storage ? (
+              <>
+              <StorageMeter
+                usedBytes={storage.usedBytes}
+                limitBytes={storage.limitBytes}
+                overQuota={storage.overQuota}
+                trashBytes={storage.trashBytes}
+                legend={false}
+                compact
+              />
+              {storage.trashBytes > 0 ? (
+                <p className="mq-settings-storage-trash">
+                  {formatBytes(storage.trashBytes)} in Trash · <Link href="/settings/trash">Open Trash</Link>
+                </p>
+              ) : null}
+              </>
+            ) : storageState === "error" ? (
+              <div className="mq-settings-storage-error" role="alert">
+                <p>We couldn&apos;t load your storage.</p>
+                <button
+                  type="button"
+                  className="mq-ghost-button mq-storage-refresh"
+                  onClick={() => { setStorageState("loading"); setStorageAttempt((n) => n + 1); }}
+                >
+                  <RefreshCw size={14} aria-hidden="true" /> Try again
+                </button>
+              </div>
+            ) : (
+              <div role="status" className="mq-settings-storage-loading">
+                <span className="mq-sr-only">Loading storage…</span>
+                <span className="mq-skeleton-line" />
+                <span className="mq-skeleton-line is-bar" />
+              </div>
+            )}
+          </div>
+        </div>
+
         <PlanBillingCard tier={subscription ?? user.tier} credits={initialUsage?.usage?.credits} />
       </section>
 

@@ -59,6 +59,7 @@ Use the Dockerfile. It is the setup verified to work: both processes were booted
 - **Artifact-run queues (worker, optional):** POST and POLL runs go on the `workflow` queue, DOCUMENT runs on `workflow-document`, each with its own worker. `WORKFLOW_TEXT_CONCURRENCY` and `WORKFLOW_DOCUMENT_CONCURRENCY` (default 1 each; set production to 10 and 2) are how many jobs each runs at once, and `WORKFLOW_LOCK_DURATION_MS` (default 30000) is the job lock on both. Invalid values fail boot.
 - **Per-user run cap (both services, optional):** `MAX_INFLIGHT_RUNS_PER_USER` (default 0 = off) caps how many artifact runs one user has in flight; over it a launch gets `429 run.too_many_in_flight`. `RUN_INFLIGHT_LEASE_SECONDS` (default 1800) is how long an unreleased slot lasts before it frees itself. Set the cap on both services; the API reserves and the worker refreshes and releases.
 - **Browserless slots (worker, optional):** set `BROWSERLESS_MAX_CONCURRENT_SESSIONS` to the Browserless plan's concurrent sessions (`2` on Free) so renders wait for a free session instead of failing; unset or `0` turns the wait off. `BROWSERLESS_SLOT_WAIT_MAX_MS` (default 120000) is the longest a render waits. Invalid values fail boot.
+- **Trash and storage maintenance (both services, optional):** `TRASH_RETENTION_DAYS` (default 30, min 1) is how long a deleted Artifact can be restored; set the same value on both services. The worker runs the daily `storage-maintenance` jobs (03:00–03:40 UTC): Trash purge, leftover-object cleanup and storage reconcile. They need the worker's `R2_*` keys, with permission to list and delete objects.
 - **Mongo pool:** set `MONGO_MAX_POOL_SIZE` (default 10) and `MONGO_MIN_POOL_SIZE` (default 2) per service; invalid values fail boot. The worker's max pool must be at least its total worker concurrency + 10.
 - **Watch paths** (both services): `apps/api/**`, `bun.lock`, `package.json`, `bunfig.toml`
 - **If you don't use Docker, two things are required:**
@@ -66,6 +67,8 @@ Use the Dockerfile. It is the setup verified to work: both processes were booted
   2. The start command must run from `apps/api` (for example `cd apps/api && node dist/main.js`), because templates load from `process.cwd()/assets`.
 
 **Deploy order when the queues change.** Deploy the worker before the API. The worker that splits the `workflow` and `workflow-document` queues consumes both, and also finishes DOCUMENT jobs already waiting on `workflow`; an API deployed first would enqueue DOCUMENT runs on `workflow-document` with no worker to take them until the worker rolls.
+
+**Deploy order for storage reclaim.** The release that adds the `storage-maintenance` queue deploys the worker before the API. Its first Trash purge permanently deletes every Artifact soft-deleted more than `TRASH_RETENTION_DAYS` ago, including those deleted before Trash existed. To keep them longer, raise `TRASH_RETENTION_DAYS` on both services before the worker deploys.
 
 **Deploy order on a `contract` bump.** When a release raises the Design System `SUPPORTED_CONTRACT`, deploy the worker before the API (document generation spec §11.7). Once the API is on the new contract, it pins new Attempts to it, and a worker still on the old one fails them as transient `contract ≠ SUPPORTED_CONTRACT` errors until it rolls.
 

@@ -57,7 +57,7 @@ Subscription and the credit Usage rows are the only things to remove, with `--cl
 2. **Design Systems seeded:** `bun run seed:design-systems`. The six launch systems must all be `ACTIVE`
    and listed; the script refuses to start otherwise. An unlisted system cannot be evaluated, so run the
    eval before listing decisions land.
-3. **Tiers seeded** (`bun run seed:tiers:temp`), so the eval user has a Tier to subscribe to.
+3. **Tiers seeded** (`bun run seed:tiers:temp -- --dev`), so the eval user has a Tier to subscribe to.
 4. **A worker running against the same MongoDB and Redis**, started separately:
    ```bash
    cd apps/api
@@ -103,7 +103,7 @@ bun run eval:documents --concurrency 3 --timeout-min 90 --json eval-result.json
 | `--concurrency <n>` | `2` | Runs the script keeps in flight. The worker takes one workflow job at a time (BullMQ's default; `workflow.worker.ts` sets no concurrency), so extra in-flight runs wait in the queue. That wait is not in the gates: they use each run's own `wallTimeMs` from its diagnostics, which counts from when the job starts. 2 keeps the queue primed. Raise it only if you run the worker with more concurrency. |
 | `--timeout-min <m>` | `120` | One budget for the whole eval. A run still going when it ends is `TIMED_OUT`; runs not yet launched are `NOT_RUN`. Both count as failing. |
 | `--json <path>` | none | Also writes the full result (records, per-run rows, aggregates, gates, covers). |
-| `--cleanup` | off | Runs no matrix: deletes the eval user's Subscription and `credits` Usage rows and exits. Cannot be combined with the other flags. |
+| `--cleanup` | off | Runs no matrix: deletes the eval user's Subscription and `credits` Usage rows, zeroes its storage counter, and exits. Cannot be combined with the other flags. |
 
 The exit code is **non-zero when any automatic gate fails**. Progress goes to stdout as each run launches
 and ends, and run ids are printed at launch, so a crashed script can be picked up from Mongo.
@@ -125,6 +125,12 @@ So the script does both:
 - before **each launch** it deletes that one user's `credits` Usage rows. It never touches any other user, and
   a run's own credits are read from its diagnostics, which the reset does not affect.
 
+The storage gate refuses a DOCUMENT launch once the user's storage counter reaches the Tier's
+`storage_bytes`, and every eval's documents stay stored. So the script also zeroes that one user's counter
+before each launch. The nightly storage reconcile counts the stored documents again; to delete their stored
+objects for good, run `bun run db:purge:account-storage -- --user eval@marquill.internal --apply` (this ends
+their cover and PDF record).
+
 While the Subscription exists, the eval user looks like a paying subscriber to anything that counts
 Subscription documents, which matters in production. Remove it when the eval is done:
 
@@ -134,7 +140,8 @@ bun run eval:documents --cleanup        # in production: railway run --service <
 
 `--cleanup` runs no matrix and takes no other flag (`--cleanup` with `--concurrency`, `--timeout-min` or
 `--json` is rejected). It looks up only `eval@marquill.internal` and deletes that user's Subscription row(s)
-and `credits` Usage rows (every period), then prints the counts and exits 0. If that user does not exist it
+and `credits` Usage rows (every period), zeroes that user's storage counter, then prints the counts and
+exits 0. If that user does not exist it
 deletes nothing and says so. It never touches another user, and it keeps the eval user, its artifacts, runs
 and diagnostics. It is safe to run twice. Run it only after every run has ended: removing the Subscription
 while the worker is still starting queued runs can fail them on the credit check.

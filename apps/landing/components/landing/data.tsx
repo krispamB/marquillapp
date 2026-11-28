@@ -127,10 +127,10 @@ export type Plan = {
 export const highlightLabel = 'Best for daily posting';
 
 export const plans: Plan[] = [
-  { name: 'Free', price: '$0', period: '', blurb: 'Try Mark on one account. No card needed.', cta: 'Start free', popular: false, features: ['120 shared AI credits/month', '1 connected account', '1 scheduled post', '30 day history'] },
-  { name: 'Starter', price: '$9.99', period: '/mo', blurb: 'Adds research, for a post or two a week.', cta: 'Choose Starter', popular: false, features: ['2,000 AI credits/month', 'AI research', '1 connected account', '5 scheduled posts', '90 day history'] },
-  { name: 'Creator', price: '$19.99', period: '/mo', blurb: 'Enough credits to post most days.', cta: 'Choose Creator', popular: true, features: ['10,000 AI credits/month', 'AI research', '1 connected account', '15 scheduled posts', '1 year post history'] },
-  { name: 'Pro Writer', price: '$29.99', period: '/mo', blurb: 'Five accounts, for ghostwriters with clients.', cta: 'Choose Pro Writer', popular: false, features: ['30,000 AI credits/month', 'AI research', '5 connected accounts', 'unlimited scheduled posts', 'unlimited post history'] },
+  { name: 'Free', price: '$0', period: '', blurb: 'Try Mark on one account. No card needed.', cta: 'Start free', popular: false, features: ['120 shared AI credits/month', '1 connected account', '1 scheduled post', '50 MB storage'] },
+  { name: 'Starter', price: '$9.99', period: '/mo', blurb: 'Adds research, for a post or two a week.', cta: 'Choose Starter', popular: false, features: ['2,000 AI credits/month', 'AI research', '1 connected account', '5 scheduled posts', '200 MB storage'] },
+  { name: 'Creator', price: '$19.99', period: '/mo', blurb: 'Enough credits to post most days.', cta: 'Choose Creator', popular: true, features: ['10,000 AI credits/month', 'AI research', '1 connected account', '15 scheduled posts', '500 MB storage'] },
+  { name: 'Pro Writer', price: '$29.99', period: '/mo', blurb: 'Five accounts, for ghostwriters with clients.', cta: 'Choose Pro Writer', popular: false, features: ['30,000 AI credits/month', 'AI research', '5 connected accounts', 'unlimited scheduled posts', '2 GB storage'] },
 ];
 
 export type Faq = { q: string; a: string };
@@ -139,5 +139,6 @@ export const faqs: Faq[] = [
   { q: 'What does public beta mean for me?', a: 'Everything on the Live now board works in the app today. Features under Shipping next are not in the app yet. You will see new features land and, now and then, a rough edge. When you hit one, tell us.' },
   { q: 'How do I report a problem or ask for a feature?', a: 'Email hello@marquill.com. Tell us what you asked Mark for and what came back.' },
   { q: 'Can I change plans later?', a: 'Yes. Upgrades and downgrades take effect immediately, and we prorate the charge.' },
+  { q: 'What happens to my documents if I move to a smaller plan?', a: 'Nothing is deleted. Storage holds your documents and their versions. If you are over the new plan\'s storage, you can still open, download, publish, and delete everything, but you can\'t make new documents until you free up space or upgrade.' },
   { q: 'Do you offer refunds?', a: 'First-time subscribers get a full refund within 30 days of the charge. Email hello@marquill.com and we will process it.' },
 ];

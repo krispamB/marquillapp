@@ -14,7 +14,49 @@ export type TierSeed = {
   };
 };
 
-export const TIER_SEEDS: TierSeed[] = [
+export type TierSeedEnvironment = 'dev' | 'prod';
+
+type PaidTierName = 'Starter' | 'Creator' | 'Pro Writer';
+
+/**
+ * Paddle monthly price IDs per environment. `dev` is the Paddle sandbox
+ * account (PADDLE_ENVIRONMENT=sandbox); `prod` is the live account
+ * (PADDLE_ENVIRONMENT=production). Price IDs are not shared between them.
+ */
+export const PADDLE_MONTHLY_PRICE_IDS: Record<
+  TierSeedEnvironment,
+  Record<PaidTierName, string>
+> = {
+  dev: {
+    Starter: 'pri_01kp5t48pfj2c4b0bkv1tg20wt',
+    Creator: 'pri_01kp5t578gyj0s9w9nmm2ew3ya',
+    'Pro Writer': 'pri_01kp5t5z26at9er86084ymva7q',
+  },
+  prod: {
+    Starter: 'pri_01kp1mjq33h66h0sgwjy1sshzb',
+    Creator: 'pri_01kp1mgt8gmsnzb4cb9jndz34k',
+    'Pro Writer': 'pri_01kp1mmw9b31vxjvhs69y1q4g3',
+  },
+};
+
+/** The Paddle environment each seed environment's price IDs belong to. */
+export const PADDLE_ENVIRONMENT_FOR: Record<TierSeedEnvironment, string> = {
+  dev: 'sandbox',
+  prod: 'production',
+};
+
+/** The tier seeds, with the Paddle price IDs for `environment`. */
+export function tierSeedsFor(environment: TierSeedEnvironment): TierSeed[] {
+  const priceIds = PADDLE_MONTHLY_PRICE_IDS[environment];
+  return TIER_SEEDS.map((tier) =>
+    tier.name in priceIds
+      ? { ...tier, paddleMonthlyPriceId: priceIds[tier.name as PaidTierName] }
+      : { ...tier },
+  );
+}
+
+/** Tier definitions without Paddle price IDs; use `tierSeedsFor`. */
+const TIER_SEEDS: TierSeed[] = [
   {
     name: 'Free',
     monthlyPrice: 0,
@@ -28,13 +70,15 @@ export const TIER_SEEDS: TierSeed[] = [
       research: 0,
       connected_accounts: 1,
       scheduled_posts: 1,
+      // Binary units: 50 MB, 200 MB, 500 MB, 2 GB (docs/storage-quotas.md).
+      storage_bytes: 52_428_800,
     },
     metadata: {
       features: [
         '120 shared AI credits/month',
         '1 connected account',
         '1 scheduled post',
-        '30 day history',
+        '50 MB storage',
       ],
     },
   },
@@ -42,7 +86,7 @@ export const TIER_SEEDS: TierSeed[] = [
     name: 'Starter',
     monthlyPrice: 9.99,
     yearlyPrice: 0,
-    paddleMonthlyPriceId: 'pri_01kp1mjq33h66h0sgwjy1sshzb',
+    paddleMonthlyPriceId: undefined,
     paddleYearlyPriceId: undefined,
     isDefault: false,
     isActive: true,
@@ -51,6 +95,7 @@ export const TIER_SEEDS: TierSeed[] = [
       research: 1,
       connected_accounts: 1,
       scheduled_posts: 5,
+      storage_bytes: 209_715_200,
     },
     metadata: {
       features: [
@@ -58,7 +103,7 @@ export const TIER_SEEDS: TierSeed[] = [
         'AI research',
         '1 connected account',
         '5 scheduled posts',
-        '90 day history',
+        '200 MB storage',
       ],
     },
   },
@@ -66,7 +111,7 @@ export const TIER_SEEDS: TierSeed[] = [
     name: 'Creator',
     monthlyPrice: 19.99,
     yearlyPrice: 0,
-    paddleMonthlyPriceId: 'pri_01kp1mgt8gmsnzb4cb9jndz34k',
+    paddleMonthlyPriceId: undefined,
     paddleYearlyPriceId: undefined,
     isDefault: false,
     isActive: true,
@@ -75,6 +120,7 @@ export const TIER_SEEDS: TierSeed[] = [
       research: 1,
       connected_accounts: 1,
       scheduled_posts: 15,
+      storage_bytes: 524_288_000,
     },
     metadata: {
       features: [
@@ -82,7 +128,7 @@ export const TIER_SEEDS: TierSeed[] = [
         'AI research',
         '1 connected account',
         '15 scheduled posts',
-        '1 year post history',
+        '500 MB storage',
       ],
     },
   },
@@ -90,7 +136,7 @@ export const TIER_SEEDS: TierSeed[] = [
     name: 'Pro Writer',
     monthlyPrice: 29.99,
     yearlyPrice: 0,
-    paddleMonthlyPriceId: 'pri_01kp1mmw9b31vxjvhs69y1q4g3',
+    paddleMonthlyPriceId: undefined,
     paddleYearlyPriceId: undefined,
     isDefault: false,
     isActive: true,
@@ -99,6 +145,7 @@ export const TIER_SEEDS: TierSeed[] = [
       research: 1,
       connected_accounts: 5,
       scheduled_posts: -1,
+      storage_bytes: 2_147_483_648,
     },
     metadata: {
       features: [
@@ -106,7 +153,7 @@ export const TIER_SEEDS: TierSeed[] = [
         'AI research',
         '5 connected accounts',
         'unlimited scheduled posts',
-        'unlimited post history',
+        '2 GB storage',
       ],
     },
   },

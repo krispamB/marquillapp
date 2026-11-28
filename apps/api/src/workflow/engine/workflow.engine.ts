@@ -192,7 +192,7 @@ async function announceFailure(
 }
 
 export interface TerminalFailureDeps {
-  artifacts: Pick<ArtifactWriter, 'failVersion'>;
+  artifacts: Pick<ArtifactWriter, 'failVersion' | 'discardFailedAttempt'>;
   run: Pick<RunRecordHandle, 'fail'>;
   emitter: RunEventEmitter;
   logger: Logger;
@@ -279,5 +279,8 @@ export async function handleTerminalFailure(
     });
   }
   await emitter.flush();
+  // Last, so a slow object store never holds up the run's verdict. A deleted
+  // artifact's Attempt ends here too.
+  await artifacts.discardFailedAttempt(artifactId, version);
   return deleted ? FailureCode.INTERNAL : failureCode;
 }

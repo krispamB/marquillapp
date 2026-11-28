@@ -13,6 +13,7 @@ The API is versioned under `/api/v1`:
 | LinkedIn connected accounts         | [linkedin.md](./linkedin.md)   |
 | Paddle checkout and billing         | [payment.md](./payment.md)     |
 | User profile and preferences        | [users.md](./users.md)         |
+| Storage, Trash and version deletion | [storage.md](./storage.md)     |
 
 ## Common conventions
 
@@ -88,19 +89,16 @@ type ApiResponse<T> = {
 
 Validation and domain errors use Nest's normal HTTP error response. The useful fields are `statusCode` and `message`; validation errors may make `message` an array.
 
-Feature limits return HTTP `403` with a structured message payload:
+Feature limits return HTTP `403`, and the gate's payload is the whole body (there is no `statusCode` or `message` wrapper). `feature` is one of `credits`, `research`, `scheduled_posts`, `connected_accounts` or `storage_bytes`:
 
 ```json
 {
-  "statusCode": 403,
-  "message": {
-    "code": "FEATURE_LIMIT_EXCEEDED",
-    "feature": "credits",
-    "limit": 1000,
-    "currentUsage": 1000,
-    "tier": { "id": "...", "name": "..." },
-    "upgradeHint": "You have used all your credits for this period. Upgrade for more."
-  }
+  "code": "FEATURE_LIMIT_EXCEEDED",
+  "feature": "credits",
+  "limit": 1000,
+  "currentUsage": 1000,
+  "tier": { "id": "...", "name": "..." },
+  "upgradeHint": "You have used all your credits for this period. Upgrade for more."
 }
 ```
 

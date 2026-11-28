@@ -293,7 +293,7 @@ cycle, including failed and subsequently soft-deleted records.
   credits each, while successful Browserless renders cost `max(8, 4 × measured units)`.
   The plan ladder is therefore evaluated against the actual mix of artifact, search, and
   render usage rather than a fixed draft count.
-- **Rollout:** re-run `npm run seed:tiers:temp` in each environment to upsert the launch
+- **Rollout:** re-run `bun run seed:tiers:temp -- --dev` or `-- --prod` in each environment to upsert the launch
   allowances and plan metadata onto existing tier documents.
 - **Upgrades take effect immediately.** The allowance is read live from the resolved tier
   at guard time while the `Usage` aggregate persists, so a mid-period upgrade instantly

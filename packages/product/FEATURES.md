@@ -69,7 +69,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
-| `plans-and-checkout` | Plans and checkout | live | 2026-04-14 | Four plans (Free, Starter, Creator, Pro Writer). Paddle checkout from the landing page or billing; upgrades and downgrades prorate.<br>_The plan cards list "30 day / 90 day / 1 year / unlimited history", but nothing in the api enforces a history window._ |  | [payment.md](../../apps/api/docs/api/payment.md) |
+| `plans-and-checkout` | Plans and checkout | live | 2026-04-14 | Four plans (Free, Starter, Creator, Pro Writer). Paddle checkout from the landing page or billing; upgrades and downgrades prorate.<br>_The plan cards used to list "30 day / 90 day / 1 year / unlimited history", which the api never enforced. They now list storage (50 MB / 200 MB / 500 MB / 2 GB), which the api does not enforce until storage-quotas ships._ |  | [payment.md](../../apps/api/docs/api/payment.md) |
 | `credits` | AI credits | live | 2026-08-06 | Every run is metered in credits (LLM tokens, web searches, renders) against the plan's monthly allowance; the run shows its credit count live. |  | #109, #128, #129, #130, [credit-usage-system-design.md](../../apps/api/docs/credit-usage-system-design.md), [credit-allocation-proposal.md](../../apps/api/docs/credit-allocation-proposal.md) |
 | `billing-page` | Billing page | live | 2026-03-07 | The /billing page shows the current plan, usage against limits, and invoices, and cancels a subscription. On phones it is reachable from the Plan & billing card in Settings. |  |  |
 
@@ -106,6 +106,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
+| `storage-quotas` | Storage quotas | building |  | Each plan has a storage allowance (Free 50 MB, Starter 200 MB, Creator 500 MB, Pro Writer 2 GB) that Document Version objects count against. Over the allowance, document launches and refines are blocked; nothing is ever deleted on a downgrade. Deleted Artifacts (posts and polls too) sit in Trash for 30 days and can be restored, then a daily job purges their content. Settings shows a storage meter and Trash, and old document versions can be deleted. A nightly job reconciles every counter.<br>_The plan cards, landing FAQ, and Privacy Policy describe storage. They ship in the same release as the code, because the copy promises the Trash purge._ |  | [storage-quotas.md](../../docs/storage-quotas.md) |
 | `invoice-download` | Invoice downloads | building |  | Payment history on /billing lists real charges in the currency paid, leaves out unfinished checkouts, and downloads the PDF invoice for a paid charge. |  | [payment.md](../../apps/api/docs/api/payment.md) |
 
 ### Workspace

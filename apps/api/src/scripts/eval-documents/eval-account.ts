@@ -20,6 +20,8 @@ export interface EvalAccountStore {
   }): Promise<void>;
   /** Removes the user's `credits` Usage rows, every period. */
   deleteCreditUsage(userId: string): Promise<void>;
+  /** Zeroes the user's storage counter (`StorageService.reset`). */
+  resetStorage(userId: string): Promise<unknown>;
 }
 
 /** What `--cleanup` needs, narrowed to the eval user's own rows. */
@@ -29,6 +31,8 @@ export interface EvalCleanupStore {
   deleteSubscriptions(userId: string): Promise<number>;
   /** Deletes the user's `credits` Usage rows, every period, and returns how many. */
   deleteCreditUsage(userId: string): Promise<number>;
+  /** Zeroes the user's storage counter and returns the bytes it held. */
+  resetStorage(userId: string): Promise<number>;
 }
 
 export interface EvalCleanupResult {
@@ -36,12 +40,15 @@ export interface EvalCleanupResult {
   found: boolean;
   subscriptionsDeleted: number;
   creditUsageDeleted: number;
+  storageBytesReset: number;
 }
 
 export interface EvalAccount {
   userId: string;
   /** Zeroes the eval user's credit usage, so the next launch passes the balance check. */
   resetCredits(): Promise<void>;
+  /** Zeroes its storage counter, so the next launch passes the storage gate. */
+  resetStorage(): Promise<void>;
 }
 
 /**
@@ -57,6 +64,11 @@ export interface EvalAccount {
  * with no Paddle or Polar id, which no billing webhook can match), and the
  * eval still zeroes this one user's `credits` Usage before each launch. The
  * run's own credits come from its diagnostics, which the reset does not touch.
+ *
+ * The storage gate refuses a DOCUMENT launch once the counter reaches the
+ * Tier's `storage_bytes`, and earlier evals' documents stay stored, so the
+ * counter is zeroed before each launch too. The nightly reconcile counts them
+ * again, which is why resetting once would not last.
  */
 export async function ensureEvalAccount(
   store: EvalAccountStore,
@@ -82,6 +94,9 @@ export async function ensureEvalAccount(
   return {
     userId,
     resetCredits: () => store.deleteCreditUsage(userId),
+    resetStorage: async () => {
+      await store.resetStorage(userId);
+    },
   };
 }
 
@@ -100,7 +115,8 @@ export function topCreditTierId(
 /**
  * Undoes what `ensureEvalAccount` grants: removes the eval user's
  * Subscription and `credits` Usage rows, so the account is back to its own
- * Tier's limits. The User, its artifacts, runs and diagnostics stay, because
+ * Tier's limits, and zeroes its storage counter, so those limits do not find
+ * it full. The User, its artifacts, runs and diagnostics stay, because
  * they are the record of the eval. Only `EVAL_USER_EMAIL` is looked up, so no
  * other user's rows can be touched.
  */
@@ -109,9 +125,20 @@ export async function cleanupEvalAccount(
 ): Promise<EvalCleanupResult> {
   const userId = await store.findUserIdByEmail(EVAL_USER_EMAIL);
   if (!userId) {
-    return { found: false, subscriptionsDeleted: 0, creditUsageDeleted: 0 };
+    return {
+      found: false,
+      subscriptionsDeleted: 0,
+      creditUsageDeleted: 0,
+      storageBytesReset: 0,
+    };
   }
   const subscriptionsDeleted = await store.deleteSubscriptions(userId);
   const creditUsageDeleted = await store.deleteCreditUsage(userId);
-  return { found: true, subscriptionsDeleted, creditUsageDeleted };
+  const storageBytesReset = await store.resetStorage(userId);
+  return {
+    found: true,
+    subscriptionsDeleted,
+    creditUsageDeleted,
+    storageBytesReset,
+  };
 }

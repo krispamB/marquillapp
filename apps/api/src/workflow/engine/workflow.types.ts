@@ -1,5 +1,9 @@
 import type { Logger } from '@nestjs/common';
-import type { ArtifactType, RunKind } from '../../database/schemas';
+import type {
+  ArtifactType,
+  RunKind,
+  StoredObject,
+} from '../../database/schemas';
 import type { ArtifactContent, DocumentVersion } from '../../artifact/schemas';
 import type {
   ArtifactWriter,
@@ -268,6 +272,8 @@ export interface RunState {
   draft?: DocumentDraftState;
   /** DOCUMENT: the uploaded Document Version, without its commentary. */
   document?: DocumentVersion;
+  /** DOCUMENT: each object `document` names, with the bytes stored. */
+  storedObjects?: StoredObject[];
 }
 
 /**
@@ -313,7 +319,8 @@ export interface DocumentFontInliner {
 
 /** DOCUMENT-only: the private object store a Document Version lives in. */
 export interface DocumentObjectStore {
-  put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** Stores `body` under `key`; resolves to the bytes the store now holds. */
+  put(key: string, body: Buffer, contentType: string): Promise<number>;
   /** The object's bytes, or `null` when it does not exist. */
   get(key: string): Promise<Buffer | null>;
 }

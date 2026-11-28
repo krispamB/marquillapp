@@ -42,7 +42,7 @@ Partially updates the title and/or selected artifact version on a `DRAFT` or `FA
 
 `title`, `artifactId`, and `version` are optional, but at least `title` or `artifactId` must be supplied. `version` is valid only with `artifactId`. An omitted title remains unchanged when replacing the artifact. Titles are trimmed and must contain 1–100 characters.
 
-The replacement artifact must be owned, and the selected `version` must be `READY`. As on create, `version` may be any `READY` version and defaults to the Current Version; omitting it when the artifact has no Current Version is a `400`. Re-selecting the same artifact with its newer `version` is how a client updates a draft after a refinement. A Post with uploaded media can select only a `POST` artifact because LinkedIn cannot combine uploaded media with polls or documents. Editing a `FAILED` Post returns it to `DRAFT` and clears stale failure/schedule fields.
+The replacement artifact must be owned, and the selected `version` must be `READY` with its content (a [deleted version](./storage.md#posts-that-use-a-deleted-version) is a `409`, here and on create). As on create, `version` may be any `READY` version and defaults to the Current Version; omitting it when the artifact has no Current Version is a `400`. Re-selecting the same artifact with its newer `version` is how a client updates a draft after a refinement. A Post with uploaded media can select only a `POST` artifact because LinkedIn cannot combine uploaded media with polls or documents. Editing a `FAILED` Post returns it to `DRAFT` and clears stale failure/schedule fields.
 
 ## Uploaded media
 
@@ -112,7 +112,7 @@ The older `GET /posts/linkedin/image/:urn` route remains available for compatibi
 
 Publishes a `DRAFT`, `FAILED`, or `SCHEDULED` Post immediately. After the connected-account preflight succeeds, a pending schedule job is removed. `PUBLISHED` is terminal.
 
-Publishing uses the Post's pinned version, even when a refinement has since produced a newer Current Version. If that version is no longer `READY`, publish returns `409`. For a `DOCUMENT` artifact, the server uploads the pinned version's stored PDF bytes to LinkedIn; it never re-renders the document. LinkedIn shows the document under the artifact's title, or `LinkedIn document` when it has none.
+Publishing uses the Post's pinned version, even when a refinement has since produced a newer Current Version. If that version is no longer `READY`, publish returns `409`. If its content was [deleted](./storage.md#posts-that-use-a-deleted-version), publish returns `409` with `code: "storage.version_deleted"` and the Post moves to `FAILED`. For a `DOCUMENT` artifact, the server uploads the pinned version's stored PDF bytes to LinkedIn; it never re-renders the document. LinkedIn shows the document under the artifact's title, or `LinkedIn document` when it has none.
 
 Publishing is blocked with `409` while any media item is `PENDING`, `UPLOADING`, or `FAILED`; failed media must be removed or uploaded again. READY media is composed as one `content.media` object or an ordered `content.multiImage` object.
 
@@ -128,7 +128,7 @@ Schedules a `DRAFT` or `FAILED` Post, or reschedules a `SCHEDULED` Post.
 { "scheduledAt": "2026-07-16T14:30:00.000Z" }
 ```
 
-The date must be in the future. The same media-readiness rules as immediate publishing apply. Scheduling pins the Post's selected version, which may be any `READY` version, and returns `409` if that version is no longer `READY`. First-time scheduling consumes the existing scheduled-post quota; rescheduling and unscheduling do not refund or charge it again.
+The date must be in the future. The same media-readiness rules as immediate publishing apply. Scheduling pins the Post's selected version, which may be any `READY` version, and returns `409` if that version is no longer `READY`, or `409` with `code: "storage.version_deleted"` if its content was [deleted](./storage.md#posts-that-use-a-deleted-version). First-time scheduling consumes the existing scheduled-post quota; rescheduling and unscheduling do not refund or charge it again.
 
 Expired LinkedIn access returns `409` with `Reconnect connected account to schedule posts.` before quota usage, artifact pinning, queue changes, or Post mutation.
 
@@ -162,7 +162,7 @@ The Post itself now carries its display `title`. The nested artifact title remai
 
 ### `GET /posts/:id`
 
-Returns an owned Post, its `media[]`, its safe connected-account summary, and each artifact reference resolved to the same minimal artifact metadata plus the exact pinned version payload. The artifact metadata contains only `_id`, `type`, optional `title`, and `source.prompt`.
+Returns an owned Post, its `media[]`, its safe connected-account summary, and each artifact reference resolved to the same minimal artifact metadata plus the exact pinned version payload (a [deleted version](./storage.md#posts-that-use-a-deleted-version) has `content: {}` and `contentDeletedAt`). The artifact metadata contains only `_id`, `type`, optional `title`, and `source.prompt`.
 
 ### `DELETE /posts/:id`
 

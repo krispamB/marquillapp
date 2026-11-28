@@ -127,6 +127,16 @@ const buildInput = (overrides: Partial<BuildInput> = {}): BuildInput =>
     ...overrides,
   }) as unknown as BuildInput;
 
+/** The four objects a version stores, each counted at its written size. */
+const storedObjectsOf = (version: number): unknown =>
+  ['candidate.html', 'source.html', 'document.pdf', 'cover.png'].map(
+    (object) => ({
+      key: `artifacts/artifact-1/${version}/${object}`,
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- an asymmetric matcher
+      sizeBytes: expect.any(Number),
+    }),
+  );
+
 const makeJob = (overrides: Partial<Job<BuildInput>> = {}): Job<BuildInput> =>
   ({
     id: 'run-1',
@@ -190,6 +200,7 @@ const makeRun = () => {
     readRefineInput: jest.fn(),
     promoteVersion: jest.fn().mockResolvedValue(undefined),
     failVersion: jest.fn().mockResolvedValue('FAILED'),
+    discardFailedAttempt: jest.fn().mockResolvedValue(undefined),
   };
   const designSystems = {
     resolve: jest
@@ -201,8 +212,8 @@ const makeRun = () => {
   };
   const objects = {
     put: jest
-      .fn<Promise<void>, [string, Buffer, string]>()
-      .mockResolvedValue(undefined),
+      .fn<Promise<number>, [string, Buffer, string]>()
+      .mockImplementation((_key, body) => Promise.resolve(body.length)),
     get: jest.fn<Promise<Buffer | null>, [string]>().mockResolvedValue(null),
   };
   // One run record across job attempts, so a retry reads the checkpoint the
@@ -447,7 +458,7 @@ describe('DOCUMENT generation, end to end', () => {
             coverKey: 'artifacts/artifact-1/1/cover.png',
           }),
         },
-        { title: 'Three fixes' },
+        { title: 'Three fixes', storedObjects: storedObjectsOf(1) },
       );
     });
 
@@ -507,7 +518,7 @@ describe('DOCUMENT generation, end to end', () => {
         expect.objectContaining({
           commentary: 'Three fixes, one per page. Swipe through.',
         }),
-        { title: 'Three fixes' },
+        { title: 'Three fixes', storedObjects: storedObjectsOf(1) },
       );
     });
 
@@ -952,7 +963,7 @@ describe('DOCUMENT generation, end to end', () => {
           expect.objectContaining({
             commentary: 'Three fixes, one per page. Swipe through.',
           }),
-          { title: 'Three fixes' },
+          { title: 'Three fixes', storedObjects: storedObjectsOf(1) },
         );
       });
 
@@ -1150,7 +1161,7 @@ describe('DOCUMENT generation, end to end', () => {
             candidateKey: 'artifacts/artifact-1/2/candidate.html',
           }),
         },
-        {},
+        { storedObjects: storedObjectsOf(2) },
       );
     });
 
@@ -1176,7 +1187,7 @@ describe('DOCUMENT generation, end to end', () => {
           // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- an asymmetric matcher
           document: expect.objectContaining({ designSystemId: 'margin' }),
         }),
-        {},
+        { storedObjects: storedObjectsOf(2) },
       );
     });
 
