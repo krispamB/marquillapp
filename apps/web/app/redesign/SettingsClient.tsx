@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Link2, LogOut, RefreshCw, Trash2 } from "lucide-react";
+import { HardDrive, Link2, LogOut, RefreshCw, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useClerk } from "@clerk/nextjs";
 import RedesignShell from "./Shell";
 import LinkedInConnectButton from "./LinkedInConnectButton";
@@ -159,6 +160,23 @@ export default function SettingsRedesignClient({
         </div>
 
         <PreferencesCard initialPreferences={user.preferences} />
+
+        <div className="mq-card mq-settings-card">
+          <div className="mq-card-heading">
+            <span className="mq-title"><HardDrive size={16} /> Storage</span>
+          </div>
+          <div className="mq-session-row mq-plan-billing-row">
+            <div>
+              <strong>Carousel files and version history</strong>
+              <p>See what uses your plan storage, delete old versions, or restore items from Trash.</p>
+            </div>
+            <div className="mq-plan-billing-actions">
+              <Link href="/settings/trash" className="mq-secondary-button">Trash</Link>
+              <Link href="/settings/storage" className="mq-secondary-button">Manage storage</Link>
+            </div>
+          </div>
+        </div>
+
         <PlanBillingCard tier={subscription ?? user.tier} credits={initialUsage?.usage?.credits} />
       </section>
 
