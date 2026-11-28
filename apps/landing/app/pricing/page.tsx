@@ -5,13 +5,13 @@ import { normalizeAppUrl } from '@/config/urls';
 export const metadata = {
     title: 'Pricing — Marquill',
     description:
-        'Four plans, priced by AI credits, connected accounts, and how far back your post history goes. Start on the free plan, no card needed.',
+        'Four plans, priced by AI credits, connected accounts, and storage. Start on the free plan, no card needed.',
     alternates: {
         canonical: 'https://marquill.com/pricing',
     },
     openGraph: {
         title: 'Marquill Pricing — AI LinkedIn Workspace Plans',
-        description: 'Four plans, priced by AI credits, connected accounts, and post history.',
+        description: 'Four plans, priced by AI credits, connected accounts, and storage.',
         url: 'https://marquill.com/pricing',
     },
 };
@@ -28,7 +28,7 @@ export default function PricingPage() {
                     Pay for the volume you post.
                 </h1>
                 <p className="mx-auto mt-4 max-w-2xl text-[17px] leading-[1.5] text-ink-500 sm:text-[19px]">
-                    Credits, connected accounts, and post history. That is all that changes between plans.
+                    Credits, connected accounts, and storage. That is all that changes between plans.
                 </p>
             </section>
 

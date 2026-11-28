@@ -14,7 +14,7 @@ export default function PrivacyPolicyPage() {
     <article className="min-h-screen bg-canvas">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-16">
         <h1 className="text-4xl font-bold text-text-primary mb-4">Privacy Policy</h1>
-        <p className="text-sm text-text-secondary mb-12">Last Updated: 29 April 2026</p>
+        <p className="text-sm text-text-secondary mb-12">Last Updated: 28 November 2026</p>
 
         <div className="prose prose-lg max-w-none">
           {/* Introduction */}
@@ -108,9 +108,18 @@ export default function PrivacyPolicyPage() {
             <p className="text-text-secondary leading-relaxed mb-4">
               We use reasonable administrative and technical measures to protect user data.
             </p>
-            <p className="text-text-secondary leading-relaxed">
+            <p className="text-text-secondary leading-relaxed mb-4">
               While no method of transmission is 100% secure, we are committed to safeguarding information.
             </p>
+            <h3 className="text-lg font-semibold text-text-primary mb-3 mt-6">How long we keep your content</h3>
+            <ul className="list-disc pl-6 mb-4 text-text-secondary space-y-2">
+              <li>Each plan includes a storage allowance for the documents you create and their earlier versions.</li>
+              <li>If you move to a plan with less storage, or cancel a paid plan, we keep everything you have made. While you are over the allowance you can still open, download, publish, and delete your content, but you cannot create new documents until you free up space or upgrade.</li>
+              <li>When you delete a document, it stays in Trash for 30 days so you can restore it. After that we permanently delete it from our storage.</li>
+              <li>When you delete a single version of a document, we permanently delete that version right away.</li>
+              <li>Images and videos you attach to a post are held only until they are uploaded to LinkedIn, then deleted from our storage.</li>
+              <li>When you ask us to delete your account, we permanently delete all of your stored content.</li>
+            </ul>
           </section>
 
           {/* LinkedIn API Compliance */}
