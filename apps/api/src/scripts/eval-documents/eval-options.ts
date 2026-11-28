@@ -19,7 +19,8 @@ export const EVAL_USAGE = [
   '  --timeout-min <m>   minutes to wait for every run to end (default 120)',
   '  --json <path>       also write the full result as JSON',
   "  --cleanup           instead of running, delete the eval user's Subscription and",
-  '                      credits Usage rows and exit (takes no other flag)',
+  '                      credits Usage rows, zero its storage counter, and exit',
+  '                      (takes no other flag)',
 ].join('\n');
 
 /** Parses the script's flags, accepting both `--flag value` and `--flag=value`. */

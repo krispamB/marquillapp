@@ -93,6 +93,22 @@ export class ArtifactVersion {
   @Prop({ min: 0 })
   sizeBytes?: number;
 
+  /**
+   * Set when the version's content was permanently deleted (a version delete,
+   * or a Trash purge). The version stays in the history without `content`,
+   * `storedObjects` or `sizeBytes`, and can no longer be posted.
+   */
+  @Prop()
+  contentDeletedAt?: Date;
+
+  /**
+   * Set once the objects of a version without content (content-deleted, or
+   * `FAILED`) are gone from the store. Until then the daily storage
+   * maintenance job deletes them again.
+   */
+  @Prop()
+  objectsDeletedAt?: Date;
+
   @Prop({ type: String, enum: FailureCode })
   failureCode?: FailureCode;
 
@@ -137,6 +153,20 @@ export class Artifact extends Document {
 
   @Prop()
   deletedAt?: Date;
+
+  /**
+   * Set when a purge claims the Artifact, before it deletes any object: from
+   * then on it cannot be restored.
+   */
+  @Prop()
+  purgeStartedAt?: Date;
+
+  /**
+   * Set once the purge has deleted the Artifact's objects and tombstoned its
+   * versions. It is no longer in Trash and counts nothing against storage.
+   */
+  @Prop()
+  purgedAt?: Date;
 }
 
 export const ArtifactSchema = SchemaFactory.createForClass(Artifact);

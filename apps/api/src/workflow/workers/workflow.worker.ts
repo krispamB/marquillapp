@@ -6,6 +6,7 @@ import {
   MEDIA_UPLOAD_QUEUE_NAME,
   QUEUE_NAME,
   SCHEDULE_QUEUE_NAME,
+  STORAGE_MAINTENANCE_QUEUE_NAME,
 } from '../workflow.constants';
 import 'dotenv/config';
 import { Logger } from '@nestjs/common';
@@ -47,6 +48,12 @@ import {
   readWorkerShutdownTimeoutMs,
 } from './worker-shutdown';
 import { workflowWorkerOptions } from './workflow-worker-options';
+import { ArtifactObjectsService } from '../../storage/artifact-objects.service';
+import { StorageService } from '../../storage/storage.service';
+import { ArtifactPurgeService } from '../../storage/artifact-purge.service';
+import { readTrashRetentionDays } from '../../storage/trash-retention';
+import { StorageMaintenanceQueue } from '../storage-maintenance.queue';
+import { processStorageMaintenanceJob } from './storage-maintenance.worker.handler';
 
 async function bootstrapWorker() {
   const logger = new Logger(
@@ -56,6 +63,7 @@ async function bootstrapWorker() {
   // Read before the app boots, so a bad value fails fast.
   const shutdownTimeoutMs = readWorkerShutdownTimeoutMs(process.env);
   const runWorkerOptions = workflowWorkerOptions(process.env);
+  const trashRetentionDays = readTrashRetentionDays(process.env);
   logger.log('Bootstrapping workflow context...');
   const app = await NestFactory.createApplicationContext(WorkerModule);
 
@@ -249,6 +257,38 @@ async function bootstrapWorker() {
     );
   });
 
+  // One job at a time in this process, so its purge and reconcile don't overlap.
+  const storageMaintenanceWorker = new Worker(
+    STORAGE_MAINTENANCE_QUEUE_NAME,
+    async (job: Job) => {
+      try {
+        await processStorageMaintenanceJob(job, {
+          purge: app.get(ArtifactPurgeService),
+          objects: app.get(ArtifactObjectsService),
+          storage: app.get(StorageService),
+          retentionDays: trashRetentionDays,
+          logger,
+        });
+      } catch (error) {
+        logger.error(error);
+        throw error;
+      }
+    },
+    {
+      connection: {
+        url: process.env.REDIS_URL!,
+        maxRetriesPerRequest: null,
+        enableReadyCheck: false,
+      },
+    },
+  );
+  // A failure here must not stop the worker taking the other queues' jobs; the
+  // next boot registers the schedules again.
+  app
+    .get(StorageMaintenanceQueue)
+    .upsertSchedules()
+    .catch((error) => logger.error(error));
+
   installWorkerShutdown({
     signals: process,
     closables: [
@@ -257,6 +297,7 @@ async function bootstrapWorker() {
       avatarRefreshWorker,
       emailWorker,
       mediaUploadWorker,
+      storageMaintenanceWorker,
     ],
     listeners: runEvents,
     idle: () => artifactRuns.idle(),

@@ -74,4 +74,10 @@ export interface ArtifactWriter {
     failureCode: FailureCode,
     failureReason: string,
   ): Promise<FailVersionOutcome>;
+  /**
+   * Deletes whatever a `FAILED` Attempt had stored. Those objects were never
+   * counted, so storage is untouched. Does nothing for a version in any other
+   * state, and never throws.
+   */
+  discardFailedAttempt(artifactId: string, version: number): Promise<void>;
 }

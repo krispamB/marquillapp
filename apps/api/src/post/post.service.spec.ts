@@ -378,6 +378,7 @@ describe('PostService.schedulePost', () => {
 
     (service as any).postModel = {
       findById,
+      updateOne: jest.fn().mockResolvedValue({ matchedCount: 1 }),
     };
     (service as any).scheduleQueue = {
       addScheduleJob,
@@ -775,7 +776,13 @@ describe('PostService.schedulePost', () => {
     expect(mocks.updateArtifactPinRevision).toHaveBeenCalledWith(
       {
         _id: artifactId,
-        versions: { $elemMatch: { version: 1, status: 'READY' } },
+        versions: {
+          $elemMatch: {
+            version: 1,
+            status: 'READY',
+            contentDeletedAt: { $exists: false },
+          },
+        },
       },
       { $inc: { pinRevision: 1 } },
     );
@@ -875,6 +882,7 @@ describe('PostService artifact publishing', () => {
     Object.assign(service as any, {
       postModel: Object.assign(mocks.postModel, {
         findById: mocks.findPostById,
+        updateOne: jest.fn().mockResolvedValue({ matchedCount: 1 }),
       }),
       artifactModel: {
         findById: mocks.findArtifactById,
@@ -1266,7 +1274,13 @@ describe('PostService artifact publishing', () => {
       expect(mocks.updateArtifactPinRevision).toHaveBeenCalledWith(
         {
           _id: fixtures.artifactId,
-          versions: { $elemMatch: { version: 1, status: 'READY' } },
+          versions: {
+            $elemMatch: {
+              version: 1,
+              status: 'READY',
+              contentDeletedAt: { $exists: false },
+            },
+          },
         },
         { $inc: { pinRevision: 1 } },
       );

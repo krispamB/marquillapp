@@ -1,4 +1,7 @@
 import type { Types } from 'mongoose';
+import { artifactObjectPrefix } from '../storage/object-keys';
+
+export { artifactObjectPrefix };
 
 /** A version as the collection stores it, read without the Mongoose schema. */
 export interface RawArtifactVersion {
@@ -57,8 +60,6 @@ const noopLogger = () => undefined;
 // schema modules do not load outside the Nest app.
 const PUBLISHED = 'PUBLISHED';
 
-const OBJECT_ID = /^[0-9a-f]{24}$/i;
-
 /**
  * Parses the script's arguments. The only flag is `--dry-run`; anything else
  * throws, because a mistyped `--dryrun` must not turn into a real purge.
@@ -71,20 +72,6 @@ export function parsePurgeArgs(args: string[]): { dryRun: boolean } {
     );
   }
   return { dryRun: args.length > 0 };
-}
-
-/**
- * Every R2 object of an artifact lives under this prefix: a version's
- * `artifacts/{id}/{v}/document.pdf` (the only object a template-era version
- * wrote) and the Design System objects that sit beside it. The trailing slash
- * keeps one artifact's prefix from matching another's.
- */
-export function artifactObjectPrefix(artifactId: Types.ObjectId): string {
-  const id = String(artifactId);
-  if (!OBJECT_ID.test(id)) {
-    throw new Error(`Refusing to build an R2 prefix from artifact id "${id}"`);
-  }
-  return `artifacts/${id}/`;
 }
 
 /**

@@ -51,7 +51,11 @@ export interface EvalDeps {
   };
   defaultDesignSystemId: string;
   /** The Mongo-only eval user whose runs these are. */
-  account: { userId: string; resetCredits(): Promise<void> };
+  account: {
+    userId: string;
+    resetCredits(): Promise<void>;
+    resetStorage(): Promise<void>;
+  };
   /** The same service path `POST /artifacts` and `POST /artifacts/:id/refine` call. */
   generation: EvalGeneration;
   /**
@@ -288,6 +292,7 @@ function createLauncher(
     }
     try {
       await deps.account.resetCredits();
+      await deps.account.resetStorage();
       Object.assign(record, await start());
     } catch (error: unknown) {
       record.state = 'LAUNCH_FAILED';

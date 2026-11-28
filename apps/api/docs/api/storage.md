@@ -78,9 +78,27 @@ Permanently deletes one version's stored objects. The version stays in the histo
 }
 ```
 
+### Posts that use a deleted version
+
+A `DRAFT` or `FAILED` Post may still point at a version that was deleted. Creating or updating a Post with that version, publishing it and scheduling it are refused with:
+
+```json
+{
+  "statusCode": 409,
+  "code": "storage.version_deleted",
+  "message": "This version's content was deleted, so it can't be posted. Choose another version."
+}
+```
+
+A refused publish moves the Post to `FAILED` with `message` as its `failureReason`; a refused create, update or schedule changes nothing. `GET /posts/:id` returns the reference's `version` as the tombstone, with `content: {}` and `contentDeletedAt`.
+
+A version is also protected (`reason: "post"`) while a publish or schedule of a Post that uses it is in progress.
+
 ## Trash
 
 `DELETE /artifacts/:id` moves an Artifact to Trash (it sets `deletedAt`, as before). It can be restored for 30 days. After that, a daily job permanently deletes its stored objects and the Artifact no longer appears in Trash. The purge window is `TRASH_RETENTION_DAYS` (default `30`).
+
+An Artifact past the window is neither listed nor restorable, even before the daily job has reached it; its bytes stay in `usedBytes` and `trashBytes` until then. The purge covers `POST` and `POLL` Artifacts too: every version becomes a tombstone (`content: {}` with `contentDeletedAt`), so a Post that used one no longer has its text here. A Post already on LinkedIn is not affected.
 
 ### `GET /artifacts/trash`
 

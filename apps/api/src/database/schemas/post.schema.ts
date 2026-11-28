@@ -102,6 +102,14 @@ export class Post extends Document {
 
   @Prop()
   failureReason?: string;
+
+  /**
+   * Set while a publish or schedule of this Post is in flight, before its
+   * status says so: until then a version it uses cannot be deleted. It expires
+   * by itself if the process dies.
+   */
+  @Prop()
+  pinHoldUntil?: Date;
 }
 
 export const PostSchema = SchemaFactory.createForClass(Post);

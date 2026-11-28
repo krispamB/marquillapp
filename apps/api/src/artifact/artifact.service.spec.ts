@@ -31,6 +31,11 @@ jest.mock('../storage/storage.service', () => ({ StorageService: class {} }), {
   virtual: true,
 });
 jest.mock(
+  '../storage/artifact-objects.service',
+  () => ({ ArtifactObjectsService: class {} }),
+  { virtual: true },
+);
+jest.mock(
   'src/workflow/workflow-run.service',
   () => ({ WorkflowRunService: class {} }),
   { virtual: true },
@@ -56,12 +61,14 @@ const makeService = () => {
   const workflowRuns = { findRunsForVersions: jest.fn().mockResolvedValue([]) };
   const designSystems = { resolve: jest.fn(), pinForRefine: jest.fn() };
   const storage = { add: jest.fn().mockResolvedValue(undefined) };
+  const objects = { deleteVersionObjects: jest.fn().mockResolvedValue(true) };
   const service = new ArtifactService(
     artifactModel as any,
     postModel as any,
     workflowRuns as any,
     designSystems as any,
     storage as never,
+    objects as never,
   );
 
   const userId = new Types.ObjectId().toString();
@@ -77,7 +84,7 @@ const makeService = () => {
   };
   return {
     service,
-    mocks: { artifactModel, postModel, designSystems, storage },
+    mocks: { artifactModel, postModel, designSystems, storage, objects },
     fixtures,
   };
 };
@@ -569,7 +576,10 @@ describe('ArtifactService', () => {
 
     it('should stop at a missing or non-READY ancestor without throwing', async () => {
       const broken = refineChain();
-      broken.versions[1] = { ...broken.versions[1], status: VersionStatus.FAILED };
+      broken.versions[1] = {
+        ...broken.versions[1],
+        status: VersionStatus.FAILED,
+      };
       mocks.artifactModel.findById.mockResolvedValue(broken);
 
       await expect(
@@ -1061,6 +1071,39 @@ describe('ArtifactService', () => {
         }),
       ).rejects.toMatchObject({ name: 'NotFoundException' });
       expect(mocks.artifactModel.updateOne).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('discardFailedAttempt', () => {
+    const documentWith = (status: VersionStatus) => ({
+      _id: fixtures.artifactId,
+      type: ArtifactType.DOCUMENT,
+      deletedAt: new Date(),
+      versions: [{ version: 2, status }],
+    });
+
+    it("should delete a FAILED Attempt's objects without subtracting any storage", async () => {
+      mocks.artifactModel.findById.mockResolvedValue(
+        documentWith(VersionStatus.FAILED),
+      );
+
+      await service.discardFailedAttempt(fixtures.artifactId, 2);
+
+      expect(mocks.objects.deleteVersionObjects).toHaveBeenCalledWith(
+        fixtures.artifactId,
+        2,
+      );
+      expect(mocks.storage.add).not.toHaveBeenCalled();
+    });
+
+    it('should keep the objects of a version that became READY, even on a deleted Artifact', async () => {
+      mocks.artifactModel.findById.mockResolvedValue(
+        documentWith(VersionStatus.READY),
+      );
+
+      await service.discardFailedAttempt(fixtures.artifactId, 2);
+
+      expect(mocks.objects.deleteVersionObjects).not.toHaveBeenCalled();
     });
   });
 

@@ -99,6 +99,7 @@ const makeEval = (
     account: {
       userId: 'eval-user',
       resetCredits: jest.fn().mockResolvedValue(undefined),
+      resetStorage: jest.fn().mockResolvedValue(undefined),
     },
     generation: {
       launchInitialRun: jest.fn(

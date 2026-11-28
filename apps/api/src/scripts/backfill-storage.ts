@@ -1,10 +1,6 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
-import {
-  Artifact,
-  ArtifactSchema,
-  ArtifactType,
-} from '../database/schemas/artifact.schema';
+import { Artifact, ArtifactSchema } from '../database/schemas/artifact.schema';
 import {
   StorageUsage,
   StorageUsageSchema,
@@ -42,13 +38,7 @@ async function run(): Promise<void> {
 
     await backfillStorage(
       {
-        listUserIds: async () => {
-          const [owners, counted]: unknown[][] = await Promise.all([
-            artifacts.distinct('user', { type: ArtifactType.DOCUMENT }),
-            usages.distinct('userId'),
-          ]);
-          return [...new Set([...owners, ...counted].map(String))];
-        },
+        listUserIds: () => storage.listUserIds(),
         reconcileUser: (userId, options) =>
           storage.reconcileUser(userId, options),
       },

@@ -200,6 +200,7 @@ const makeRun = () => {
     readRefineInput: jest.fn(),
     promoteVersion: jest.fn().mockResolvedValue(undefined),
     failVersion: jest.fn().mockResolvedValue('FAILED'),
+    discardFailedAttempt: jest.fn().mockResolvedValue(undefined),
   };
   const designSystems = {
     resolve: jest
