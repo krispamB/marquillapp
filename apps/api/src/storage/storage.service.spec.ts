@@ -1,14 +1,9 @@
-jest.mock('../s3', () => ({ headFile: jest.fn() }), { virtual: true });
-
 import { Types } from 'mongoose';
 import {
   ArtifactType,
   VersionStatus,
 } from '../database/schemas/artifact.schema';
-import { headFile } from '../s3';
 import { StorageService } from './storage.service';
-
-const headFileMock = headFile as jest.MockedFunction<typeof headFile>;
 
 const documentContent = (prefix: string, withCover = true) => ({
   document: {
@@ -33,12 +28,18 @@ const makeService = () => {
     find: jest.fn().mockReturnValue(lean([])),
     updateOne: jest.fn().mockResolvedValue({ matchedCount: 1 }),
   };
+  const objects = { sizeOf: jest.fn() };
   const service = new StorageService(
     storageUsageModel as never,
     artifactModel as never,
+    objects,
   );
   const userId = new Types.ObjectId().toString();
-  return { service, mocks: { storageUsageModel, artifactModel, lean }, userId };
+  return {
+    service,
+    mocks: { storageUsageModel, artifactModel, objects, lean },
+    userId,
+  };
 };
 
 let service: StorageService;
@@ -145,10 +146,8 @@ describe('StorageService', () => {
           },
         ]),
       );
-      headFileMock.mockImplementation((key: string) =>
-        Promise.resolve(
-          key.endsWith('document.pdf') ? null : { sizeBytes: 100 },
-        ),
+      mocks.objects.sizeOf.mockImplementation((key: string) =>
+        Promise.resolve(key.endsWith('document.pdf') ? null : 100),
       );
     });
 
@@ -171,7 +170,7 @@ describe('StorageService', () => {
         { versions: 1 },
       );
       // Each key is measured; the missing PDF is left out, never counted.
-      expect(headFileMock).toHaveBeenCalledTimes(3);
+      expect(mocks.objects.sizeOf).toHaveBeenCalledTimes(3);
       expect(mocks.artifactModel.updateOne).not.toHaveBeenCalled();
       expect(mocks.storageUsageModel.updateOne).not.toHaveBeenCalled();
     });

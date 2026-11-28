@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 // The schema files, not the barrel: every module that injects
@@ -10,7 +10,6 @@ import {
   VersionStatus,
 } from '../database/schemas/artifact.schema';
 import { StorageUsage } from '../database/schemas/storage-usage.schema';
-import { headFile } from '../s3';
 import { sumSizes } from './stored-size';
 
 /** A user's storage counter as the gate reads it. */
@@ -33,6 +32,16 @@ export interface StorageReconcileResult {
   /** Whether the sizes and the counter were written. */
   applied: boolean;
 }
+
+/**
+ * How `reconcileUser` measures an object: its stored size, or `null` when it
+ * does not exist. `StorageModule` binds it to the S3 client's `headFile`.
+ */
+export interface StoredObjectSizer {
+  sizeOf(key: string): Promise<number | null>;
+}
+
+export const STORED_OBJECT_SIZER = Symbol('STORED_OBJECT_SIZER');
 
 /** The object keys a DOCUMENT version's content names. */
 const DOCUMENT_KEY_FIELDS = [
@@ -81,6 +90,8 @@ export class StorageService {
     private readonly storageUsageModel: Model<StorageUsage>,
     @InjectModel(Artifact.name)
     private readonly artifactModel: Model<Artifact>,
+    @Inject(STORED_OBJECT_SIZER)
+    private readonly objects: StoredObjectSizer,
   ) {}
 
   /**
@@ -279,7 +290,7 @@ export class StorageService {
           continue;
         }
 
-        const storedObjects = await measure(keys);
+        const storedObjects = await this.measure(keys);
         const sizeBytes = sumSizes(storedObjects);
         bytes += sizeBytes;
         versionsMeasured += 1;
@@ -308,6 +319,16 @@ export class StorageService {
     return { bytes, versionsMeasured };
   }
 
+  /** Each key's size in the store; a key with no object is left out. */
+  private async measure(keys: string[]): Promise<StoredObject[]> {
+    const measured: StoredObject[] = [];
+    for (const key of keys) {
+      const sizeBytes = await this.objects.sizeOf(key);
+      if (sizeBytes !== null) measured.push({ key, sizeBytes });
+    }
+    return measured;
+  }
+
   private async ensureCounter(userId: Types.ObjectId): Promise<void> {
     try {
       await this.storageUsageModel.updateOne(
@@ -333,16 +354,6 @@ function storedKeysOf(version: LeanVersion): string[] {
   return DOCUMENT_KEY_FIELDS.map((field) => record[field]).filter(
     (key): key is string => typeof key === 'string' && key.length > 0,
   );
-}
-
-/** Each key's size in the store; a key with no object is left out. */
-async function measure(keys: string[]): Promise<StoredObject[]> {
-  const measured: StoredObject[] = [];
-  for (const key of keys) {
-    const head = await headFile(key);
-    if (head) measured.push({ key, sizeBytes: head.sizeBytes });
-  }
-  return measured;
 }
 
 function assertWholeBytes(value: number, name: string): void {
