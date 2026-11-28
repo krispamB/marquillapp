@@ -118,6 +118,8 @@ export interface ArtifactVersionMetadata {
   refineFeedback?: string;
   failureCode?: FailureCode;
   failureReason?: string;
+  /** A READY DOCUMENT version's stored bytes (docs/api/storage.md). */
+  sizeBytes?: number;
 }
 
 export interface ArtifactDetail {
@@ -1107,6 +1109,13 @@ export class ArtifactService implements ArtifactWriter {
           if (candidate.failureReason !== undefined) {
             metadata.failureReason = candidate.failureReason;
           }
+        }
+        if (
+          artifact.type === ArtifactType.DOCUMENT &&
+          candidate.status === VersionStatus.READY &&
+          typeof candidate.sizeBytes === 'number'
+        ) {
+          metadata.sizeBytes = candidate.sizeBytes;
         }
         return metadata;
       });
