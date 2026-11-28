@@ -27,9 +27,11 @@ export interface PurgeSummary {
  * 1. Claim it (`purgeStartedAt`), after which it cannot be restored.
  * 2. Delete every object under its prefix.
  * 3. In one update, tombstone its versions and mark it `purgedAt`, then
- *    subtract the `sizeBytes` that update removed. Only one caller can make
- *    that update, so bytes are never subtracted twice. A crash between the
- *    update and the subtraction leaves the counter high until the reconcile.
+ *    subtract the `sizeBytes` of the versions that update tombstoned. Only
+ *    one caller can make that update, so bytes are never subtracted twice.
+ *    The tombstones keep `sizeBytes`, marked `freePendingAt`, until the
+ *    subtraction is done, so a reconcile in between still counts them; a
+ *    crash in between leaves the free for the nightly reconcile job.
  */
 @Injectable()
 export class ArtifactPurgeService {
@@ -96,11 +98,11 @@ export class ArtifactPurgeService {
             purgedAt: now,
             'versions.$[stored].contentDeletedAt': now,
             'versions.$[stored].objectsDeletedAt': now,
+            'versions.$[stored].freePendingAt': now,
           },
           $unset: {
             'versions.$[stored].content': '',
             'versions.$[stored].storedObjects': '',
-            'versions.$[stored].sizeBytes': '',
           },
         },
         {
@@ -117,25 +119,34 @@ export class ArtifactPurgeService {
       .lean();
     if (!before) return null;
 
-    // Only versions the update tombstoned still had a size.
+    // The versions the update tombstoned. An older tombstone may still have a
+    // size too, while its own free is pending; that free is not this one.
     const bytes = sumSizes(
-      before.versions.map((version) => ({
-        sizeBytes: version.sizeBytes ?? 0,
-      })),
+      before.versions
+        .filter(
+          (version) =>
+            version.status === VersionStatus.READY && !version.contentDeletedAt,
+        )
+        .map((version) => ({ sizeBytes: version.sizeBytes ?? 0 })),
     );
     const owner = before.user as Types.ObjectId;
-    await this.release(owner.toString(), artifactId, bytes);
+    await this.release(owner.toString(), artifactId, bytes, now);
     return bytes;
   }
 
-  /** Best-effort: the purge stands, and the reconcile corrects the counter. */
+  /**
+   * Best-effort: the purge stands, and a free left pending is finished by the
+   * nightly reconcile job.
+   */
   private async release(
     userId: string,
     artifactId: Types.ObjectId,
     bytes: number,
+    pendingAt: Date,
   ): Promise<void> {
     try {
       await this.storage.add(userId, -bytes);
+      await this.storage.clearPendingFree(artifactId, pendingAt);
     } catch (error: unknown) {
       this.logger.error(
         `storage.free_failed artifact=${artifactId.toString()} bytes=${bytes}: ${error instanceof Error ? error.message : String(error)}`,

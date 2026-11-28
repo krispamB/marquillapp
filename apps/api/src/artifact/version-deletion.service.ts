@@ -86,8 +86,10 @@ export class VersionDeletionService {
       // only one delete can tombstone the version, no publish or schedule is
       // holding it (a live `pinHolds` entry, checked by this write itself),
       // and none has started or ended since the read (each bumps
-      // `pinRevision`). The pre-image says exactly what this delete stopped
-      // counting.
+      // `pinRevision`). The pre-image says exactly what this delete stops
+      // counting. The version keeps `sizeBytes`, marked `freePendingAt`, until
+      // the counter has been decreased, so a reconcile in between still
+      // counts it and the decrease is the only subtraction.
       const claimed = await this.artifactModel
         .findOneAndUpdate(
           {
@@ -113,11 +115,13 @@ export class VersionDeletionService {
             },
           },
           {
-            $set: { 'versions.$.contentDeletedAt': now },
+            $set: {
+              'versions.$.contentDeletedAt': now,
+              'versions.$.freePendingAt': now,
+            },
             $unset: {
               'versions.$.content': '',
               'versions.$.storedObjects': '',
-              'versions.$.sizeBytes': '',
               // Only expired holds are left.
               'versions.$.pinHolds': '',
             },
@@ -129,7 +133,7 @@ export class VersionDeletionService {
 
       const before = claimed.versions.find((item) => item.version === version);
       const freedBytes = before?.sizeBytes ?? 0;
-      await this.release(userId, artifactId, version, freedBytes);
+      await this.release(userId, _id, version, freedBytes, now);
       await this.objects.deleteVersionObjects(
         _id,
         version,
@@ -161,20 +165,23 @@ export class VersionDeletionService {
   }
 
   /**
-   * Best-effort: the version is already deleted, so a failed subtraction is
-   * drift that the nightly reconcile corrects, not a failed request.
+   * Decreases the counter, then drops the pending free. Best-effort: the
+   * version is already deleted, so a failure is not a failed request. A free
+   * left pending is finished by the nightly reconcile job.
    */
   private async release(
     userId: string,
-    artifactId: string,
+    artifactId: Types.ObjectId,
     version: number,
     bytes: number,
+    pendingAt: Date,
   ): Promise<void> {
     try {
       await this.storage.add(userId, -bytes);
+      await this.storage.clearPendingFree(artifactId, pendingAt);
     } catch (error: unknown) {
       this.logger.error(
-        `storage.free_failed artifact=${artifactId} v${version} bytes=${bytes}: ${error instanceof Error ? error.message : String(error)}`,
+        `storage.free_failed artifact=${artifactId.toString()} v${version} bytes=${bytes}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

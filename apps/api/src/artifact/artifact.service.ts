@@ -515,7 +515,8 @@ export class ArtifactService implements ArtifactWriter {
               $elemMatch: {
                 version,
                 status: VersionStatus.READY,
-                // A tombstone has no sizeBytes, so it never matches.
+                // A tombstone keeps sizeBytes while its free is pending.
+                contentDeletedAt: { $exists: false },
                 sizeBytes: target.sizeBytes,
               },
             },

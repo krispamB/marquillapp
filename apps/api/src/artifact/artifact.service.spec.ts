@@ -763,6 +763,7 @@ describe('ArtifactService', () => {
               $elemMatch: {
                 version: 1,
                 status: VersionStatus.READY,
+                contentDeletedAt: { $exists: false },
                 sizeBytes: 280_000,
               },
             },

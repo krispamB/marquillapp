@@ -30,10 +30,13 @@ export class StorageMaintenanceQueue implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Creates or updates one BullMQ job scheduler per daily job. Upserting is
-   * idempotent, so every worker boot and every replica may call it.
+   * Creates or updates one BullMQ job scheduler per daily job, and limits the
+   * queue to one job at a time across every worker replica, so a purge and a
+   * reconcile never overlap. Both are idempotent, so every worker boot and
+   * every replica may call it.
    */
   async upsertSchedules(): Promise<void> {
+    await this.queue.setGlobalConcurrency(1);
     for (const { jobName, pattern } of STORAGE_MAINTENANCE_SCHEDULES) {
       await this.queue.upsertJobScheduler(
         jobName,

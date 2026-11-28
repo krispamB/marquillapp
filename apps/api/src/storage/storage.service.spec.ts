@@ -277,5 +277,69 @@ describe('StorageService', () => {
         { upsert: true },
       );
     });
+
+    it('should keep counting a pending free so the delete that follows subtracts it only once', async () => {
+      // One counter row, written the way Mongo would: the reconcile's CAS
+      // `$set` and the clamped subtract pipeline.
+      let usedBytes = 800;
+      mocks.storageUsageModel.findOne.mockImplementation(() =>
+        mocks.lean({ usedBytes, reservedBytes: 0 }),
+      );
+      mocks.storageUsageModel.updateOne.mockImplementation(
+        (
+          filter: { usedBytes?: number },
+          update: { $set?: { usedBytes: number } },
+        ) => {
+          const matches =
+            filter.usedBytes === undefined || filter.usedBytes === usedBytes;
+          if (matches && update.$set) usedBytes = update.$set.usedBytes;
+          return Promise.resolve({ matchedCount: matches ? 1 : 0 });
+        },
+      );
+      mocks.storageUsageModel.findOneAndUpdate.mockImplementation(
+        (
+          _filter: unknown,
+          pipeline: { $set: { usedBytes: { $max: [number, unknown] } } }[],
+        ) => {
+          const before = { usedBytes };
+          const add = pipeline[0].$set.usedBytes.$max[1] as {
+            $add: [unknown, number];
+          };
+          usedBytes = Math.max(0, usedBytes + add.$add[1]);
+          return mocks.lean(before);
+        },
+      );
+      // v2 was just tombstoned by a version delete whose `add` has not landed.
+      mocks.artifactModel.find.mockReturnValue(
+        mocks.lean([
+          {
+            _id: artifactId,
+            versions: [
+              {
+                version: 1,
+                status: VersionStatus.READY,
+                content: documentContent('a/1'),
+                sizeBytes: 300,
+              },
+              {
+                version: 2,
+                status: VersionStatus.READY,
+                contentDeletedAt: new Date(),
+                freePendingAt: new Date(),
+                sizeBytes: 500,
+              },
+            ],
+          },
+        ]),
+      );
+
+      await expect(
+        service.reconcileUser(userId, { apply: true }),
+      ).resolves.toMatchObject({ usedBytes: 800, driftBytes: 0 });
+      await service.add(userId, -500);
+
+      expect(usedBytes).toBe(300);
+      expect(mocks.objects.sizeOf).not.toHaveBeenCalled();
+    });
   });
 });

@@ -2,7 +2,10 @@ import type { Logger } from '@nestjs/common';
 import { UnrecoverableError, type Job } from 'bullmq';
 import type { ArtifactObjectsService } from '../../storage/artifact-objects.service';
 import type { ArtifactPurgeService } from '../../storage/artifact-purge.service';
-import type { StorageService } from '../../storage/storage.service';
+import {
+  PENDING_FREE_GRACE_MS,
+  type StorageService,
+} from '../../storage/storage.service';
 import { trashCutoff } from '../../storage/trash-retention';
 import {
   LEFTOVER_OBJECTS_JOB_NAME,
@@ -13,7 +16,7 @@ import {
 export interface StorageMaintenanceDeps {
   purge: Pick<ArtifactPurgeService, 'purgeExpiredTrash'>;
   objects: Pick<ArtifactObjectsService, 'sweepLeftoverObjects'>;
-  storage: Pick<StorageService, 'reconcileAll'>;
+  storage: Pick<StorageService, 'finishPendingFrees' | 'reconcileAll'>;
   /** `TRASH_RETENTION_DAYS`. */
   retentionDays: number;
   logger: Pick<Logger, 'log'>;
@@ -51,12 +54,22 @@ export async function processStorageMaintenanceJob(
       return;
     }
     case STORAGE_RECONCILE_JOB_NAME: {
+      // First the frees a crash left pending, so the reconcile below sets
+      // each counter from tombstones that no longer count.
+      const pending = await storage.finishPendingFrees(
+        new Date(Date.now() - PENDING_FREE_GRACE_MS),
+      );
+      logger.log(
+        `storage.pending_frees finished=${pending.finished} failed=${pending.failed} freedBytes=${pending.freedBytes}`,
+      );
       const { users, corrected, failed } = await storage.reconcileAll();
       logger.log(
         `storage.reconcile users=${users} corrected=${corrected} failed=${failed}`,
       );
-      if (failed > 0) {
-        throw new Error(`${failed} user(s) could not be reconciled`);
+      if (failed > 0 || pending.failed > 0) {
+        throw new Error(
+          `${failed} user(s) could not be reconciled and ${pending.failed} pending free(s) could not be finished`,
+        );
       }
       return;
     }

@@ -57,6 +57,12 @@ const RECONCILE_ATTEMPTS = 3;
 /** How many users `reconcileAll` reconciles at once. */
 const RECONCILE_BATCH_SIZE = 10;
 
+/**
+ * How old a pending free must be before `finishPendingFrees` takes it over. A
+ * live delete or purge settles its own within milliseconds.
+ */
+export const PENDING_FREE_GRACE_MS = 60 * 60 * 1000;
+
 const isDuplicateKeyError = (error: unknown): boolean =>
   typeof error === 'object' &&
   error !== null &&
@@ -69,6 +75,7 @@ type LeanVersion = {
   content?: Record<string, unknown>;
   sizeBytes?: number;
   contentDeletedAt?: Date;
+  freePendingAt?: Date;
 };
 
 /**
@@ -236,8 +243,93 @@ export class StorageService {
   }
 
   /**
+   * After the counter was decreased by a tombstone's `sizeBytes`, drops them
+   * and the tombstone's `freePendingAt` (the time the tombstoning write
+   * stamped, which tells this free apart from any other on the Artifact).
+   */
+  async clearPendingFree(
+    artifactId: Types.ObjectId,
+    pendingAt: Date,
+  ): Promise<void> {
+    await this.artifactModel.updateOne(
+      { _id: artifactId },
+      {
+        $unset: {
+          'versions.$[pending].sizeBytes': '',
+          'versions.$[pending].freePendingAt': '',
+        },
+      },
+      {
+        arrayFilters: [{ 'pending.freePendingAt': pendingAt }],
+        timestamps: false,
+      },
+    );
+  }
+
+  /**
+   * Finishes every free still pending since before `cutoff`: one whose
+   * delete or purge crashed, or failed to decrease the counter. Each is
+   * claimed by dropping its size first and decreased after, so it is
+   * finished once; a crash in between leaves the counter high, and the
+   * reconcile corrects that. A free whose decrease had landed and only its
+   * clear was lost is subtracted again here, and the reconcile that follows
+   * corrects that under-count.
+   */
+  async finishPendingFrees(
+    cutoff: Date,
+  ): Promise<{ finished: number; freedBytes: number; failed: number }> {
+    const artifacts = await this.artifactModel
+      .find(
+        { versions: { $elemMatch: { freePendingAt: { $lte: cutoff } } } },
+        { user: 1, 'versions.version': 1, 'versions.freePendingAt': 1 },
+      )
+      .lean();
+
+    const summary = { finished: 0, freedBytes: 0, failed: 0 };
+    for (const artifact of artifacts) {
+      const pending = ((artifact.versions ?? []) as LeanVersion[]).filter(
+        (version) => version.freePendingAt && version.freePendingAt <= cutoff,
+      );
+      for (const { version, freePendingAt } of pending) {
+        try {
+          const before = await this.artifactModel
+            .findOneAndUpdate(
+              {
+                _id: artifact._id,
+                versions: { $elemMatch: { version, freePendingAt } },
+              },
+              {
+                $unset: {
+                  'versions.$.sizeBytes': '',
+                  'versions.$.freePendingAt': '',
+                },
+              },
+              { returnDocument: 'before', timestamps: false },
+            )
+            .lean();
+          if (!before) continue;
+          const bytes =
+            before.versions.find((item) => item.version === version)
+              ?.sizeBytes ?? 0;
+          await this.add((artifact.user as Types.ObjectId).toString(), -bytes);
+          summary.finished += 1;
+          summary.freedBytes += bytes;
+        } catch (error: unknown) {
+          summary.failed += 1;
+          this.logger.error(
+            `storage.pending_free_failed artifact=${String(artifact._id)} v${version}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+    }
+    return summary;
+  }
+
+  /**
    * Recomputes the user's `usedBytes` from Mongo: the `sizeBytes` of every
-   * READY DOCUMENT version that still has content, Trash included. A version
+   * READY DOCUMENT version that still has content, Trash included, and of
+   * every tombstone whose free is still pending (its decrease of the counter
+   * may not have landed yet; see `freePendingAt`). A version
    * without `sizeBytes` (stored before accounting) is measured with a
    * `HeadObject` per key, and with `apply` its sizes are written onto it. A
    * failed Attempt's objects are never counted.
@@ -370,6 +462,10 @@ export class StorageService {
     let versionsMeasured = 0;
     for (const artifact of artifacts) {
       for (const version of (artifact.versions ?? []) as LeanVersion[]) {
+        if (version.freePendingAt) {
+          bytes += version.sizeBytes ?? 0;
+          continue;
+        }
         const keys = storedKeysOf(version);
         if (keys.length === 0) continue;
         if (typeof version.sizeBytes === 'number') {

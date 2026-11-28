@@ -10,6 +10,7 @@ interface FakeVersion {
   sizeBytes?: number;
   storedObjects?: { key: string; sizeBytes: number }[];
   contentDeletedAt?: Date;
+  freePendingAt?: Date;
   pinHolds?: { id: string; until: Date }[];
 }
 
@@ -54,32 +55,38 @@ const makeService = () => {
 
   const artifactModel = {
     findOne: jest.fn(() => lean(() => structuredClone(state))),
-    findOneAndUpdate: jest.fn((filter: ClaimFilter) =>
-      lean(() => {
-        const match = filter.versions.$elemMatch;
-        const target = state.versions.find((v) => v.version === match.version);
-        const liveAt = match.pinHolds?.$not.$elemMatch.until.$gt;
-        if (
-          !target ||
-          target.contentDeletedAt ||
-          (filter.pinRevision ?? 0) !== state.pinRevision ||
-          !liveAt ||
-          target.pinHolds?.some((hold) => hold.until > liveAt)
-        ) {
-          return null;
-        }
-        const before = structuredClone(state);
-        target.contentDeletedAt = new Date();
-        delete target.content;
-        delete target.sizeBytes;
-        delete target.storedObjects;
-        delete target.pinHolds;
-        return before;
-      }),
+    findOneAndUpdate: jest.fn(
+      (filter: ClaimFilter, update: { $set: Record<string, Date> }) =>
+        lean(() => {
+          const match = filter.versions.$elemMatch;
+          const target = state.versions.find(
+            (v) => v.version === match.version,
+          );
+          const liveAt = match.pinHolds?.$not.$elemMatch.until.$gt;
+          if (
+            !target ||
+            target.contentDeletedAt ||
+            (filter.pinRevision ?? 0) !== state.pinRevision ||
+            !liveAt ||
+            target.pinHolds?.some((hold) => hold.until > liveAt)
+          ) {
+            return null;
+          }
+          const before = structuredClone(state);
+          target.contentDeletedAt = update.$set['versions.$.contentDeletedAt'];
+          target.freePendingAt = update.$set['versions.$.freePendingAt'];
+          delete target.content;
+          delete target.storedObjects;
+          delete target.pinHolds;
+          return before;
+        }),
     ),
   };
   const postModel = { exists: jest.fn().mockResolvedValue(null) };
-  const storage = { add: jest.fn().mockResolvedValue(undefined) };
+  const storage = {
+    add: jest.fn().mockResolvedValue(undefined),
+    clearPendingFree: jest.fn().mockResolvedValue(undefined),
+  };
   const objects = { deleteVersionObjects: jest.fn().mockResolvedValue(true) };
   const service = new VersionDeletionService(
     artifactModel as never,
@@ -121,6 +128,14 @@ describe('VersionDeletionService', () => {
 
       expect(state.versions[1].contentDeletedAt).toBeInstanceOf(Date);
       expect(mocks.storage.add).toHaveBeenCalledWith(userId, -300);
+      // The size stays pending until the counter took it, then is cleared.
+      expect(mocks.storage.clearPendingFree).toHaveBeenCalledWith(
+        new Types.ObjectId(artifactId),
+        state.versions[1].freePendingAt,
+      );
+      expect(mocks.storage.add.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.storage.clearPendingFree.mock.invocationCallOrder[0],
+      );
       expect(mocks.objects.deleteVersionObjects).toHaveBeenCalledWith(
         new Types.ObjectId(artifactId),
         2,
@@ -254,6 +269,8 @@ describe('VersionDeletionService', () => {
       await expect(
         service.deleteVersion(userId, artifactId, 2),
       ).resolves.toMatchObject({ freedBytes: 300 });
+      // Left pending for the nightly reconcile job to finish.
+      expect(mocks.storage.clearPendingFree).not.toHaveBeenCalled();
       expect(mocks.objects.deleteVersionObjects).toHaveBeenCalled();
     });
   });

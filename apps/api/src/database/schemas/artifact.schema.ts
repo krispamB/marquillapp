@@ -112,11 +112,22 @@ export class ArtifactVersion {
 
   /**
    * Set when the version's content was permanently deleted (a version delete,
-   * or a Trash purge). The version stays in the history without `content`,
-   * `storedObjects` or `sizeBytes`, and can no longer be posted.
+   * or a Trash purge). The version stays in the history without `content` or
+   * `storedObjects`, and can no longer be posted. It keeps `sizeBytes` only
+   * while `freePendingAt` is set.
    */
   @Prop()
   contentDeletedAt?: Date;
+
+  /**
+   * Set by the write that tombstones the version, and unset together with
+   * `sizeBytes` once the owner's counter has been decreased by them. Until
+   * then the reconcile still counts `sizeBytes`, so a reconcile landing between
+   * the tombstone and the decrease cannot free the bytes a second time. One
+   * left by a crash is finished by the nightly reconcile job.
+   */
+  @Prop()
+  freePendingAt?: Date;
 
   /** In-flight publishes and schedules of this version (see `PinHold`). */
   @Prop({ type: [PinHoldSchema], default: undefined })

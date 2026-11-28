@@ -7,6 +7,7 @@ interface FakeVersion {
   status: VersionStatus;
   sizeBytes?: number;
   contentDeletedAt?: Date;
+  freePendingAt?: Date;
 }
 
 /**
@@ -48,7 +49,13 @@ const makeService = () => {
           versions: row.versions.map((version) => ({ ...version })),
         };
         row.purgedAt = new Date();
-        for (const version of row.versions) delete version.sizeBytes;
+        // Tombstones keep their size, pending, until the counter took it.
+        for (const version of row.versions) {
+          if (version.status !== VersionStatus.READY) continue;
+          if (version.contentDeletedAt) continue;
+          version.contentDeletedAt = row.purgedAt;
+          version.freePendingAt = row.purgedAt;
+        }
         return Promise.resolve(before);
       },
     })),
@@ -59,7 +66,10 @@ const makeService = () => {
     ),
     deleteFiles: jest.fn().mockResolvedValue(undefined),
   };
-  const storage = { add: jest.fn().mockResolvedValue(undefined) };
+  const storage = {
+    add: jest.fn().mockResolvedValue(undefined),
+    clearPendingFree: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new ArtifactPurgeService(
     artifactModel as never,
     storage as never,
