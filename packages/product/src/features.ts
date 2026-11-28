@@ -329,7 +329,7 @@ export const features: Feature[] = [
     id: 'storage-quotas',
     name: 'Storage quotas',
     area: 'billing',
-    status: 'planned',
+    status: 'building',
     summary: 'Each plan has a storage allowance (Free 50 MB, Starter 200 MB, Creator 500 MB, Pro Writer 2 GB) that Document Version objects count against. Over the allowance, document launches and refines are blocked; nothing is ever deleted on a downgrade. Deleted Artifacts sit in Trash for 30 days, then are purged. Settings shows a storage meter, and old versions can be deleted.',
     docs: ['docs/storage-quotas.md'],
     notes: [

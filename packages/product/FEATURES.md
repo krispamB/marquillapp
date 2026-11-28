@@ -106,7 +106,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
-| `storage-quotas` | Storage quotas | planned |  | Each plan has a storage allowance (Free 50 MB, Starter 200 MB, Creator 500 MB, Pro Writer 2 GB) that Document Version objects count against. Over the allowance, document launches and refines are blocked; nothing is ever deleted on a downgrade. Deleted Artifacts sit in Trash for 30 days, then are purged. Settings shows a storage meter, and old versions can be deleted.<br>_The plan cards, landing FAQ, and Privacy Policy describe storage. They ship in the same release as the code, because the copy promises the Trash purge._ |  | [storage-quotas.md](../../docs/storage-quotas.md) |
+| `storage-quotas` | Storage quotas | building |  | Each plan has a storage allowance (Free 50 MB, Starter 200 MB, Creator 500 MB, Pro Writer 2 GB) that Document Version objects count against. Over the allowance, document launches and refines are blocked; nothing is ever deleted on a downgrade. Deleted Artifacts sit in Trash for 30 days, then are purged. Settings shows a storage meter, and old versions can be deleted.<br>_The plan cards, landing FAQ, and Privacy Policy describe storage. They ship in the same release as the code, because the copy promises the Trash purge._ |  | [storage-quotas.md](../../docs/storage-quotas.md) |
 | `invoice-download` | Invoice downloads | building |  | Payment history on /billing lists real charges in the currency paid, leaves out unfinished checkouts, and downloads the PDF invoice for a paid charge. |  | [payment.md](../../apps/api/docs/api/payment.md) |
 
 ### Workspace

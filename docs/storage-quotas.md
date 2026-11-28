@@ -113,3 +113,10 @@ The copy and the code ship together. Copy deployed without the Trash purge would
 ## Rollout
 
 There are few users today, so this ships in one release: accounting, a backfill of existing usage, enforcement, Trash, version deletion and the web UI all go out together, along with the plan copy and the policy text. The backfill runs before enforcement is switched on, so no one is blocked by bytes that weren't counted. If anyone turns out to be over their allowance, the over-quota rules apply; nothing is deleted.
+
+Deploy order:
+
+1. Ship the worker, then the API, so any new queue has a consumer before anything is enqueued on it.
+2. Run `bun run db:backfill:storage -- --apply` in `apps/api`. It measures versions stored before this release and sets every counter. Until it runs, those versions count as 0 bytes.
+3. Re-seed the tiers. Enforcement starts when a tier has `storage_bytes`; a tier without it is unlimited.
+4. Deploy landing, so the plan copy and the Privacy Policy go live with the code.
