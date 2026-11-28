@@ -71,6 +71,7 @@ Update `apps/api/docs/api/` together with the web callers:
 ### Known limits
 
 - **Reconcile can race a promotion.** A version becomes READY and its bytes are counted in two writes. A reconcile that runs between them sets the counter to a total that already includes the version, and the increment then adds it again. The next reconcile, which runs nightly, corrects it. Mongo transactions would close the gap, but the over-count is bounded to one version for at most a day.
+- **A publish or schedule holds its version with a lease, not a lock.** The hold lives on the version (`pinHolds`), is renewed every minute, and expires 10 minutes after the last renewal, so a crashed process frees the version by itself. If renewals stop while the process lives (Mongo unreachable for 10 minutes), a delete can tombstone the version mid-publish; the publish then fails at its fence before it creates the LinkedIn post, so a `PUBLISHED` Post never points at a tombstone. The LinkedIn calls a document publish makes before the fence are bounded, so a stalled upload can't hold a version forever.
 - **A retried render that produces different source** after its version is READY fails with a conflict, and leaves the R2 objects of the second render under the version's keys. This predates storage accounting. A retry that produces the same source corrects the recorded size and the counter by the difference.
 
 ## Security

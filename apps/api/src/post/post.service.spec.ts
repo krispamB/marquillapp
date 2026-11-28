@@ -784,7 +784,15 @@ describe('PostService.schedulePost', () => {
           },
         },
       },
-      { $inc: { pinRevision: 1 } },
+      {
+        $inc: { pinRevision: 1 },
+        $push: {
+          'versions.$.pinHolds': {
+            id: expect.any(String) as string,
+            until: expect.any(Date) as Date,
+          },
+        },
+      },
     );
     expect(mocks.addScheduleJob).toHaveBeenCalledTimes(2);
     expect(mocks.addScheduleJob).toHaveBeenLastCalledWith(
@@ -1282,7 +1290,15 @@ describe('PostService artifact publishing', () => {
             },
           },
         },
-        { $inc: { pinRevision: 1 } },
+        {
+          $inc: { pinRevision: 1 },
+          $push: {
+            'versions.$.pinHolds': {
+              id: expect.any(String) as string,
+              until: expect.any(Date) as Date,
+            },
+          },
+        },
       );
       expect(lastLinkedinBody().commentary).toBe('Approved text');
       expect(post.artifacts).toEqual([

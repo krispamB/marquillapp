@@ -61,8 +61,27 @@ interface PostFilters {
 const POST_PAGE_SIZE = 20;
 const PUBLISH_RECONNECT_MESSAGE =
   'Reconnect connected account to publish posts.';
-/** Longer than any publish or schedule request or job runs. */
+/**
+ * How long a pin hold lives without a renewal. A publish renews it every
+ * `PIN_HOLD_RENEW_MS` and once more right before it creates the LinkedIn post,
+ * after which only that call (bounded by fetch's 300 s headers timeout) and
+ * the Post's save remain, so a live process never outlasts its hold.
+ */
 const PIN_HOLD_TTL_MS = 10 * 60 * 1000;
+const PIN_HOLD_RENEW_MS = 60 * 1000;
+
+/** One publish's or schedule's hold on the version its Post uses. */
+interface PinHoldRef {
+  id: string;
+  artifact: Types.ObjectId;
+  version: number;
+}
+
+/**
+ * Renews the hold and proves the version still has content; throws
+ * `VersionContentDeletedException` when it does not.
+ */
+type PinFence = () => Promise<void>;
 
 export interface PostArtifactMetadata {
   _id: Types.ObjectId;
@@ -198,26 +217,19 @@ export class PostService {
       throw error;
     }
 
-    return this.holdingPin(post, () =>
-      this.publishPinnedPost(post, connectedAccount),
+    return this.holdingPin(
+      post,
+      (fence) => this.publishPinnedPost(post, connectedAccount, fence),
+      { onVersionDeleted: () => this.failPost(post, VERSION_DELETED_MESSAGE) },
     );
   }
 
   private async publishPinnedPost(
     post: Post,
     connectedAccount: ConnectedAccount,
+    fence: PinFence,
   ): Promise<Post> {
     const source = post.artifacts[0];
-    if (source) {
-      try {
-        await this.bumpArtifactPinRevision(source.artifact, source.version);
-      } catch (error) {
-        if (error instanceof VersionContentDeletedException) {
-          await this.failPost(post, VERSION_DELETED_MESSAGE);
-        }
-        throw error;
-      }
-    }
     const artifact = source
       ? await this.artifactModel.findById(source.artifact)
       : null;
@@ -297,6 +309,9 @@ export class PostService {
         lifecycleState: 'PUBLISHED',
         isReshareDisabledByAuthor: false,
       };
+      // The last point a deleted version can stop the publish: past it, the
+      // LinkedIn post exists and the Post is saved PUBLISHED.
+      await fence();
       const { response } = await apiFetch<unknown>(
         `${this.LINKEDIN_API_BASE}/posts`,
         {
@@ -319,6 +334,10 @@ export class PostService {
       return post;
     } catch (error) {
       this.logger.error(error);
+      if (error instanceof VersionContentDeletedException) {
+        await this.failPost(post, VERSION_DELETED_MESSAGE);
+        throw error;
+      }
       const accessExpired =
         error instanceof ApiError && error.statusCode === 401;
       const reconnectRequired =
@@ -1017,11 +1036,6 @@ export class PostService {
     delay: number,
     isFirstTimeSchedule: boolean,
   ): Promise<Post> {
-    const source = post.artifacts?.[0];
-    if (source) {
-      await this.bumpArtifactPinRevision(source.artifact, source.version);
-    }
-
     const scheduledJob = await this.scheduleQueue.queue.getJob(
       post._id.toString(),
     );
@@ -1376,26 +1390,51 @@ export class PostService {
   }
 
   /**
-   * Marks the Post as being published or scheduled while `work` runs, so a
-   * version delete sees the use before the Post's status shows it. The mark is
-   * written before the pin: a delete either finds it, or has not claimed the
-   * version yet and then misses on `pinRevision`.
+   * Holds the version the Post uses while `work` publishes or schedules it,
+   * so a version delete cannot tombstone it meanwhile (docs/storage-quotas.md).
+   * The hold lives on the version and is taken in the same write that pins it
+   * (the `pinRevision` bump), and the delete's claim requires that no hold is
+   * live, so the conditional writes, not a prior read, decide the race. The
+   * hold is renewed while `work` runs and released when it ends, either way;
+   * a crashed process's hold expires after `PIN_HOLD_TTL_MS`. `work` gets a
+   * fence to call before an irreversible step.
    */
-  private async holdingPin<T>(post: Post, work: () => Promise<T>): Promise<T> {
-    await this.postModel.updateOne(
-      { _id: post._id },
-      { $set: { pinHoldUntil: new Date(Date.now() + PIN_HOLD_TTL_MS) } },
-      { timestamps: false },
-    );
+  private async holdingPin<T>(
+    post: Post,
+    work: (fence: PinFence) => Promise<T>,
+    options: { onVersionDeleted?: () => Promise<void> } = {},
+  ): Promise<T> {
+    const source = post.artifacts?.[0];
+    if (!source) return work(() => Promise.resolve());
+
+    const hold: PinHoldRef = {
+      id: randomUUID(),
+      artifact: source.artifact,
+      version: source.version,
+    };
     try {
-      return await work();
-    } finally {
-      try {
-        await this.postModel.updateOne(
-          { _id: post._id },
-          { $unset: { pinHoldUntil: '' } },
-          { timestamps: false },
+      await this.acquirePinHold(hold);
+    } catch (error) {
+      if (error instanceof VersionContentDeletedException) {
+        await options.onVersionDeleted?.();
+      }
+      throw error;
+    }
+
+    const renewal = setInterval(() => {
+      this.renewPinHold(hold).catch((error: unknown) => {
+        this.logger.warn(
+          `Could not renew the pin hold of post ${String(post._id)}: ${error instanceof Error ? error.message : String(error)}`,
         );
+      });
+    }, PIN_HOLD_RENEW_MS);
+    renewal.unref();
+    try {
+      return await work(() => this.renewPinHold(hold));
+    } finally {
+      clearInterval(renewal);
+      try {
+        await this.releasePinHold(hold);
       } catch (error) {
         // The hold expires by itself; the outcome of `work` stands.
         this.logger.warn(
@@ -1406,17 +1445,15 @@ export class PostService {
   }
 
   /**
-   * Pins `(artifact, version)` for a schedule or publish. The CAS matches any
-   * READY version, not just the Current Version: a Post never follows later
-   * refinements. The `pinRevision` bump is what a concurrent commentary edit
-   * of the Current Version (the only in-place edit) checks against; pinning
-   * an older version bumps it too, which at worst turns such a racing edit
-   * into a retryable 409.
+   * Pins `(artifact, version)` and holds it, in one write. The CAS matches
+   * any READY version with content, not just the Current Version: a Post
+   * never follows later refinements. The `pinRevision` bump is what a
+   * concurrent commentary edit of the Current Version (the only in-place
+   * edit) checks against; pinning an older version bumps it too, which at
+   * worst turns such a racing edit into a retryable 409.
    */
-  private async bumpArtifactPinRevision(
-    artifactId: Types.ObjectId,
-    version: number,
-  ): Promise<void> {
+  private async acquirePinHold(hold: PinHoldRef): Promise<void> {
+    const { artifact: artifactId, version } = hold;
     const result = await this.artifactModel.updateOne(
       {
         _id: artifactId,
@@ -1428,7 +1465,15 @@ export class PostService {
           },
         },
       },
-      { $inc: { pinRevision: 1 } },
+      {
+        $inc: { pinRevision: 1 },
+        $push: {
+          'versions.$.pinHolds': {
+            id: hold.id,
+            until: new Date(Date.now() + PIN_HOLD_TTL_MS),
+          },
+        },
+      },
     );
     if (result.matchedCount === 0) {
       const artifact = await this.artifactModel.findById(artifactId);
@@ -1442,6 +1487,59 @@ export class PostService {
         'Selected artifact version is no longer READY and cannot be pinned',
       );
     }
+  }
+
+  /**
+   * Extends the hold. If it is gone (it expired, and the version was then
+   * tombstoned or the hold removed), takes a new one, which fails if the
+   * version has no content any more.
+   */
+  private async renewPinHold(hold: PinHoldRef): Promise<void> {
+    const renewed = await this.artifactModel.updateOne(
+      {
+        _id: hold.artifact,
+        versions: {
+          $elemMatch: {
+            version: hold.version,
+            status: VersionStatus.READY,
+            contentDeletedAt: { $exists: false },
+            'pinHolds.id': hold.id,
+          },
+        },
+      },
+      {
+        $set: {
+          'versions.$[held].pinHolds.$[hold].until': new Date(
+            Date.now() + PIN_HOLD_TTL_MS,
+          ),
+        },
+      },
+      {
+        arrayFilters: [
+          { 'held.version': hold.version },
+          { 'hold.id': hold.id },
+        ],
+        timestamps: false,
+      },
+    );
+    if (renewed.matchedCount === 1) return;
+    await this.acquirePinHold(hold);
+  }
+
+  /**
+   * Drops the hold, and bumps `pinRevision` again: a delete that read the
+   * Artifact while the hold was live and the Post while it was not yet
+   * SCHEDULED or PUBLISHED then misses on `pinRevision`, and re-reads both.
+   */
+  private async releasePinHold(hold: PinHoldRef): Promise<void> {
+    await this.artifactModel.updateOne(
+      { _id: hold.artifact, 'versions.version': hold.version },
+      {
+        $pull: { 'versions.$.pinHolds': { id: hold.id } },
+        $inc: { pinRevision: 1 },
+      },
+      { timestamps: false },
+    );
   }
 
   private async getOwnedLinkedinConnectedAccount(

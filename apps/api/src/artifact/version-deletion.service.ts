@@ -74,14 +74,20 @@ export class VersionDeletionService {
       if (artifact.currentVersion === version) {
         throw new VersionProtectedException('current');
       }
-      if (await this.isPosted(user, _id, version)) {
+      const now = new Date();
+      if (
+        target.pinHolds?.some((hold) => hold.until > now) ||
+        (await this.isPosted(user, _id, version))
+      ) {
         throw new VersionProtectedException('post');
       }
 
       // The claim. It matches only if nothing the checks relied on has moved:
-      // only one delete can tombstone the version, and a schedule or publish
-      // that started since the read has bumped `pinRevision`. The pre-image
-      // says exactly what this delete stopped counting.
+      // only one delete can tombstone the version, no publish or schedule is
+      // holding it (a live `pinHolds` entry, checked by this write itself),
+      // and none has started or ended since the read (each bumps
+      // `pinRevision`). The pre-image says exactly what this delete stopped
+      // counting.
       const claimed = await this.artifactModel
         .findOneAndUpdate(
           {
@@ -102,15 +108,18 @@ export class VersionDeletionService {
                 version,
                 status: VersionStatus.READY,
                 contentDeletedAt: { $exists: false },
+                pinHolds: { $not: { $elemMatch: { until: { $gt: now } } } },
               },
             },
           },
           {
-            $set: { 'versions.$.contentDeletedAt': new Date() },
+            $set: { 'versions.$.contentDeletedAt': now },
             $unset: {
               'versions.$.content': '',
               'versions.$.storedObjects': '',
               'versions.$.sizeBytes': '',
+              // Only expired holds are left.
+              'versions.$.pinHolds': '',
             },
           },
           { returnDocument: 'before', timestamps: false },
@@ -134,7 +143,10 @@ export class VersionDeletionService {
     );
   }
 
-  /** A scheduled or published Post uses it, or one is being right now. */
+  /**
+   * A scheduled or published Post uses it. A publish or schedule in flight
+   * shows as a live hold on the version instead.
+   */
   private async isPosted(
     user: Types.ObjectId,
     artifact: Types.ObjectId,
@@ -143,10 +155,7 @@ export class VersionDeletionService {
     const post = await this.postModel.exists({
       user,
       artifacts: { $elemMatch: { artifact, version } },
-      $or: [
-        { status: { $in: [PostStatus.SCHEDULED, PostStatus.PUBLISHED] } },
-        { pinHoldUntil: { $gt: new Date() } },
-      ],
+      status: { $in: [PostStatus.SCHEDULED, PostStatus.PUBLISHED] },
     });
     return Boolean(post);
   }

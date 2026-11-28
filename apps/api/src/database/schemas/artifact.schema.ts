@@ -53,6 +53,23 @@ export class StoredObject {
 export const StoredObjectSchema = SchemaFactory.createForClass(StoredObject);
 
 /**
+ * A publish or schedule using a version right now. While `until` is in the
+ * future the version cannot be content-deleted: the delete's claim requires
+ * that no hold is live. The holder renews it while it works and pulls it when
+ * it ends; a crashed holder's hold just expires.
+ */
+@Schema({ _id: false })
+export class PinHold {
+  @Prop({ required: true })
+  id: string;
+
+  @Prop({ required: true })
+  until: Date;
+}
+
+export const PinHoldSchema = SchemaFactory.createForClass(PinHold);
+
+/**
  * One version of an Artifact. Until it is `READY` it is an Attempt: content-less
  * while `GENERATING`, and kept content-less forever once `FAILED`.
  */
@@ -100,6 +117,10 @@ export class ArtifactVersion {
    */
   @Prop()
   contentDeletedAt?: Date;
+
+  /** In-flight publishes and schedules of this version (see `PinHold`). */
+  @Prop({ type: [PinHoldSchema], default: undefined })
+  pinHolds?: PinHold[];
 
   /**
    * Set once the objects of a version without content (content-deleted, or

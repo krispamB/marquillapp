@@ -10,12 +10,23 @@ interface FakeVersion {
   sizeBytes?: number;
   storedObjects?: { key: string; sizeBytes: number }[];
   contentDeletedAt?: Date;
+  pinHolds?: { id: string; until: Date }[];
+}
+
+interface ClaimFilter {
+  pinRevision?: number;
+  versions: {
+    $elemMatch: {
+      version: number;
+      pinHolds?: { $not: { $elemMatch: { until: { $gt: Date } } } };
+    };
+  };
 }
 
 /**
  * One stored Artifact. `findOneAndUpdate` applies the claim the way Mongo
- * would: only while the version is untombstoned and `pinRevision` has not
- * moved, in one step.
+ * would: only while the version is untombstoned, holds no pin hold live at
+ * the claim's `now`, and `pinRevision` has not moved, in one step.
  */
 const makeService = () => {
   const userId = new Types.ObjectId().toString();
@@ -43,28 +54,28 @@ const makeService = () => {
 
   const artifactModel = {
     findOne: jest.fn(() => lean(() => structuredClone(state))),
-    findOneAndUpdate: jest.fn(
-      (filter: {
-        pinRevision?: number;
-        versions: { $elemMatch: { version: number } };
-      }) =>
-        lean(() => {
-          const wanted = filter.versions.$elemMatch.version;
-          const target = state.versions.find((v) => v.version === wanted);
-          if (
-            !target ||
-            target.contentDeletedAt ||
-            (filter.pinRevision ?? 0) !== state.pinRevision
-          ) {
-            return null;
-          }
-          const before = structuredClone(state);
-          target.contentDeletedAt = new Date();
-          delete target.content;
-          delete target.sizeBytes;
-          delete target.storedObjects;
-          return before;
-        }),
+    findOneAndUpdate: jest.fn((filter: ClaimFilter) =>
+      lean(() => {
+        const match = filter.versions.$elemMatch;
+        const target = state.versions.find((v) => v.version === match.version);
+        const liveAt = match.pinHolds?.$not.$elemMatch.until.$gt;
+        if (
+          !target ||
+          target.contentDeletedAt ||
+          (filter.pinRevision ?? 0) !== state.pinRevision ||
+          !liveAt ||
+          target.pinHolds?.some((hold) => hold.until > liveAt)
+        ) {
+          return null;
+        }
+        const before = structuredClone(state);
+        target.contentDeletedAt = new Date();
+        delete target.content;
+        delete target.sizeBytes;
+        delete target.storedObjects;
+        delete target.pinHolds;
+        return before;
+      }),
     ),
   };
   const postModel = { exists: jest.fn().mockResolvedValue(null) };
@@ -159,7 +170,7 @@ describe('VersionDeletionService', () => {
       expectNothingDeleted();
     });
 
-    it('should protect a version a scheduled, published or in-flight Post uses', async () => {
+    it('should protect a version a scheduled or published Post uses', async () => {
       mocks.postModel.exists.mockResolvedValue({ _id: new Types.ObjectId() });
 
       await expect(
@@ -173,10 +184,7 @@ describe('VersionDeletionService', () => {
             version: 2,
           },
         },
-        $or: [
-          { status: { $in: ['SCHEDULED', 'PUBLISHED'] } },
-          { pinHoldUntil: { $gt: expect.any(Date) as Date } },
-        ],
+        status: { $in: ['SCHEDULED', 'PUBLISHED'] },
       });
       expectNothingDeleted();
     });
@@ -196,6 +204,48 @@ describe('VersionDeletionService', () => {
       expect(mocks.postModel.exists).toHaveBeenCalledTimes(2);
       expect(state.versions[1].contentDeletedAt).toBeUndefined();
       expect(mocks.storage.add).not.toHaveBeenCalled();
+    });
+
+    it('should protect a version a publish or schedule is holding', async () => {
+      state.versions[1].pinHolds = [
+        { id: 'publish', until: new Date(Date.now() + 60_000) },
+      ];
+
+      await expect(
+        service.deleteVersion(userId, artifactId, 2),
+      ).rejects.toMatchObject({ response: { reason: 'post' } });
+      expectNothingDeleted();
+    });
+
+    it('should have the claim itself refuse a version a hold took after the checks', async () => {
+      mocks.postModel.exists.mockImplementationOnce(() => {
+        // A publish takes its hold after the read, and this fake leaves
+        // `pinRevision` alone: only the claim's own hold condition can stop it.
+        state.versions[1].pinHolds = [
+          { id: 'publish', until: new Date(Date.now() + 60_000) },
+        ];
+        return Promise.resolve(null);
+      });
+
+      await expect(
+        service.deleteVersion(userId, artifactId, 2),
+      ).rejects.toMatchObject({ response: { reason: 'post' } });
+      expect(mocks.artifactModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
+      expect(state.versions[1].contentDeletedAt).toBeUndefined();
+      expect(mocks.storage.add).not.toHaveBeenCalled();
+      expect(mocks.objects.deleteVersionObjects).not.toHaveBeenCalled();
+    });
+
+    it('should delete a version whose hold expired, as after a crashed publish', async () => {
+      state.versions[1].pinHolds = [
+        { id: 'crashed', until: new Date(Date.now() - 1) },
+      ];
+
+      await expect(
+        service.deleteVersion(userId, artifactId, 2),
+      ).resolves.toMatchObject({ freedBytes: 300 });
+      expect(state.versions[1].contentDeletedAt).toBeInstanceOf(Date);
+      expect(state.versions[1].pinHolds).toBeUndefined();
     });
 
     it('should still succeed when the counter update fails', async () => {

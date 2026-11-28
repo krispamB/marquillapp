@@ -22,6 +22,11 @@ import {
   MediaUploadJobItem,
 } from '../workflow/media-upload.queue';
 
+/** A small LinkedIn JSON call of a document publish. */
+const LINKEDIN_REQUEST_TIMEOUT_MS = 60_000;
+/** The document PUT: 100 MB at most, so 5 minutes is ample. */
+const LINKEDIN_DOCUMENT_UPLOAD_TIMEOUT_MS = 5 * 60_000;
+
 @Injectable()
 export class LinkedinMediaService {
   private readonly logger = new Logger(LinkedinMediaService.name);
@@ -314,8 +319,11 @@ export class LinkedinMediaService {
       method: 'POST',
       headers,
       body: JSON.stringify({ initializeUploadRequest: { owner: ownerUrn } }),
+      signal: AbortSignal.timeout(LINKEDIN_REQUEST_TIMEOUT_MS),
     });
 
+    // Bounded, so a stalled upload cannot keep the version's pin hold
+    // renewed (and the version undeletable) for as long as the process lives.
     await apiFetch(data.value.uploadUrl, {
       method: 'PUT',
       headers: {
@@ -323,6 +331,7 @@ export class LinkedinMediaService {
         Authorization: `Bearer ${accessToken}`,
       },
       body: fileBuffer as unknown as BodyInit,
+      signal: AbortSignal.timeout(LINKEDIN_DOCUMENT_UPLOAD_TIMEOUT_MS),
     });
     await this.waitForDocumentAvailable(data.value.document, accessToken);
     return data.value.document;
@@ -375,6 +384,7 @@ export class LinkedinMediaService {
             'LinkedIn-Version': '202601',
             Authorization: `Bearer ${accessToken}`,
           },
+          signal: AbortSignal.timeout(LINKEDIN_REQUEST_TIMEOUT_MS),
         },
       );
       if (data.status === 'AVAILABLE') return;
