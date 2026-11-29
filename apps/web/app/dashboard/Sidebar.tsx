@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { ChevronLeft, Info, Plus, RefreshCw, Settings, LogOut, Sparkles, CreditCard, Bug } from "lucide-react";
+import { ChevronLeft, Info, Plus, RefreshCw, Settings, LogOut, Sparkles, CreditCard, Bug, Code } from "lucide-react";
 import { useClerk } from "@clerk/nextjs";
 import dynamic from "next/dynamic";
 import MarquillLockup from "../../components/brand/MarquillLockup";
@@ -431,6 +431,10 @@ export default function Sidebar({
               <Bug className="h-[18px] w-[18px] text-[var(--color-text-secondary)] shrink-0" />
               Help & feedback
             </button>
+            <a href="https://github.com/krispamB/marquillapp" target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[15px] font-medium transition-colors hover:bg-gray-50 text-[var(--color-text-primary)]" onClick={() => setIsSettingsOpen(false)}>
+              <Code className="h-[18px] w-[18px] text-[var(--color-text-secondary)] shrink-0" />
+              Source code
+            </a>
           </div>
           <div className="mx-2 h-[1px] bg-gray-100 my-1.5"></div>
           <div className="mb-0.5 mt-0.5">
