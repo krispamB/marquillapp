@@ -9,7 +9,9 @@ node_modules
 
 # env files stay local; each app documents its keys in AGENTS.md or .env.example
 .env
-.env*.local
+.env.*
+*.env
+!.env.example
 
 # agent worktrees
 .claude/worktrees/

@@ -1,6 +1,6 @@
 # Marquill
 
-Marquill is an AI LinkedIn workspace. Mark researches a topic, drafts posts, carousels, and polls in the user's voice, and publishes them on schedule.
+Marquill is an AI LinkedIn workspace. Mark researches a topic, drafts posts, carousels, and polls, and publishes them on schedule.
 
 | App | Path | Stack | Deploys to |
 | --- | --- | --- | --- |
@@ -37,3 +37,11 @@ bun run --filter @marquill/api test   # any script, for one app
 - [AGENTS.md](AGENTS.md): how the apps fit together and the rules for working in this repo. Each app has its own `AGENTS.md`.
 - [docs/monorepo.md](docs/monorepo.md): the repository layout, deploy settings, Docker, and how this repo was assembled from three.
 - [apps/api/docs/api/](apps/api/docs/api/README.md): the client-facing API reference.
+
+## License
+
+Marquill is open source under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). If you run a modified version as a network service, the AGPL requires you to offer your users its source code.
+
+Contributions need agreement to the Contributor License Agreement in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+The license covers the code, not the brand. The Marquill name, the Mark character, and the Marquill logos are not licensed for use by forks or modified versions.

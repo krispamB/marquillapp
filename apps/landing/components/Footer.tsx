@@ -41,6 +41,7 @@ export default function Footer() {
               <li><Link href="/tsc" className="text-ink-500 transition-colors hover:text-ink-900">Terms of Service</Link></li>
               <li><Link href="/refund" className="text-ink-500 transition-colors hover:text-ink-900">Refund Policy</Link></li>
               <li><Link href="/pricing" className="text-ink-500 transition-colors hover:text-ink-900">Pricing Details</Link></li>
+              <li><a href="https://github.com/krispamB/marquillapp" target="_blank" rel="noopener noreferrer" className="text-ink-500 transition-colors hover:text-ink-900">Source code</a></li>
             </ul>
           </div>
 
@@ -59,6 +60,12 @@ export default function Footer() {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-line pt-7 text-[12.5px] text-ink-400 sm:flex-row sm:items-center sm:justify-between">
           <span className="ff-mono">© {currentYear} Marquill</span>
+          <span>
+            Open source under the{' '}
+            <a href="https://github.com/krispamB/marquillapp/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" className="underline transition-colors hover:text-ink-900">
+              AGPL-3.0
+            </a>
+          </span>
         </div>
       </div>
     </footer>

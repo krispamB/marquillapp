@@ -470,6 +470,15 @@ export const features: Feature[] = [
     discussed: { date: '2026-10-17', summary: 'Proposed with the product ledger.' },
   },
   {
+    id: 'open-source',
+    name: 'Open source under AGPL-3.0',
+    area: 'workspace',
+    status: 'building',
+    summary: 'The Marquill codebase is licensed AGPL-3.0-only, with a Contributor License Agreement for contributions. The landing footer and the app settings menu link to the source.',
+    docs: ['docs/open-source-license.md'],
+    notes: ['Set live once the license and the source links are deployed to production.'],
+  },
+  {
     id: 'public-changelog-page',
     name: 'Changelog page and feed',
     area: 'workspace',
