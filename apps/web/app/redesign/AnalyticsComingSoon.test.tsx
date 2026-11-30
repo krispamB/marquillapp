@@ -12,7 +12,7 @@ afterAll(() => GlobalRegistrator.unregister());
 describe("AnalyticsComingSoon", () => {
   test("names the section and says analytics are coming", () => {
     const view = render(<AnalyticsComingSoon />);
-    expect(view.getByRole("region", { name: "LinkedIn analytics are on the way" })).toBeTruthy();
+    expect(view.getByRole("region", { name: "LinkedIn analytics" })).toBeTruthy();
     expect(view.getByText("Coming soon")).toBeTruthy();
   });
 
