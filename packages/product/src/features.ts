@@ -351,8 +351,9 @@ export const features: Feature[] = [
     name: 'Billing page',
     area: 'billing',
     status: 'live',
-    summary: 'The /billing page shows the current plan, usage against limits, and invoices, and cancels a subscription. On phones it is reachable from the Plan & billing card in Settings.',
+    summary: 'The /billing page shows the current plan, usage against limits, and invoices. On phones it is reachable from the Plan & billing card in Settings.',
     since: '2026-03-07',
+    notes: ['The API can cancel a subscription (POST /payment/cancel), but no page calls it, so customers cannot cancel from the app yet.'],
   },
   {
     id: 'invoice-download',
@@ -362,6 +363,23 @@ export const features: Feature[] = [
     since: '2026-11-06',
     summary: 'Payment history on /billing lists real charges in the currency paid, leaves out unfinished checkouts, and downloads the PDF invoice for a paid charge.',
     docs: ['apps/api/docs/api/payment.md'],
+  },
+  {
+    id: 'refund-ends-plan',
+    name: 'Refunds end the plan',
+    area: 'billing',
+    status: 'building',
+    summary: 'When a full refund is approved in Paddle, the subscription is canceled at once, so the customer drops to the default plan and is not charged again.',
+    docs: ['apps/api/docs/api/payment.md', 'apps/api/docs/plan-changes-design.md'],
+  },
+  {
+    id: 'plan-changes',
+    name: 'Plan changes',
+    area: 'billing',
+    status: 'building',
+    summary: 'A subscriber changes plan on /billing. An upgrade starts now and charges the difference for the rest of the month; a downgrade starts at the next renewal and can be undone until then.',
+    docs: ['apps/api/docs/plan-changes-design.md'],
+    notes: ['The billing page uses the plan-change API. Initial subscriptions still start in Paddle checkout.'],
   },
 
   /* --------------------------------------------------------------- workspace */
@@ -411,6 +429,15 @@ export const features: Feature[] = [
   },
 
   /* ------------------------------------------------------------------- ideas */
+  {
+    id: 'self-serve-refunds',
+    name: 'Self-serve refunds',
+    area: 'billing',
+    status: 'idea',
+    summary: 'A Request refund button on /billing, shown only while the customer qualifies for the 14-day money-back guarantee, that files the refund with Paddle.',
+    docs: ['apps/api/docs/plan-changes-design.md'],
+    discussed: { date: '2026-11-30', summary: 'Refunds stay by email during the beta so each one comes with a reason; build this once refunds are frequent enough to be a chore by hand.' },
+  },
   {
     id: 'notification-preferences',
     name: 'Publishing notifications',

@@ -71,7 +71,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 | --- | --- | --- | --- | --- | --- | --- |
 | `plans-and-checkout` | Plans and checkout | live | 2026-04-14 | Four plans (Free, Starter, Creator, Pro Writer). Paddle checkout from the landing page or billing; upgrades and downgrades prorate.<br>_The plan cards used to list "30 day / 90 day / 1 year / unlimited history", which the api never enforced. They now list storage (50 MB / 200 MB / 500 MB / 2 GB), which the api does not enforce until storage-quotas ships._ |  | [payment.md](../../apps/api/docs/api/payment.md) |
 | `credits` | AI credits | live | 2026-08-06 | Every run is metered in credits (LLM tokens, web searches, renders) against the plan's monthly allowance; the run shows its credit count live. |  | #109, #128, #129, #130, [credit-usage-system-design.md](../../apps/api/docs/credit-usage-system-design.md), [credit-allocation-proposal.md](../../apps/api/docs/credit-allocation-proposal.md) |
-| `billing-page` | Billing page | live | 2026-03-07 | The /billing page shows the current plan, usage against limits, and invoices, and cancels a subscription. On phones it is reachable from the Plan & billing card in Settings. |  |  |
+| `billing-page` | Billing page | live | 2026-03-07 | The /billing page shows the current plan, usage against limits, and invoices. On phones it is reachable from the Plan & billing card in Settings.<br>_The API can cancel a subscription (POST /payment/cancel), but no page calls it, so customers cannot cancel from the app yet._ |  |  |
 | `invoice-download` | Invoice downloads | live | 2026-11-06 | Payment history on /billing lists real charges in the currency paid, leaves out unfinished checkouts, and downloads the PDF invoice for a paid charge. |  | [payment.md](../../apps/api/docs/api/payment.md) |
 
 ### Workspace
@@ -109,6 +109,8 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
 | `storage-quotas` | Storage quotas | building |  | Each plan has a storage allowance (Free 50 MB, Starter 200 MB, Creator 500 MB, Pro Writer 2 GB) that Document Version objects count against. Over the allowance, document launches and refines are blocked; nothing is ever deleted on a downgrade. Deleted Artifacts (posts and polls too) sit in Trash for 30 days and can be restored, then a daily job purges their content. Settings shows a storage meter and Trash, and old document versions can be deleted. A nightly job reconciles every counter.<br>_The plan cards, landing FAQ, and Privacy Policy describe storage. They ship in the same release as the code, because the copy promises the Trash purge._ |  | [storage-quotas.md](../../docs/storage-quotas.md) |
+| `refund-ends-plan` | Refunds end the plan | building |  | When a full refund is approved in Paddle, the subscription is canceled at once, so the customer drops to the default plan and is not charged again. |  | [payment.md](../../apps/api/docs/api/payment.md), [plan-changes-design.md](../../apps/api/docs/plan-changes-design.md) |
+| `plan-changes` | Plan changes | building |  | A subscriber changes plan on /billing. An upgrade starts now and charges the difference for the rest of the month; a downgrade starts at the next renewal and can be undone until then.<br>_The billing page uses the plan-change API. Initial subscriptions still start in Paddle checkout._ |  | [plan-changes-design.md](../../apps/api/docs/plan-changes-design.md) |
 
 ### Workspace
 
@@ -142,6 +144,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
+| `self-serve-refunds` | Self-serve refunds | idea | 2026-11-30 | A Request refund button on /billing, shown only while the customer qualifies for the 14-day money-back guarantee, that files the refund with Paddle.<br>_Discussed: Refunds stay by email during the beta so each one comes with a reason; build this once refunds are frequent enough to be a chore by hand._ |  | [plan-changes-design.md](../../apps/api/docs/plan-changes-design.md) |
 | `paypal` | PayPal subscriptions | idea | 2026-02-06 | Pay for a plan with PayPal, behind a payment provider abstraction.<br>_Discussed: Opened as issues._ |  | #90, #91 |
 
 ### Workspace

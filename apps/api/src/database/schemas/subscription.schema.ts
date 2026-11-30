@@ -51,6 +51,28 @@ export class Subscription extends Document {
 
   @Prop({ unique: true, sparse: true })
   paddleSubscriptionId?: string;
+
+  /**
+   * The subscription's `updated_at` in Paddle as of the last change applied
+   * here. Paddle delivers webhooks out of order, so an event about an older
+   * version is ignored.
+   */
+  @Prop()
+  paddleUpdatedAt?: Date;
+
+  /**
+   * A downgrade the user asked for. Paddle can't schedule a price change, so
+   * the worker applies it just before `pendingChangeAt`, the renewal it was
+   * requested for. All three are set together or not at all.
+   */
+  @Prop({ type: Types.ObjectId, ref: Tier.name })
+  pendingTierId?: Tier | Types.ObjectId;
+
+  @Prop()
+  pendingPriceId?: string;
+
+  @Prop()
+  pendingChangeAt?: Date;
 }
 
 export const SubscriptionSchema = SchemaFactory.createForClass(Subscription);

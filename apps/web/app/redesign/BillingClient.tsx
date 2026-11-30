@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CreditCard, Plus } from "lucide-react";
 import InvoiceHistory, { type Invoice } from "./InvoiceHistory";
 import RedesignShell from "./Shell";
 import StorageMeter from "./StorageMeter";
 import { API_BASE, jsonRequest, readApi } from "./api";
+import { formatBillingDate, getPlanAction } from "./billingPlanChange";
 import { fetchStorageSummary } from "./storageRequests";
 import type { StorageSummary } from "./storageTypes";
 import {
@@ -51,10 +52,18 @@ export default function BillingRedesignClient({
   const [storage, setStorage] = useState<StorageSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [checkoutTierId, setCheckoutTierId] = useState<string | null>(null);
+  const [summary, setSummary] = useState<BillingSummaryResponse | null>(null);
+  const [confirmation, setConfirmation] = useState<{ tier: Tier; action: "upgrade" | "downgrade" } | null>(null);
+  const confirmationRef = useRef<HTMLDivElement>(null);
+  const [changingPlan, setChangingPlan] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checkoutConfirmation, setCheckoutConfirmation] = useState<"idle" | "confirming" | "timed-out">(
     checkoutCompleted ? "confirming" : "idle",
   );
+
+  useEffect(() => {
+    if (confirmation) confirmationRef.current?.focus();
+  }, [confirmation]);
 
   const loadBillingData = useCallback(() => (
     Promise.all([
@@ -62,8 +71,13 @@ export default function BillingRedesignClient({
       readApi<unknown>(`${API_BASE}/payment/invoices`).catch(() => null),
       readApi<PaymentUsageResponse>(`${API_BASE}/payment/usage`).catch(() => null),
       fetchStorageSummary().catch(() => null),
+      readApi<BillingSummaryResponse>(`${API_BASE}/payment/subscription`).catch((reason) => {
+        setError(reason instanceof Error ? reason.message : "Unable to load your plan.");
+        return null;
+      }),
     ])
-      .then(([tierResponse, invoiceResponse, usageResponse, storageSummary]) => {
+      .then(([tierResponse, invoiceResponse, usageResponse, storageSummary, billingSummary]) => {
+        setSummary(billingSummary);
         setTiers(unwrapList<Tier>(tierResponse));
         setInvoices(unwrapList<Invoice>(invoiceResponse));
         setInvoicesFailed(invoiceResponse === null);
@@ -118,10 +132,13 @@ export default function BillingRedesignClient({
     };
   }, [checkoutCompleted, loadBillingData, router]);
 
-  // Prefer the uncached usage response; the server-provided plan can lag a
-  // plan change by up to the cache lifetime.
-  const planName = usage?.tier?.name ?? subscription?.name ?? user.tier?.name ?? "Free";
-  const activeTier = useMemo(() => tiers.find((tier) => tier.name.toLowerCase() === planName.toLowerCase()), [planName, tiers]);
+  const planName = summary?.tier?.name ?? usage?.tier?.name ?? subscription?.name ?? user.tier?.name ?? "Free";
+  const activeTier = useMemo(() => summary?.tier?.id
+    ? tiers.find((tier) => tier._id === summary.tier?.id)
+    : tiers.find((tier) => tier.name.toLowerCase() === planName.toLowerCase()), [planName, summary, tiers]);
+  const pendingDowngrade = summary?.pendingDowngrade;
+  const renewalDate = summary?.nextRenewalDate ? formatBillingDate(summary.nextRenewalDate) : null;
+  const planBusy = changingPlan || checkoutTierId !== null || checkoutConfirmation === "confirming";
   const creditUsage = usage?.usage?.credits;
   const creditLimit = creditUsage?.limit ?? 0;
   const creditsRemaining = creditUsage?.remaining ?? 0;
@@ -157,15 +174,36 @@ export default function BillingRedesignClient({
       const landingUrl = process.env.NEXT_PUBLIC_LANDING ?? "http://localhost:3001";
       const checkoutUrl = new URL("/checkout", landingUrl);
       checkoutUrl.searchParams.set("transactionId", response.transactionId);
-      window.location.href = checkoutUrl.toString();
+      window.location.assign(checkoutUrl.toString());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to start checkout.");
       setCheckoutTierId(null);
     }
   };
 
+  const updatePlan = async (tier?: Tier) => {
+    if (planBusy || (tier && !tier.paddleMonthlyPriceId)) return;
+    setChangingPlan(true);
+    setConfirmation(null);
+    setError(null);
+    try {
+      const updatedSummary = tier
+        ? await readApi<BillingSummaryResponse>(
+            `${API_BASE}/payment/change-plan`,
+            jsonRequest({ priceId: tier.paddleMonthlyPriceId }, { method: "POST" }),
+          )
+        : await readApi<BillingSummaryResponse>(`${API_BASE}/payment/pending-downgrade`, { method: "DELETE" });
+      setSummary(updatedSummary);
+      void revalidateSubscriptionCache().catch(() => {});
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to update your plan.");
+    } finally {
+      setChangingPlan(false);
+    }
+  };
+
   return (
-    <RedesignShell user={user} accounts={connectedAccounts} selectedAccountId={selectedAccountId} onSelectAccount={setSelectedAccountId} subscription={subscription} active="billing" title="Billing">
+    <RedesignShell user={user} accounts={connectedAccounts} selectedAccountId={selectedAccountId} onSelectAccount={setSelectedAccountId} subscription={summary ? summary.tier : subscription} active="billing" title="Billing">
       <div className="mq-page-heading mq-page-heading-compact"><div><span className="mq-eyebrow">Plan, usage &amp; payment history</span><h1 className="mq-h1-dup">Billing</h1><p>Keep your plan and publishing capacity in view.</p></div></div>
       {error ? <div className="mq-alert mq-alert-error">{error}</div> : null}
       {isLoading ? <div className="mq-alert">Loading billing data…</div> : null}
@@ -177,7 +215,7 @@ export default function BillingRedesignClient({
         <div className="mq-card mq-usage-card mq-billing-usage-card">
           <div className="mq-usage-heading">
             <span className="mq-title">Credit balance</span>
-            <span className="mq-mono">{usage?.billingCycle?.end ? `resets ${new Date(usage.billingCycle.end).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "cycle unavailable"}</span>
+            <span className="mq-mono">{usage?.billingCycle?.end ? `resets ${formatBillingDate(usage.billingCycle.end)}` : "cycle unavailable"}</span>
           </div>
           {creditUsage ? (
             <>
@@ -228,7 +266,80 @@ export default function BillingRedesignClient({
         </div>
       </section>
 
-        <section id="change-plan"><div className="mq-section-heading"><h2>Change plan</h2><span>Plans returned by Paddle</span></div><div className="mq-plan-grid">{tiers.length ? tiers.map((tier) => { const current = tier.name.toLowerCase() === planName.toLowerCase(); const isStartingCheckout = checkoutTierId === tier._id; const features = tier.metadata?.features ?? ["LinkedIn account", "AI drafting", "Post scheduling"]; return <div key={tier._id} className={`mq-card mq-tier-card ${current ? "is-current" : ""}`}><div className="mq-tier-heading"><h3>{tier.name}</h3>{current ? <span className="mq-current-badge">Current</span> : null}</div><div className="mq-tier-price">${tier.monthlyPrice}<small>/mo</small></div><p>{tier.metadata?.description ?? "Marquill essentials."}</p><ul>{features.slice(0, 4).map((feature) => <li key={feature}><Check size={14} />{feature}</li>)}</ul><button type="button" className={current ? "mq-disabled-button" : "mq-secondary-button"} disabled={current || checkoutTierId !== null} onClick={() => void handleCheckout(tier)}>{current ? "Current plan" : isStartingCheckout ? "Redirecting…" : "View plan"}</button></div>; }) : <div className="mq-card mq-empty">No plans available right now.</div>}</div></section>
+      {pendingDowngrade ? (
+        <div className="mq-alert">
+          <div role="status">Your plan switches to {pendingDowngrade.tier.name} on {formatBillingDate(pendingDowngrade.effectiveAt)}.</div>
+          <div className="mq-plan-actions">
+            <button type="button" className="mq-secondary-button" disabled={planBusy} onClick={() => void updatePlan()}>
+              Keep {planName}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <section id="change-plan">
+        <div className="mq-section-heading"><h2>Change plan</h2></div>
+        {summary?.cancelAtPeriodEnd && renewalDate ? (
+          <div className="mq-alert" id="subscription-ending">Your subscription ends on {renewalDate}. Upgrades are still available.</div>
+        ) : null}
+        {confirmation ? (
+          <div className="mq-alert" ref={confirmationRef} tabIndex={-1} aria-labelledby="plan-confirmation-text">
+            <div id="plan-confirmation-text">
+              {confirmation.action === "upgrade"
+                ? `Upgrade to ${confirmation.tier.name}? You'll be charged the difference for the rest of this billing period, and your new plan starts now.`
+                : `Switch to ${confirmation.tier.name} on ${renewalDate}? You'll keep ${planName} until then. There’s no refund for the rest of this billing period.`}
+            </div>
+            <div className="mq-plan-actions">
+              <button type="button" className="mq-secondary-button" onClick={() => setConfirmation(null)}>Back</button>
+              <button type="button" className="mq-secondary-button" disabled={planBusy} onClick={() => void updatePlan(confirmation.tier)}>
+                {confirmation.action === "upgrade" ? "Confirm upgrade" : "Confirm downgrade"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <div className="mq-plan-grid">
+          {tiers.length ? tiers.map((tier) => {
+            const action = getPlanAction(summary, activeTier, tier);
+            const current = action === "current";
+            const ending = action === "downgrade" && summary?.cancelAtPeriodEnd;
+            const features = tier.metadata?.features ?? ["LinkedIn account", "AI drafting", "Post scheduling"];
+            const labels = {
+              current: "Current plan",
+              checkout: checkoutTierId === tier._id ? "Redirecting…" : "View plan",
+              upgrade: "Upgrade",
+              downgrade: "Downgrade",
+              pending: "Scheduled",
+              unavailable: "Unavailable",
+            };
+            return (
+              <div key={tier._id} className={`mq-card mq-tier-card ${current ? "is-current" : ""}`}>
+                <div className="mq-tier-heading">
+                  <h3>{tier.name}</h3>
+                  {current ? <span className="mq-current-badge">Current</span> : null}
+                  {action === "pending" && pendingDowngrade ? (
+                    <span className="mq-current-badge">Starts {formatBillingDate(pendingDowngrade.effectiveAt)}</span>
+                  ) : null}
+                </div>
+                <div className="mq-tier-price">${tier.monthlyPrice}<small>/mo</small></div>
+                <p>{tier.metadata?.description ?? "Marquill essentials."}</p>
+                <ul>{features.slice(0, 4).map((feature) => <li key={feature}><Check size={14} />{feature}</li>)}</ul>
+                <button
+                  type="button"
+                  className={current ? "mq-disabled-button" : "mq-secondary-button"}
+                  disabled={planBusy || confirmation !== null || current || action === "pending" || action === "unavailable" || Boolean(ending) || (action !== "checkout" && !tier.paddleMonthlyPriceId)}
+                  aria-describedby={ending ? "subscription-ending" : undefined}
+                  onClick={() => {
+                    if (action === "checkout") void handleCheckout(tier);
+                    if (action === "upgrade" || action === "downgrade") setConfirmation({ tier, action });
+                  }}
+                >
+                  {labels[action]}
+                </button>
+              </div>
+            );
+          }) : <div className="mq-card mq-empty">No plans available right now.</div>}
+        </div>
+      </section>
 
       <InvoiceHistory invoices={invoices} loadFailed={invoicesFailed} onDownload={downloadInvoice} />
     </RedesignShell>

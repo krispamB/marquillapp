@@ -39,7 +39,7 @@ export default function CheckoutPage() {
         </div>
 
         <p className="mt-6 text-center text-xs text-ink-500">
-          30-day money-back guarantee ·{' '}
+          14-day money-back guarantee ·{' '}
           <Link href="/refund" className="underline hover:text-ink-900">
             Refund policy
           </Link>{' '}

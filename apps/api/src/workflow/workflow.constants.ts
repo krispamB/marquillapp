@@ -39,6 +39,11 @@ export const STORAGE_MAINTENANCE_SCHEDULES: readonly {
   { jobName: LEFTOVER_OBJECTS_JOB_NAME, pattern: '20 3 * * *' },
   { jobName: STORAGE_RECONCILE_JOB_NAME, pattern: '40 3 * * *' },
 ];
+/** The worker's own billing jobs. */
+export const BILLING_MAINTENANCE_QUEUE_NAME = 'billing-maintenance';
+export const APPLY_PENDING_DOWNGRADES_JOB_NAME = 'apply-pending-downgrades';
+/** Every 10 minutes, so each pending downgrade gets several tries inside its hour before renewal. */
+export const APPLY_PENDING_DOWNGRADES_PATTERN = '*/10 * * * *';
 export const WELCOME_EMAIL_JOB_NAME = 'welcome-email';
 export const SCHEDULED_POST_PUBLISHED_EMAIL_JOB_NAME =
   'scheduled-post-published-email';

@@ -7,6 +7,8 @@ function summary(tier: BillingSummaryResponse["tier"]): BillingSummaryResponse {
     tier,
     billingInterval: null,
     nextRenewalDate: null,
+    cancelAtPeriodEnd: false,
+    pendingDowngrade: null,
     subscriptionStatus: "active",
   };
 }
