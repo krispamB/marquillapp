@@ -126,6 +126,30 @@ describe("useArtifactRun", () => {
     expect(harness.hook.result.current.run).toBeNull();
   });
 
+  test("hands the finished run's server duration, steps, and sources to onArtifactReady", async () => {
+    const summaries: unknown[] = [];
+    const harness = renderArtifactRun({
+      onArtifactReady: async (_version, _credits, _inline, summary) => { summaries.push(summary); },
+    });
+    const stream = harness.stream()!;
+
+    await act(async () => {
+      stream.emit("run.started", { ...started, ts: 1_000 });
+      stream.emit("step.started", { seq: 2, ts: 1_100, step: "RESEARCH", index: 0, total: 2 });
+      stream.emit("step.progress", { seq: 3, ts: 1_200, step: "RESEARCH", sourcesFound: 5 });
+      stream.emit("run.completed", { seq: 4, ts: 9_400, artifactId: "artifact-1", version: 1 });
+    });
+
+    expect(summaries).toEqual([{
+      durationMs: 8_400,
+      steps: [
+        { step: "RESEARCH", status: "completed" },
+        { step: "GENERATE", status: "completed" },
+      ],
+      sourcesFound: 5,
+    }]);
+  });
+
   test("closes the stream and reports the failure on run.failed", () => {
     const harness = renderArtifactRun();
     const stream = harness.stream()!;

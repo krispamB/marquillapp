@@ -111,10 +111,10 @@ body {
 .mq-mark-dot { fill: var(--mq-mark-dot); }
 .mq-mark-eye { fill: var(--mq-mark-eye); }
 .mq-mark-caret { fill: var(--mq-mark-caret); }
-/* Mark is working. The caret dims but never disappears, so the logo stays whole. */
-.mq-mark.is-working .mq-mark-caret { animation: mqMarkWorking 1.4s ease-in-out infinite; }
-@keyframes mqMarkWorking { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .mq-mark.is-working .mq-mark-caret { animation: none; } }
+/* Mark is working: the whole mark breathes, a soft scale-and-opacity loop. It never fades out, so the logo stays whole. */
+.mq-mark.is-working { animation: mqMarkWorking 1.8s ease-in-out infinite; }
+@keyframes mqMarkWorking { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .6; transform: scale(.9); } }
+@media (prefers-reduced-motion: reduce) { .mq-mark.is-working { animation: none; } }
 .mq-lockup-inverse-dark { display: none; }
 html[data-theme="dark"] .mq-lockup-inverse-light { display: none; }
 html[data-theme="dark"] .mq-lockup-inverse-dark { display: inline-flex; }
@@ -790,7 +790,7 @@ html[data-theme="dark"] .mq-studio-refine-submit:disabled { background: var(--ca
 .mq-artifact-type-selection:hover .mq-artifact-selection-icon, .mq-artifact-type-selection:focus-visible .mq-artifact-selection-icon { background: var(--accent); color: var(--surface); }
 .mq-artifact-type-selection > strong { font: inherit; }
 .mq-artifact-studio-note { margin: 12px 0 0; color: var(--ink-500); font: var(--fs-xs)/1.5 var(--font-inter); text-align: center; }
-.mq-artifact-submit.is-loading svg, .mq-studio-refine-submit .lucide-loader-circle, .mq-studio-thread-loading svg, .mq-studio-step-icon .lucide-loader-circle, .mq-studio-progress-state .lucide-loader-circle, .mq-studio-progress-notice .lucide-loader-circle { animation: mq-studio-spin .8s linear infinite; }
+.mq-artifact-submit.is-loading svg, .mq-studio-refine-submit .lucide-loader-circle, .mq-studio-thread-loading svg { animation: mq-studio-spin .8s linear infinite; }
 .mq-artifact-create-error { margin-top: 13px; padding: 10px 13px; border: 1px solid color-mix(in srgb, var(--neg) 28%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--neg) 7%, var(--surface)); color: var(--neg); font-size: var(--fs-xs); line-height: 1.45; }
 
 /* Artifact Studio conversation ----------------------------------------- */
@@ -879,32 +879,35 @@ html[data-theme="dark"] .mq-studio-refine-submit:disabled { background: var(--ca
 .mq-studio-attach-button:disabled { cursor: not-allowed; opacity: .55; }
 .mq-studio-attach-button .lucide-loader-circle { animation: mq-studio-spin .8s linear infinite; }
 .mq-studio-attach-error { margin: 12px 15px 0; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--neg) 24%, var(--line)); border-radius: var(--r-md); background: color-mix(in srgb, var(--neg) 6%, var(--surface)); color: var(--neg); font-size: var(--fs-xs); line-height: 1.45; }
-.mq-studio-progress { width: 100%; align-self: center; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: var(--sh-md); backdrop-filter: blur(14px); }
-.mq-studio-progress:not(.is-expanded) { width: fit-content; max-width: 100%; }
-.mq-studio-progress-toggle { display: flex; width: 100%; min-height: 46px; align-items: center; gap: 8px; padding: 0 13px; border: 0; background: transparent; color: var(--ink-900); font: inherit; text-align: left; cursor: pointer; }
-.mq-studio-progress-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.mq-studio-progress-toggle > strong { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
-.mq-studio-progress-toggle > small { margin-left: auto; color: var(--ink-500); font: 400 var(--fs-2xs)/1 var(--font-inter); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mq-studio-progress-state { display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
-.mq-studio-progress.is-failed .mq-studio-progress-state { color: var(--neg); }
-.mq-studio-progress-chevron { flex: none; color: var(--ink-400); transition: transform .18s ease; }
-.mq-studio-progress.is-expanded .mq-studio-progress-chevron { transform: rotate(180deg); }
-.mq-studio-progress-panel { padding: 0 13px 13px 41px; border-top: 1px solid var(--line-faint); }
-.mq-studio-progress-panel[hidden] { display: none; }
-.mq-studio-progress-notice { display: flex; align-items: center; gap: 8px; padding-top: 12px; color: var(--ink-500); font-size: var(--fs-xs); }
-.mq-studio-progress-notice svg { flex: none; color: var(--accent); }
-.mq-studio-progress-notice .lucide-refresh-cw { animation: mq-studio-spin 1.2s linear infinite; }
-.mq-studio-run-steps { display: flex; flex-direction: column; gap: 0; margin: 11px 0 0; padding: 0; list-style: none; }
-.mq-studio-run-steps li { position: relative; display: grid; min-height: 43px; grid-template-columns: 25px minmax(0, 1fr); gap: 7px; color: var(--ink-500); }
-.mq-studio-run-steps li:not(:last-child)::after { position: absolute; top: 22px; bottom: -1px; left: 7px; width: 1px; background: var(--line); content: ""; }
-.mq-studio-step-icon { position: relative; z-index: 1; display: inline-flex; width: 16px; height: 18px; align-items: center; justify-content: center; background: var(--surface); color: var(--ink-300); }
-.mq-studio-run-steps li > span:last-child { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding-top: 1px; }
-.mq-studio-run-steps strong { color: currentColor; font-size: var(--fs-xs); font-weight: 560; }
-.mq-studio-run-steps small { color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.35; }
-.mq-studio-run-steps li.is-active, .mq-studio-run-steps li.is-retrying { color: var(--ink-900); }
-.mq-studio-run-steps li.is-active .mq-studio-step-icon, .mq-studio-run-steps li.is-retrying .mq-studio-step-icon { color: var(--accent-ink); }
-.mq-studio-run-steps li.is-completed { color: var(--ink-600); }
-.mq-studio-run-steps li.is-completed .mq-studio-step-icon { color: var(--ink-900); }
+/* Run row, claude.ai-style: a muted label that shimmers while Mark works, a chevron, then the credits.
+   Low contrast and slow (2s ease-in-out) so it never competes with the answer streaming below it. */
+.mq-studio-thinking { min-width: 0; }
+.mq-studio-thinking-toggle { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; padding: 3px 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--ink-500); font: 400 var(--fs-sm)/1.4 var(--font-inter); text-align: left; cursor: pointer; transition: color .2s ease; }
+.mq-studio-thinking-toggle:hover { color: var(--ink-700); }
+.mq-studio-thinking-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mq-studio-thinking-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mq-studio-thinking.is-running .mq-studio-thinking-label { background: linear-gradient(90deg, var(--ink-500) 0%, var(--ink-500) 38%, var(--ink-800) 50%, var(--ink-500) 62%, var(--ink-500) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: mq-thinking-shimmer 2s ease-in-out infinite; }
+.mq-studio-thinking.is-failed .mq-studio-thinking-label { color: var(--neg); }
+.mq-studio-thinking-chevron { flex: none; color: var(--ink-400); transform: rotate(-90deg); transition: transform .2s ease; }
+.mq-studio-thinking.is-expanded .mq-studio-thinking-chevron { transform: rotate(0deg); }
+.mq-studio-thinking-meta { flex: none; margin-left: 4px; color: var(--ink-400); font: 400 var(--fs-2xs)/1 var(--font-inter); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mq-studio-thinking-panel { margin: 4px 0 8px 1px; padding-left: 12px; border-left: 1px solid var(--line); }
+.mq-studio-thinking-panel[hidden] { display: none; }
+.mq-studio-thinking-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--ink-500); font-size: var(--fs-xs); line-height: 1.5; }
+.mq-studio-thinking-note .lucide-refresh-cw { flex: none; animation: mq-studio-spin 2s linear infinite; }
+@keyframes mq-thinking-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .mq-studio-thinking.is-running .mq-studio-thinking-label { background: none; color: var(--ink-500); animation: none; }
+  .mq-studio-thinking-chevron, .mq-studio-thinking-toggle { transition: none; }
+}
+.mq-studio-run-steps { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.mq-studio-run-steps li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; color: var(--ink-500); }
+.mq-studio-step-icon { display: inline-flex; height: 18px; align-items: center; justify-content: center; color: var(--ink-400); }
+.mq-studio-run-steps li > span:last-child { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.mq-studio-run-steps strong { color: currentColor; font-size: var(--fs-xs); font-weight: 400; line-height: 18px; }
+.mq-studio-run-steps small { color: var(--ink-400); font-size: var(--fs-2xs); line-height: 1.35; }
+.mq-studio-run-steps li.is-active, .mq-studio-run-steps li.is-retrying { color: var(--ink-700); }
+.mq-studio-run-steps li.is-active .mq-studio-step-icon .lucide-loader-circle, .mq-studio-run-steps li.is-retrying .mq-studio-step-icon .lucide-loader-circle { animation: mq-studio-spin 1.6s linear infinite; }
 .mq-studio-run-steps li.is-failed .mq-studio-step-icon { color: var(--neg); }
 .mq-studio-run-failure { margin-top: 11px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--neg) 25%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--neg) 6%, var(--surface)); }
 .mq-studio-run-failure p { margin: 0; color: var(--ink-700); font-size: var(--fs-xs); line-height: 1.5; }
@@ -1536,10 +1539,6 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
   .mq-studio-attach-button { min-height: var(--ctl-sm); flex: 1; }
   .mq-studio-response-foot { min-height: 44px; padding: 8px 12px; }
   .mq-studio-collapsed-version { min-height: 52px; padding: 9px 11px; }
-  .mq-studio-progress-toggle { padding: 0 11px; }
-  .mq-studio-progress-toggle > small { display: none; }
-  .mq-studio-progress-panel { padding: 0 11px 11px 38px; }
-  .mq-studio-run-steps { margin-top: 13px; }
   .mq-studio-refine-wrap { bottom: calc(64px + env(safe-area-inset-bottom)); }
   .mq-studio-refine { padding: 6px 6px 6px 12px; border-radius: var(--r-lg); }
   .mq-studio-refine .mq-design-trigger-name { display: none; }
