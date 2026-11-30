@@ -57,7 +57,7 @@ export const features: Feature[] = [
     name: 'Live run progress',
     area: 'creation',
     status: 'live',
-    summary: 'Each workflow step (research, generate, render, persist) and the credit count stream to the browser over SSE while a run works.',
+    summary: 'Each workflow step (research, generate, render, persist) and the credit count stream to the browser over SSE while a run works. The studio shows them as one collapsible row naming the current step; a finished version keeps a collapsed "Worked for Ns" row above it.',
     since: '2026-07-18',
     issues: [112],
     docs: ['apps/api/docs/sse-progress-contract-design.md', 'apps/api/docs/api/runs.md'],

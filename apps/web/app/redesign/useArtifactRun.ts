@@ -40,6 +40,14 @@ export type RunState = {
   draftCommentary?: string;
 };
 
+/** What a finished run did, shown as a collapsed row above the version it built. */
+export type RunSummary = {
+  /** Server time from `run.started` to `run.completed`; absent when the start was not seen. */
+  durationMs?: number;
+  steps: ProgressStep[];
+  sourcesFound?: number;
+};
+
 /** A live `run.completed`'s own copy of the finished version, in place of the follow-up GET. */
 export type InlineArtifactResult = {
   artifactId: string;
@@ -83,6 +91,7 @@ type UseArtifactRunOptions = {
     version: number,
     credits: number,
     inline?: InlineArtifactResult,
+    summary?: RunSummary,
   ) => Promise<void>;
   onTerminalFailure: () => void;
 };
@@ -113,9 +122,27 @@ export function useArtifactRun({
   initialTypeRef.current = initialType;
   const artifactIdRef = useRef(artifactId);
   artifactIdRef.current = artifactId;
-  const startedRef = useRef<{ kind: ArtifactRunKind; type: ArtifactType } | null>(null);
+  const startedRef = useRef<{
+    kind: ArtifactRunKind;
+    type: ArtifactType;
+    steps: WorkflowStep[];
+    ts: number;
+  } | null>(null);
+  const sourcesFoundRef = useRef<number | undefined>(undefined);
+  /**
+   * A live run emits step or usage events between `run.started` and its end.
+   * The snapshot the server sends once the stream has expired does not, and
+   * stamps both of its events with the reconnect time, so its gap is no duration.
+   */
+  const sawRunActivityRef = useRef(false);
+  const summaryRef = useRef<RunSummary | undefined>(undefined);
 
-  const loadCompletedVersion = useCallback(async (version: number, inline?: InlineArtifactResult) => {
+  const loadCompletedVersion = useCallback(async (
+    version: number,
+    inline?: InlineArtifactResult,
+    summary: RunSummary | undefined = summaryRef.current,
+  ) => {
+    summaryRef.current = summary;
     setRun((current) => current ? {
       ...current,
       status: "loading-result",
@@ -132,11 +159,11 @@ export function useArtifactRun({
 
     try {
       try {
-        await onArtifactReady(version, runCreditsRef.current, inline);
+        await onArtifactReady(version, runCreditsRef.current, inline, summary);
       } catch (reason) {
         // The inline copy could not be shown; the GET is the fallback.
         if (!inline) throw reason;
-        await onArtifactReady(version, runCreditsRef.current);
+        await onArtifactReady(version, runCreditsRef.current, undefined, summary);
       }
       setRun(null);
     } catch (reason) {
@@ -160,6 +187,9 @@ export function useArtifactRun({
     runCreditsRef.current = 0;
     terminalRef.current = false;
     startedRef.current = null;
+    sourcesFoundRef.current = undefined;
+    sawRunActivityRef.current = false;
+    summaryRef.current = undefined;
     setRun({ status: "connecting", kind, type, steps: [], credits: 0 });
   }, []);
 
@@ -194,6 +224,9 @@ export function useArtifactRun({
     runCreditsRef.current = 0;
     terminalRef.current = false;
     startedRef.current = null;
+    sourcesFoundRef.current = undefined;
+    sawRunActivityRef.current = false;
+    summaryRef.current = undefined;
     const events = new EventSource(
       `${API_BASE}/runs/${encodeURIComponent(runId)}/events`,
       { withCredentials: true },
@@ -223,7 +256,9 @@ export function useArtifactRun({
       const data = accept<RunStartedEvent>(event as MessageEvent<string>);
       if (!data) return;
       onType(data.type);
-      startedRef.current = { kind: data.kind, type: data.type };
+      startedRef.current = { kind: data.kind, type: data.type, steps: data.steps, ts: data.ts };
+      sourcesFoundRef.current = undefined;
+      sawRunActivityRef.current = false;
       runCreditsRef.current = 0;
       setRun({
         status: "running",
@@ -237,6 +272,7 @@ export function useArtifactRun({
     const onStepStarted = (event: Event) => {
       const data = accept<RunStepEvent>(event as MessageEvent<string>);
       if (!data) return;
+      sawRunActivityRef.current = true;
       setRun((current) => current ? {
         ...current,
         status: "running",
@@ -247,6 +283,7 @@ export function useArtifactRun({
     const onStepCompleted = (event: Event) => {
       const data = accept<RunStepEvent>(event as MessageEvent<string>);
       if (!data) return;
+      sawRunActivityRef.current = true;
       setRun((current) => current ? {
         ...current,
         steps: updateStep(current.steps, data.step, { status: "completed", message: undefined }),
@@ -255,7 +292,9 @@ export function useArtifactRun({
 
     const onStepProgress = (event: Event) => {
       const data = accept<RunProgressEvent>(event as MessageEvent<string>);
+      if (data) sawRunActivityRef.current = true;
       if (data?.step === "RESEARCH" && typeof data.sourcesFound === "number") {
+        sourcesFoundRef.current = data.sourcesFound;
         setRun((current) => current ? { ...current, sourcesFound: data.sourcesFound } : current);
       }
       if (data?.step !== "GENERATE") return;
@@ -270,6 +309,7 @@ export function useArtifactRun({
     const onUsage = (event: Event) => {
       const data = accept<RunUsageEvent>(event as MessageEvent<string>);
       if (!data) return;
+      sawRunActivityRef.current = true;
       runCreditsRef.current = data.totalCredits;
       setRun((current) => current ? { ...current, credits: data.totalCredits } : current);
     };
@@ -293,9 +333,17 @@ export function useArtifactRun({
       if (!data) return;
       terminalRef.current = true;
       events.close();
+      const started = startedRef.current;
+      const durationMs = started && sawRunActivityRef.current ? data.ts - started.ts : undefined;
       void loadCompletedVersion(
         data.version,
-        inlineResultOf(data, startedRef.current, artifactIdRef.current),
+        inlineResultOf(data, started, artifactIdRef.current),
+        {
+          ...(typeof durationMs === "number" && durationMs >= 0 ? { durationMs } : {}),
+          // A completed run finished every step it announced.
+          steps: (started?.steps ?? []).map((step) => ({ step, status: "completed" })),
+          ...(typeof sourcesFoundRef.current === "number" ? { sourcesFound: sourcesFoundRef.current } : {}),
+        },
       );
     };
 

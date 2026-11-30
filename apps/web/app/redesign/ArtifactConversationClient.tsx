@@ -45,7 +45,7 @@ import ArtifactResponse, {
 } from "./ArtifactResponse";
 import { artifactTypeIcons } from "./artifactPresentation";
 import StudioOverflowMenu from "./StudioOverflowMenu";
-import ArtifactRunProgress from "./ArtifactRunProgress";
+import ArtifactRunProgress, { ArtifactRunSummary } from "./ArtifactRunProgress";
 import ConnectedAccountPicker, {
   resolveAttachAccountChoice,
 } from "./ConnectedAccountPicker";
@@ -64,12 +64,19 @@ import RefineDesignControl from "./RefineDesignControl";
 import { isDesignSystemUnavailable } from "./designSystems";
 import useDesignSystems from "./useDesignSystems";
 import RedesignShell from "./Shell";
-import { useArtifactRun, type InlineArtifactResult } from "./useArtifactRun";
+import { useArtifactRun, type InlineArtifactResult, type RunSummary } from "./useArtifactRun";
 import useArtifactPostDraft from "./useArtifactPostDraft";
 
 type ConversationEntry =
   | { id: string; role: "user"; text: string }
-  | { id: string; role: "assistant"; artifact: ArtifactDetailData; credits?: number };
+  | {
+    id: string;
+    role: "assistant";
+    artifact: ArtifactDetailData;
+    credits?: number;
+    /** Present only for a version this page watched being built. */
+    run?: RunSummary;
+  };
 
 const REFINE_TEXTAREA_MAX_HEIGHT = 168;
 
@@ -180,7 +187,11 @@ export default function ArtifactConversationClient({
       : [...current, { id, role: "user", text }]);
   }, []);
 
-  const appendArtifact = useCallback((artifact: ArtifactDetailData, credits?: number) => {
+  const appendArtifact = useCallback((
+    artifact: ArtifactDetailData,
+    credits?: number,
+    run?: RunSummary,
+  ) => {
     setArtifactType(artifact.type);
     if (artifact.title?.trim()) setArtifactTitle(artifact.title.trim());
     setEntries((current) => {
@@ -195,6 +206,7 @@ export default function ArtifactConversationClient({
         role: "assistant",
         artifact,
         credits: credits ?? (existingEntry?.role === "assistant" ? existingEntry.credits : undefined),
+        run: run ?? (existingEntry?.role === "assistant" ? existingEntry.run : undefined),
       };
       if (existingIndex === -1) return [...synchronized, nextEntry];
       const next = [...synchronized];
@@ -230,6 +242,7 @@ export default function ArtifactConversationClient({
     version: number,
     credits: number,
     inline?: InlineArtifactResult,
+    summary?: RunSummary,
   ) => {
     try {
       // A live POST/POLL completion carries the version itself; otherwise read it.
@@ -243,7 +256,7 @@ export default function ArtifactConversationClient({
         content: inline.content,
         updatedAt: new Date().toISOString(),
       } : await readArtifact(version);
-      appendArtifact(artifact, credits);
+      appendArtifact(artifact, credits, summary);
       setLoadError(null);
       // A new document version changes the version list and the storage totals.
       if (artifact.type === "DOCUMENT") void reloadVersionSummaries().catch(() => undefined);
@@ -601,6 +614,9 @@ export default function ArtifactConversationClient({
             <div className="mq-studio-assistant-message" key={entry.id} ref={registerEntry(entry.id)}>
               <div className="mq-studio-mark"><MarquillMark size={24} theme="auto" title="Mark" /></div>
               <div className="mq-studio-assistant-content">
+                {entry.run && (entry.artifact.version === entry.artifact.currentVersion || expandedVersions.has(entry.artifact.version)) ? (
+                  <ArtifactRunSummary summary={entry.run} artifactType={entry.artifact.type} />
+                ) : null}
                 <div className="mq-studio-assistant-meta">
                   <span>Mark created version {entry.artifact.version}</span>
                   {entry.artifact.version !== entry.artifact.currentVersion && expandedVersions.has(entry.artifact.version) ? (

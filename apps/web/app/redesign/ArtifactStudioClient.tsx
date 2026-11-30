@@ -9,8 +9,8 @@ import {
   GalleryHorizontal,
   LoaderCircle,
   LockKeyhole,
+  Orbit,
   PenLine,
-  Search,
   X,
 } from "lucide-react";
 import MarquillLockup from "../../components/brand/MarquillLockup";
@@ -240,7 +240,7 @@ export default function ArtifactStudioClient({
                     title={researchAvailable ? "Add web research" : "Research is available on paid plans"}
                   >
                     <span className="mq-artifact-switch" aria-hidden="true"><i /></span>
-                    <Search size={14} />
+                    <Orbit size={14} aria-hidden="true" />
                     <span className="mq-artifact-research-label">Research</span>
                     {!researchAvailable ? <LockKeyhole size={12} aria-hidden="true" /> : null}
                   </button>

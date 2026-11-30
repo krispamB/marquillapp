@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   Check,
   ChevronDown,
@@ -11,7 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { ArtifactType, WorkflowStep } from "./artifactTypes";
-import type { RunState, StepStatus } from "./useArtifactRun";
+import type { ProgressStep, RunState, RunSummary, StepStatus } from "./useArtifactRun";
 
 const stepLabels: Record<WorkflowStep, string> = {
   RESOLVE_INPUT: "Understanding your brief",
@@ -21,33 +21,111 @@ const stepLabels: Record<WorkflowStep, string> = {
   PERSIST_VERSION: "Saving your artifact",
 };
 
-function generationStepLabel(type?: ArtifactType) {
+function stepLabel(step: WorkflowStep, type?: ArtifactType) {
+  if (step !== "GENERATE") return stepLabels[step];
   if (type === "POST") return "Writing your post";
   if (type === "POLL") return "Shaping your poll";
   if (type === "DOCUMENT") return "Building your carousel";
   return stepLabels.GENERATE;
 }
 
+/** The words on the row while a run is live: the step the backend says it is on. */
+export function liveRunLabel(run: RunState, type?: ArtifactType) {
+  if (run.status === "failed") return "Build stopped";
+  if (run.status === "reconnecting") return "Reconnecting…";
+  if (run.status === "loading-result") return "Preparing your response…";
+
+  const current = run.steps.find(({ status }) => status === "active" || status === "retrying")
+    ?? run.steps.find(({ status }) => status === "pending");
+  if (current) return `${stepLabel(current.step, type)}…`;
+  if (run.steps.length) return "Preparing your response…";
+  return "Starting build…";
+}
+
+/** The past-tense summary once the run has finished, e.g. "Worked for 8s". */
+export function finishedRunLabel(durationMs?: number) {
+  if (typeof durationMs !== "number") return "Finished";
+  const seconds = Math.max(1, Math.round(durationMs / 1000));
+  if (seconds < 60) return `Worked for ${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return `Worked for ${minutes}m${rest ? ` ${rest}s` : ""}`;
+}
+
 function RunStepIcon({ status }: { status: StepStatus }) {
-  if (status === "completed") return <Check size={14} strokeWidth={2.4} />;
-  if (status === "active" || status === "retrying") return <LoaderCircle size={15} />;
-  if (status === "failed") return <XCircle size={15} />;
-  return <Circle size={12} />;
+  if (status === "completed") return <Check size={12} strokeWidth={2.4} />;
+  if (status === "active" || status === "retrying") return <LoaderCircle size={12} />;
+  if (status === "failed") return <XCircle size={12} />;
+  return <Circle size={8} />;
 }
 
-function currentStepNumber(run: RunState) {
-  if (!run.steps.length) return null;
-
-  const currentIndex = run.steps.findIndex(({ status }) =>
-    status === "active" || status === "retrying" || status === "failed");
-  if (currentIndex >= 0) return currentIndex + 1;
-
-  const pendingIndex = run.steps.findIndex(({ status }) => status === "pending");
-  if (pendingIndex >= 0) return pendingIndex + 1;
-
-  return run.steps.length;
+function RunSteps({
+  steps,
+  type,
+  sourcesFound,
+}: {
+  steps: ProgressStep[];
+  type?: ArtifactType;
+  sourcesFound?: number;
+}) {
+  return (
+    <ol className="mq-studio-run-steps">
+      {steps.map(({ step, status, message }) => (
+        <li key={step} className={`is-${status}`}>
+          <span className="mq-studio-step-icon" aria-hidden="true"><RunStepIcon status={status} /></span>
+          <span>
+            <strong>{stepLabel(step, type)}</strong>
+            {step === "RESEARCH" && typeof sourcesFound === "number" ? (
+              <small>{sourcesFound} source{sourcesFound === 1 ? "" : "s"} found</small>
+            ) : null}
+            {message ? <small>{status === "retrying" ? `Retrying — ${message}` : message}</small> : null}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
+/** One collapsible row: the label, a chevron, then muted meta such as the credit count. */
+function ThinkingRow({
+  state,
+  label,
+  meta,
+  expanded,
+  onToggle,
+  children,
+}: {
+  state: "running" | "done" | "failed";
+  label: string;
+  meta?: string;
+  expanded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const panelId = useId();
+  return (
+    <div className={`mq-studio-thinking is-${state}${expanded ? " is-expanded" : ""}`}>
+      <button
+        type="button"
+        className="mq-studio-thinking-toggle"
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={onToggle}
+      >
+        <span className="mq-studio-thinking-label">{label}</span>
+        <ChevronDown className="mq-studio-thinking-chevron" size={14} aria-hidden="true" />
+        {meta ? <small className="mq-studio-thinking-meta">{meta}</small> : null}
+      </button>
+      {/* A sibling status region, so step changes are announced rather than folded into the button's name. */}
+      {state === "done" ? null : <span className="sr-only" role="status">{label}</span>}
+      <div id={panelId} className="mq-studio-thinking-panel" hidden={!expanded}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The live run: the current backend step, shimmering, with the credits spent so far. */
 export default function ArtifactRunProgress({
   run,
   artifactType,
@@ -59,94 +137,71 @@ export default function ArtifactRunProgress({
   artifactId: string;
   onRetryLoad: () => void;
 }) {
-  const panelId = useId();
   const [isExpanded, setIsExpanded] = useState(false);
   const [isFailureCollapsed, setIsFailureCollapsed] = useState(false);
   const type = run.type ?? artifactType;
-  const stepNumber = currentStepNumber(run);
-  const totalSteps = run.steps.length;
   const isFailed = run.status === "failed";
-  const showDetails = isFailed ? !isFailureCollapsed : isExpanded;
+  const expanded = isFailed ? !isFailureCollapsed : isExpanded;
   const retryHref = `/artifacts/new?${new URLSearchParams({
     ...(type ? { type } : {}),
     restore: artifactId,
   }).toString()}`;
 
-  const summary = stepNumber && totalSteps
-    ? `Step ${stepNumber}/${totalSteps}`
-    : "Starting build";
-
   return (
-    <div
-      className={`mq-studio-progress${showDetails ? " is-expanded" : ""}${isFailed ? " is-failed" : ""}`}
-      aria-live="polite"
+    <ThinkingRow
+      state={isFailed ? "failed" : "running"}
+      label={liveRunLabel(run, type)}
+      meta={run.credits > 0 ? `${run.credits} credits` : undefined}
+      expanded={expanded}
+      onToggle={() => {
+        if (isFailed) setIsFailureCollapsed((current) => !current);
+        else setIsExpanded((current) => !current);
+      }}
     >
-      <button
-        type="button"
-        className="mq-studio-progress-toggle"
-        aria-expanded={showDetails}
-        aria-controls={panelId}
-        aria-label={`${showDetails ? "Collapse" : "Expand"} artifact build progress, ${summary}`}
-        onClick={() => {
-          if (isFailed) {
-            setIsFailureCollapsed((current) => !current);
-          } else {
-            setIsExpanded((current) => !current);
-          }
-        }}
-      >
-        <span className="mq-studio-progress-state" aria-hidden="true">
-          {isFailed ? <XCircle size={16} /> : <LoaderCircle size={16} />}
-        </span>
-        <strong>{summary}</strong>
-        {run.status === "reconnecting"
-          ? <small>Reconnecting…</small>
-          : run.credits > 0 ? <small>{run.credits} credits</small> : null}
-        <ChevronDown className="mq-studio-progress-chevron" size={16} aria-hidden="true" />
-      </button>
+      {run.steps.length ? (
+        <RunSteps steps={run.steps} type={type} sourcesFound={run.sourcesFound} />
+      ) : !isFailed ? (
+        <p className="mq-studio-thinking-note">Connecting to the run…</p>
+      ) : null}
 
-      <div id={panelId} className="mq-studio-progress-panel" hidden={!showDetails}>
-        {run.status === "connecting" && !run.steps.length ? (
-          <div className="mq-studio-progress-notice">
-            <LoaderCircle size={15} /> Connecting to the run…
-          </div>
-        ) : null}
+      {run.status === "reconnecting" ? (
+        <p className="mq-studio-thinking-note"><RefreshCw size={12} aria-hidden="true" /> Connection interrupted. Reconnecting…</p>
+      ) : null}
 
-        {run.steps.length ? (
-          <ol className="mq-studio-run-steps">
-            {run.steps.map(({ step, status, message }) => (
-              <li key={step} className={`is-${status}`}>
-                <span className="mq-studio-step-icon"><RunStepIcon status={status} /></span>
-                <span>
-                  <strong>{step === "GENERATE" ? generationStepLabel(type) : stepLabels[step]}</strong>
-                  {step === "RESEARCH" && typeof run.sourcesFound === "number" ? (
-                    <small>{run.sourcesFound} source{run.sourcesFound === 1 ? "" : "s"} found</small>
-                  ) : null}
-                  {message ? <small>{status === "retrying" ? `Retrying — ${message}` : message}</small> : null}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : null}
+      {isFailed ? (
+        <div className="mq-studio-run-failure">
+          <p>{run.failureReason || "The run stopped before the artifact was ready."}</p>
+          {run.failureAction === "retry-create" ? <Link href={retryHref}>Try again</Link> : null}
+          {run.failureAction === "retry-load" ? (
+            <button type="button" onClick={onRetryLoad}><RefreshCw size={13} /> Load response again</button>
+          ) : null}
+        </div>
+      ) : null}
+    </ThinkingRow>
+  );
+}
 
-        {run.status === "loading-result" ? (
-          <div className="mq-studio-progress-notice"><LoaderCircle size={15} /> Preparing your response…</div>
-        ) : null}
-
-        {run.status === "reconnecting" ? (
-          <div className="mq-studio-progress-notice"><RefreshCw size={14} /> Connection interrupted. Reconnecting…</div>
-        ) : null}
-
-        {isFailed ? (
-          <div className="mq-studio-run-failure">
-            <p>{run.failureReason || "The run stopped before the artifact was ready."}</p>
-            {run.failureAction === "retry-create" ? <Link href={retryHref}>Try again</Link> : null}
-            {run.failureAction === "retry-load" ? (
-              <button type="button" onClick={onRetryLoad}><RefreshCw size={13} /> Load response again</button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </div>
+/** The finished run, folded to "Worked for 8s" above the version it built. */
+export function ArtifactRunSummary({
+  summary,
+  artifactType,
+}: {
+  summary: RunSummary;
+  artifactType?: ArtifactType;
+}) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  return (
+    <ThinkingRow
+      state="done"
+      label={finishedRunLabel(summary.durationMs)}
+      expanded={isExpanded}
+      onToggle={() => setIsExpanded((current) => !current)}
+    >
+      {summary.steps.length ? (
+        <RunSteps steps={summary.steps} type={artifactType} sourcesFound={summary.sourcesFound} />
+      ) : (
+        <p className="mq-studio-thinking-note">Mark finished this version.</p>
+      )}
+    </ThinkingRow>
   );
 }

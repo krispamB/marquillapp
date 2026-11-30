@@ -8,7 +8,7 @@ interface MarquillMarkProps {
    * paper dot. `auto` follows the page's `data-theme` attribute.
    */
   theme?: Theme;
-  /** Mark is working: the caret pulses. Use only while a run is in progress. */
+  /** Mark is working: the mark breathes (scale and opacity). Use only while a run is in progress. */
   working?: boolean;
   className?: string;
   title?: string;
