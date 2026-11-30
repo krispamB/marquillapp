@@ -55,4 +55,24 @@ describe('PaddleClient', () => {
       expect(mocks.cancel).not.toHaveBeenCalled();
     });
   });
+
+  describe('changeSubscriptionPrice', () => {
+    it('should replace the only item and keep the subscription unchanged when payment fails', async () => {
+      const update = jest.fn().mockResolvedValue({ id: 'sub_123' });
+      const client = Object.create(PaddleClient.prototype) as PaddleClient;
+      Object.assign(client, { paddle: { subscriptions: { update } } });
+
+      await client.changeSubscriptionPrice(
+        'sub_123',
+        'pri_new',
+        'prorated_immediately',
+      );
+
+      expect(update).toHaveBeenCalledWith('sub_123', {
+        items: [{ priceId: 'pri_new', quantity: 1 }],
+        prorationBillingMode: 'prorated_immediately',
+        onPaymentFailure: 'prevent_change',
+      });
+    });
+  });
 });

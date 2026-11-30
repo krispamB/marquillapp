@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   Environment,
   Paddle,
+  type Subscription as PaddleSubscription,
   type Transaction,
   type TransactionStatus,
 } from '@paddle/paddle-node-sdk';
@@ -98,6 +99,24 @@ export class PaddleClient {
 
     await this.paddle.subscriptions.cancel(subscriptionId, {
       effectiveFrom: 'immediately',
+    });
+  }
+
+  /**
+   * Replaces the subscription's only item with `priceId`. `prorated_immediately`
+   * charges the difference for the rest of the period now (an upgrade);
+   * `do_not_bill` charges nothing now and bills the new price at renewal (a
+   * downgrade). A failed charge leaves the subscription unchanged.
+   */
+  async changeSubscriptionPrice(
+    subscriptionId: string,
+    priceId: string,
+    prorationBillingMode: 'prorated_immediately' | 'do_not_bill',
+  ): Promise<PaddleSubscription> {
+    return this.paddle.subscriptions.update(subscriptionId, {
+      items: [{ priceId, quantity: 1 }],
+      prorationBillingMode,
+      onPaymentFailure: 'prevent_change',
     });
   }
 

@@ -1,5 +1,6 @@
 import { Job, QueueEvents, Worker } from 'bullmq';
 import {
+  BILLING_MAINTENANCE_QUEUE_NAME,
   EMAIL_QUEUE_NAME,
   LINKEDIN_AVATAR_REFRESH_QUEUE_NAME,
   DOCUMENT_QUEUE_NAME,
@@ -54,6 +55,9 @@ import { ArtifactPurgeService } from '../../storage/artifact-purge.service';
 import { readTrashRetentionDays } from '../../storage/trash-retention';
 import { StorageMaintenanceQueue } from '../storage-maintenance.queue';
 import { processStorageMaintenanceJob } from './storage-maintenance.worker.handler';
+import { BillingMaintenanceQueue } from '../billing-maintenance.queue';
+import { processBillingMaintenanceJob } from './billing-maintenance.worker.handler';
+import { PaymentService } from '../../payment/payment.service';
 
 async function bootstrapWorker() {
   const logger = new Logger(
@@ -289,6 +293,32 @@ async function bootstrapWorker() {
     .upsertSchedules()
     .catch((error) => logger.error(error));
 
+  const billingMaintenanceWorker = new Worker(
+    BILLING_MAINTENANCE_QUEUE_NAME,
+    async (job: Job) => {
+      try {
+        await processBillingMaintenanceJob(job, {
+          payments: app.get(PaymentService),
+          logger,
+        });
+      } catch (error) {
+        logger.error(error);
+        throw error;
+      }
+    },
+    {
+      connection: {
+        url: process.env.REDIS_URL!,
+        maxRetriesPerRequest: null,
+        enableReadyCheck: false,
+      },
+    },
+  );
+  app
+    .get(BillingMaintenanceQueue)
+    .upsertSchedules()
+    .catch((error) => logger.error(error));
+
   installWorkerShutdown({
     signals: process,
     closables: [
@@ -298,6 +328,7 @@ async function bootstrapWorker() {
       emailWorker,
       mediaUploadWorker,
       storageMaintenanceWorker,
+      billingMaintenanceWorker,
     ],
     listeners: runEvents,
     idle: () => artifactRuns.idle(),

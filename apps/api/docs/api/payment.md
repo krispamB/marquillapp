@@ -66,6 +66,66 @@ few seconds after Paddle reports `checkout.completed`. After checkout, landing
 redirects to `/billing?checkout=success`, and the web app polls this endpoint
 until the purchased tier appears.
 
+Subscribers also get these fields:
+
+```json
+{
+  "cancelAtPeriodEnd": false,
+  "pendingDowngrade": {
+    "tier": { "id": "6651f2c21f2db72ae60ac123", "name": "Starter" },
+    "effectiveAt": "2026-08-01T00:00:00.000Z"
+  }
+}
+```
+
+- `cancelAtPeriodEnd` is `true` once the subscription is set to end at
+  `nextRenewalDate`. It is `false` on the default tier.
+- `pendingDowngrade` is the cheaper plan the user chose and the renewal it
+  starts at, or `null`. Until then the user keeps `tier`.
+
+## Change plan
+
+`POST /api/v1/payment/change-plan`
+
+Moves a subscriber to another paid plan. Limited to 10 requests per minute.
+Someone without a paid subscription uses checkout instead.
+
+```json
+{ "priceId": "pri_01gsz8x8sawmvhz1pv30nge1ke" }
+```
+
+- **Upgrade** (a plan with a higher monthly price): Paddle charges the
+  difference for the rest of the billing period on the card on file, and the
+  new plan applies at once. The billing date doesn't change, and a pending
+  downgrade is cleared.
+- **Downgrade** (a cheaper plan): nothing is charged or credited. The response's
+  `pendingDowngrade` shows the plan and the renewal it starts at; until then the
+  user keeps the current plan. Shortly before that renewal the worker switches
+  the Paddle price, so the renewal bills the cheaper plan. Choosing another
+  cheaper plan replaces the pending one.
+
+Returns the billing summary (as `GET /payment/subscription`). Errors:
+
+- `400`: `priceId` is not an active plan's monthly price.
+- `409`: no paid subscription, the last payment failed (`past_due`), already on
+  that plan, or a downgrade while the subscription is set to end.
+- `422`: Paddle refused the upgrade, for example because the charge failed. The
+  plan is unchanged.
+- `503`: Paddle could not be reached. Try again.
+
+## Keep the current plan
+
+`DELETE /api/v1/payment/pending-downgrade`
+
+Clears a pending downgrade and returns the billing summary. It is safe to call
+when nothing is pending. Canceling the subscription also clears it.
+
+## Checkout for subscribers
+
+`POST /api/v1/payment/checkout` answers `409` when the user already has a paid
+subscription, because a second checkout would start a second subscription.
+Use `POST /payment/change-plan` instead.
+
 ## List invoices
 
 `GET /api/v1/payment/invoices`
@@ -164,7 +224,7 @@ last 48 hours. A failed event answers with an error, so Paddle retries it.
 
 | Event | What the API does |
 | --- | --- |
-| `subscription.created`, `.activated`, `.updated`, `.canceled`, `.paused`, `.resumed`, `.past_due` | Upserts the user's subscription (found through the transaction's `customData.userId`). |
+| `subscription.created`, `.activated`, `.updated`, `.canceled`, `.paused`, `.resumed`, `.past_due` | Upserts the user's subscription (found through the transaction's `customData.userId`). Paddle may deliver events out of order, so an event about an older version of the subscription (by its `updated_at`) is ignored. It clears a pending downgrade once the new price is on the subscription, or once the subscription is canceled or set to cancel. |
 | `transaction.completed` | Records the Paddle customer for the user. |
 | `adjustment.created`, `adjustment.updated` | On an approved **full** refund of a subscription charge, cancels that subscription in Paddle effective immediately and marks it `canceled`, so the user drops to the default tier and is not charged again. |
 

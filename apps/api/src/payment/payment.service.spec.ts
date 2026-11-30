@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   NotFoundException,
   ServiceUnavailableException,
   UnprocessableEntityException,
@@ -42,7 +44,11 @@ describe('PaymentService', () => {
     const makeService = () => {
       const userModel = { findById: jest.fn() };
       const tierModel = { findOne: jest.fn() };
-      const subscriptionModel = {};
+      const subscriptionModel = {
+        findOne: jest.fn().mockReturnValue({
+          lean: jest.fn().mockResolvedValue(null),
+        }),
+      };
       const billingCustomerModel = {};
       const paddleClient = { createTransaction: jest.fn() };
       const configService = {};
@@ -60,7 +66,10 @@ describe('PaymentService', () => {
         featureGatingService as any,
       );
 
-      return { service, mocks: { userModel, tierModel, paddleClient } };
+      return {
+        service,
+        mocks: { userModel, tierModel, subscriptionModel, paddleClient },
+      };
     };
 
     let service: PaymentService;
@@ -143,6 +152,25 @@ describe('PaymentService', () => {
       ).rejects.toThrow('priceId does not belong to an active billing tier');
       expect(mocks.paddleClient.createTransaction).not.toHaveBeenCalled();
     });
+
+    it('should refuse a second subscription when the user already has a paid one', async () => {
+      const userId = new Types.ObjectId();
+
+      mocks.userModel.findById.mockReturnValue({
+        lean: jest.fn().mockResolvedValue({ _id: userId, name: 'Ada' }),
+      });
+      mocks.subscriptionModel.findOne.mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          status: SubscriptionStatus.ACTIVE,
+          currentPeriodEnd: new Date(Date.now() + 86_400_000),
+        }),
+      });
+
+      await expect(
+        service.createCheckoutSession(userId.toString(), priceId),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(mocks.paddleClient.createTransaction).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -212,7 +240,10 @@ describe('PaymentService.cancelSubscription', () => {
     ).toHaveBeenCalledWith('sub_123');
     expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
       { userId: expect.any(Types.ObjectId) },
-      { cancelAtPeriodEnd: true },
+      {
+        $set: { cancelAtPeriodEnd: true },
+        $unset: { pendingTierId: '', pendingPriceId: '', pendingChangeAt: '' },
+      },
       { new: true },
     );
     expect(result).toBe(billingSummary);
@@ -585,7 +616,17 @@ describe('PaymentService.handlePaddleWebhook (refunds)', () => {
       ).toHaveBeenCalledWith('sub_123');
       expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
         { paddleSubscriptionId: 'sub_123' },
-        { status: SubscriptionStatus.CANCELED, cancelAtPeriodEnd: false },
+        {
+          $set: {
+            status: SubscriptionStatus.CANCELED,
+            cancelAtPeriodEnd: false,
+          },
+          $unset: {
+            pendingTierId: '',
+            pendingPriceId: '',
+            pendingChangeAt: '',
+          },
+        },
         { new: true },
       );
     },
@@ -651,5 +692,471 @@ describe('PaymentService.handlePaddleWebhook (refunds)', () => {
       'billing:webhook:paddle:id:evt_1',
     );
     expect(mocks.subscriptionModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('PaymentService plan changes', () => {
+  const now = new Date('2026-12-01T12:00:00Z');
+  const periodStart = new Date('2026-11-20T00:00:00Z');
+  const periodEnd = new Date('2026-12-20T00:00:00Z');
+  const STARTER_PRICE = 'pri_01starter0000000000000000a';
+  const CREATOR_PRICE = 'pri_01creator0000000000000000b';
+  const PRO_PRICE = 'pri_01prowriter00000000000000c';
+  const CLEAR = { pendingTierId: '', pendingPriceId: '', pendingChangeAt: '' };
+
+  const tiers = {
+    starter: {
+      _id: new Types.ObjectId(),
+      name: 'Starter',
+      monthlyPrice: 9.99,
+      paddleMonthlyPriceId: STARTER_PRICE,
+      isDefault: false,
+    },
+    creator: {
+      _id: new Types.ObjectId(),
+      name: 'Creator',
+      monthlyPrice: 19.99,
+      paddleMonthlyPriceId: CREATOR_PRICE,
+      isDefault: false,
+    },
+    pro: {
+      _id: new Types.ObjectId(),
+      name: 'Pro Writer',
+      monthlyPrice: 29.99,
+      paddleMonthlyPriceId: PRO_PRICE,
+      isDefault: false,
+    },
+  };
+  const allTiers = Object.values(tiers);
+  const byId = (id: unknown) =>
+    allTiers.find((t) => t._id.equals(id as Types.ObjectId)) ?? null;
+
+  const makeService = (subscriptionOverrides: Record<string, unknown> = {}) => {
+    const subscription = {
+      _id: new Types.ObjectId(),
+      userId: new Types.ObjectId(),
+      tierId: tiers.creator._id,
+      status: SubscriptionStatus.ACTIVE,
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd: false,
+      paddleSubscriptionId: 'sub_123',
+      ...subscriptionOverrides,
+    };
+    const subscriptionModel = {
+      findOne: jest.fn().mockImplementation(() => {
+        const result = Promise.resolve(subscription);
+        return {
+          lean: jest.fn().mockReturnValue(result),
+          sort: jest.fn().mockReturnValue({
+            lean: jest.fn().mockReturnValue(result),
+          }),
+        };
+      }),
+      find: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue([subscription]),
+      }),
+      findOneAndUpdate: jest.fn().mockResolvedValue({}),
+    };
+    const tierModel = {
+      findById: jest.fn().mockImplementation((id: unknown) => ({
+        lean: jest.fn().mockResolvedValue(byId(id)),
+      })),
+      findOne: jest
+        .fn()
+        .mockImplementation(
+          (query: {
+            paddleMonthlyPriceId?: string;
+            $or?: { paddleMonthlyPriceId?: string }[];
+          }) => {
+            const price =
+              query.paddleMonthlyPriceId ??
+              query.$or?.[0]?.paddleMonthlyPriceId;
+            return {
+              lean: jest
+                .fn()
+                .mockResolvedValue(
+                  allTiers.find((t) => t.paddleMonthlyPriceId === price) ??
+                    null,
+                ),
+            };
+          },
+        ),
+    };
+    const paddleClient = {
+      changeSubscriptionPrice: jest
+        .fn()
+        .mockResolvedValue({ updatedAt: '2026-12-01T12:00:01Z' }),
+    };
+
+    const configService = {};
+    const redisService = {};
+    const billingCustomerModel = {};
+
+    const service = new PaymentService(
+      {} as any,
+      tierModel as any,
+      subscriptionModel as any,
+      billingCustomerModel as any,
+      paddleClient as any,
+      configService as any,
+      redisService as any,
+      {} as any,
+    );
+
+    return {
+      service,
+      subscription,
+      mocks: {
+        subscriptionModel,
+        tierModel,
+        paddleClient,
+        configService,
+        redisService,
+        billingCustomerModel,
+      },
+    };
+  };
+
+  beforeEach(() => jest.useFakeTimers().setSystemTime(now));
+  afterEach(() => jest.useRealTimers());
+
+  describe('changePlan', () => {
+    it('should charge the prorated difference and switch the tier now when upgrading', async () => {
+      const { service, subscription, mocks } = makeService();
+
+      const summary = await service.changePlan(
+        subscription.userId.toString(),
+        PRO_PRICE,
+      );
+
+      expect(mocks.paddleClient.changeSubscriptionPrice).toHaveBeenCalledWith(
+        'sub_123',
+        PRO_PRICE,
+        'prorated_immediately',
+      );
+      expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { userId: expect.any(Types.ObjectId) },
+        {
+          $set: {
+            tierId: tiers.pro._id,
+            paddleUpdatedAt: new Date('2026-12-01T12:00:01Z'),
+          },
+          $unset: CLEAR,
+        },
+      );
+      expect(summary).toHaveProperty('pendingDowngrade');
+    });
+
+    it('should save the downgrade as pending without calling Paddle when the renewal is more than an hour away', async () => {
+      const { service, subscription, mocks } = makeService();
+
+      await service.changePlan(subscription.userId.toString(), STARTER_PRICE);
+
+      expect(mocks.paddleClient.changeSubscriptionPrice).not.toHaveBeenCalled();
+      expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { userId: expect.any(Types.ObjectId) },
+        {
+          $set: {
+            pendingTierId: tiers.starter._id,
+            pendingPriceId: STARTER_PRICE,
+            pendingChangeAt: periodEnd,
+          },
+        },
+      );
+    });
+
+    it('should switch the price without billing right away when the renewal is within the hour', async () => {
+      const { service, subscription, mocks } = makeService({
+        currentPeriodEnd: new Date(now.getTime() + 30 * 60_000),
+      });
+
+      await service.changePlan(subscription.userId.toString(), STARTER_PRICE);
+
+      expect(mocks.paddleClient.changeSubscriptionPrice).toHaveBeenCalledWith(
+        'sub_123',
+        STARTER_PRICE,
+        'do_not_bill',
+      );
+      expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenLastCalledWith(
+        { _id: subscription._id, pendingPriceId: STARTER_PRICE },
+        {
+          $set: {
+            tierId: tiers.starter._id,
+            paddleUpdatedAt: new Date('2026-12-01T12:00:01Z'),
+          },
+          $unset: CLEAR,
+        },
+      );
+    });
+
+    it('should refuse a downgrade when the subscription is set to end', async () => {
+      const { service, subscription, mocks } = makeService({
+        cancelAtPeriodEnd: true,
+      });
+
+      await expect(
+        service.changePlan(subscription.userId.toString(), STARTER_PRICE),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(mocks.subscriptionModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('should refuse the plan the user is already on', async () => {
+      const { service, subscription } = makeService();
+
+      await expect(
+        service.changePlan(subscription.userId.toString(), CREATOR_PRICE),
+      ).rejects.toThrow('You are already on this plan.');
+    });
+
+    it('should refuse when the last payment failed', async () => {
+      const { service, subscription, mocks } = makeService({
+        status: SubscriptionStatus.PAST_DUE,
+      });
+
+      await expect(
+        service.changePlan(subscription.userId.toString(), PRO_PRICE),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(mocks.paddleClient.changeSubscriptionPrice).not.toHaveBeenCalled();
+    });
+
+    it('should refuse when the user has no paid subscription', async () => {
+      const { service, subscription } = makeService({
+        status: SubscriptionStatus.CANCELED,
+      });
+
+      await expect(
+        service.changePlan(subscription.userId.toString(), PRO_PRICE),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('should reject a price that belongs to no active tier', async () => {
+      const { service, subscription } = makeService();
+
+      await expect(
+        service.changePlan(
+          subscription.userId.toString(),
+          'pri_01unknown00000000000000000',
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('should leave the plan unchanged and answer 422 when Paddle refuses the upgrade', async () => {
+      const { service, subscription, mocks } = makeService();
+      mocks.paddleClient.changeSubscriptionPrice.mockRejectedValue(
+        new ApiError(
+          {
+            type: 'request_error',
+            code: 'subscription_payment_declined',
+            detail: 'Payment declined',
+            documentation_url: '',
+          },
+          null,
+        ),
+      );
+
+      await expect(
+        service.changePlan(subscription.userId.toString(), PRO_PRICE),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(mocks.subscriptionModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cancelPendingDowngrade', () => {
+    it('should clear the pending downgrade', async () => {
+      const { service, subscription, mocks } = makeService();
+
+      await service.cancelPendingDowngrade(subscription.userId.toString());
+
+      expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { userId: expect.any(Types.ObjectId) },
+        { $unset: CLEAR },
+      );
+    });
+  });
+
+  describe('applyDueDowngrades', () => {
+    it('should switch every downgrade whose renewal is within the hour', async () => {
+      const { service, subscription, mocks } = makeService({
+        pendingTierId: tiers.starter._id,
+        pendingPriceId: STARTER_PRICE,
+        pendingChangeAt: periodEnd,
+      });
+
+      await expect(service.applyDueDowngrades(now)).resolves.toEqual({
+        applied: 1,
+        failed: 0,
+      });
+
+      expect(mocks.subscriptionModel.find).toHaveBeenCalledWith({
+        pendingPriceId: { $exists: true },
+        status: SubscriptionStatus.ACTIVE,
+        cancelAtPeriodEnd: { $ne: true },
+        currentPeriodEnd: {
+          $gt: now,
+          $lte: new Date(now.getTime() + 60 * 60 * 1000),
+        },
+      });
+      expect(mocks.paddleClient.changeSubscriptionPrice).toHaveBeenCalledWith(
+        'sub_123',
+        STARTER_PRICE,
+        'do_not_bill',
+      );
+      expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: subscription._id, pendingPriceId: STARTER_PRICE },
+        {
+          $set: {
+            tierId: tiers.starter._id,
+            paddleUpdatedAt: new Date('2026-12-01T12:00:01Z'),
+          },
+          $unset: CLEAR,
+        },
+      );
+    });
+
+    it('should count a failure and keep the downgrade pending when Paddle fails', async () => {
+      const { service, mocks } = makeService({
+        pendingTierId: tiers.starter._id,
+        pendingPriceId: STARTER_PRICE,
+        pendingChangeAt: periodEnd,
+      });
+      mocks.paddleClient.changeSubscriptionPrice.mockRejectedValue(
+        new Error('fetch failed'),
+      );
+
+      await expect(service.applyDueDowngrades(now)).resolves.toEqual({
+        applied: 0,
+        failed: 1,
+      });
+      expect(mocks.subscriptionModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getBillingSummary', () => {
+    it('should report the pending downgrade and when it takes effect', async () => {
+      const { service, subscription } = makeService({
+        pendingTierId: tiers.starter._id,
+        pendingPriceId: STARTER_PRICE,
+        pendingChangeAt: periodEnd,
+      });
+
+      await expect(
+        service.getBillingSummary(subscription.userId.toString()),
+      ).resolves.toMatchObject({
+        tier: { name: 'Creator' },
+        cancelAtPeriodEnd: false,
+        pendingDowngrade: {
+          tier: { id: tiers.starter._id.toString(), name: 'Starter' },
+          effectiveAt: periodEnd,
+        },
+      });
+    });
+  });
+
+  describe('handlePaddleWebhook (subscription sync)', () => {
+    const send = (
+      service: PaymentService,
+      mocks: ReturnType<typeof makeService>['mocks'],
+      data: Record<string, unknown>,
+    ) => {
+      Object.assign(mocks.paddleClient, {
+        getWebhooksHelper: jest.fn().mockReturnValue({
+          unmarshal: jest.fn().mockResolvedValue({
+            eventId: 'evt_9',
+            eventType: 'subscription.updated',
+            data,
+          }),
+        }),
+      });
+      Object.assign(mocks.configService, {
+        getOrThrow: jest.fn().mockReturnValue('secret'),
+      });
+      Object.assign(mocks.redisService, {
+        getClient: jest.fn().mockReturnValue({
+          set: jest.fn().mockResolvedValue('OK'),
+          del: jest.fn(),
+        }),
+      });
+      Object.assign(mocks.billingCustomerModel, {
+        findOneAndUpdate: jest.fn().mockResolvedValue({}),
+      });
+      return service.handlePaddleWebhook(Buffer.from('{}'), 'sig');
+    };
+
+    const event = (overrides: Record<string, unknown> = {}) => ({
+      id: 'sub_123',
+      status: 'active',
+      customData: { userId: new Types.ObjectId().toString() },
+      customerId: 'ctm_1',
+      updatedAt: '2026-12-01T10:00:00Z',
+      currentBillingPeriod: {
+        startsAt: periodStart.toISOString(),
+        endsAt: periodEnd.toISOString(),
+      },
+      scheduledChange: null,
+      items: [{ price: { id: CREATOR_PRICE } }],
+      ...overrides,
+    });
+
+    it('should ignore an event older than the version already applied', async () => {
+      const { service, mocks } = makeService({
+        paddleUpdatedAt: new Date('2026-12-01T11:00:00Z'),
+      });
+
+      await send(service, mocks, event());
+
+      expect(mocks.subscriptionModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('should clear the pending downgrade when the event shows the new price', async () => {
+      const { service, mocks } = makeService({
+        pendingTierId: tiers.starter._id,
+        pendingPriceId: STARTER_PRICE,
+        pendingChangeAt: periodEnd,
+      });
+
+      await send(
+        service,
+        mocks,
+        event({ items: [{ price: { id: STARTER_PRICE } }] }),
+      );
+
+      expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { userId: expect.any(Types.ObjectId) },
+        expect.objectContaining({
+          $set: expect.objectContaining({ tierId: tiers.starter._id }),
+          $unset: CLEAR,
+        }),
+        { upsert: true, new: true },
+      );
+    });
+
+    it('should keep the pending downgrade and move it to the next renewal when a renewal missed it', async () => {
+      const nextEnd = new Date('2027-01-20T00:00:00Z');
+      const { service, mocks } = makeService({
+        pendingTierId: tiers.starter._id,
+        pendingPriceId: STARTER_PRICE,
+        pendingChangeAt: periodStart,
+      });
+
+      await send(
+        service,
+        mocks,
+        event({
+          currentBillingPeriod: {
+            startsAt: periodEnd.toISOString(),
+            endsAt: nextEnd.toISOString(),
+          },
+        }),
+      );
+
+      expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { userId: expect.any(Types.ObjectId) },
+        {
+          $set: expect.objectContaining({ pendingChangeAt: nextEnd }),
+        },
+        { upsert: true, new: true },
+      );
+    });
   });
 });
