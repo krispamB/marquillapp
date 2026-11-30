@@ -47,6 +47,8 @@ export type BillingSummaryResponse = {
   billingInterval: string | null;
   nextRenewalDate: string | null;
   subscriptionStatus: string;
+  cancelAtPeriodEnd: boolean;
+  pendingDowngrade: { tier: { id: string; name: string }; effectiveAt: string } | null;
 };
 
 export type UserApiResponse = UserProfile & {

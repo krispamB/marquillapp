@@ -378,7 +378,7 @@ export const features: Feature[] = [
     status: 'building',
     summary: 'A subscriber changes plan on /billing. An upgrade starts now and charges the difference for the rest of the month; a downgrade starts at the next renewal and can be undone until then.',
     docs: ['apps/api/docs/plan-changes-design.md'],
-    notes: ['Until this ships, Change plan opens a new Paddle checkout, which starts a second subscription. The landing FAQ already describes the new behaviour.'],
+    notes: ['The billing page uses the plan-change API. Initial subscriptions still start in Paddle checkout.'],
   },
 
   /* --------------------------------------------------------------- workspace */
