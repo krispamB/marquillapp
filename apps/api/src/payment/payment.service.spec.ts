@@ -509,3 +509,147 @@ describe('PaymentService.getUsageSummary', () => {
     expect(result).toEqual(usageSummary);
   });
 });
+
+describe('PaymentService.handlePaddleWebhook (refunds)', () => {
+  const makeService = (
+    adjustment: Record<string, unknown>,
+    eventType = 'adjustment.updated',
+  ) => {
+    const subscriptionModel = {
+      findOne: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          paddleSubscriptionId: 'sub_123',
+          status: SubscriptionStatus.ACTIVE,
+        }),
+      }),
+      findOneAndUpdate: jest.fn().mockResolvedValue({}),
+    };
+    const unmarshal = jest.fn().mockResolvedValue({
+      eventId: 'evt_1',
+      eventType,
+      data: adjustment,
+    });
+    const paddleClient = {
+      getWebhooksHelper: jest.fn().mockReturnValue({ unmarshal }),
+      cancelSubscriptionImmediately: jest.fn().mockResolvedValue(undefined),
+    };
+    const configService = { getOrThrow: jest.fn().mockReturnValue('secret') };
+    const redisClient = {
+      set: jest.fn().mockResolvedValue('OK'),
+      del: jest.fn().mockResolvedValue(1),
+    };
+    const redisService = { getClient: jest.fn().mockReturnValue(redisClient) };
+
+    const service = new PaymentService(
+      {} as any,
+      {} as any,
+      subscriptionModel as any,
+      {} as any,
+      paddleClient as any,
+      configService as any,
+      redisService as any,
+      {} as any,
+    );
+
+    return { service, mocks: { subscriptionModel, paddleClient, redisClient } };
+  };
+
+  const approvedFullRefund = {
+    id: 'adj_1',
+    action: 'refund',
+    type: 'full',
+    status: 'approved',
+    subscriptionId: 'sub_123',
+    transactionId: 'txn_1',
+  };
+
+  const send = (service: PaymentService) =>
+    service.handlePaddleWebhook(Buffer.from('{}'), 'ts=1;h1=abc');
+
+  it.each(['adjustment.created', 'adjustment.updated'])(
+    'should cancel the subscription immediately when a full refund is approved (%s)',
+    async (eventType) => {
+      const { service, mocks } = makeService(approvedFullRefund, eventType);
+
+      await expect(send(service)).resolves.toEqual({
+        processed: true,
+        duplicate: false,
+        eventId: 'evt_1',
+      });
+
+      expect(mocks.subscriptionModel.findOne).toHaveBeenCalledWith({
+        paddleSubscriptionId: 'sub_123',
+      });
+      expect(
+        mocks.paddleClient.cancelSubscriptionImmediately,
+      ).toHaveBeenCalledWith('sub_123');
+      expect(mocks.subscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { paddleSubscriptionId: 'sub_123' },
+        { status: SubscriptionStatus.CANCELED, cancelAtPeriodEnd: false },
+        { new: true },
+      );
+    },
+  );
+
+  it.each([
+    ['the refund is pending approval', { status: 'pending_approval' }],
+    ['the refund was rejected', { status: 'rejected' }],
+    ['the refund is partial', { type: 'partial' }],
+    ['the adjustment is a credit', { action: 'credit' }],
+    ['the adjustment is a chargeback', { action: 'chargeback' }],
+  ])('should leave the subscription alone when %s', async (_, override) => {
+    const { service, mocks } = makeService({
+      ...approvedFullRefund,
+      ...override,
+    });
+
+    await expect(send(service)).resolves.toMatchObject({ processed: true });
+
+    expect(
+      mocks.paddleClient.cancelSubscriptionImmediately,
+    ).not.toHaveBeenCalled();
+    expect(mocks.subscriptionModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('should acknowledge without canceling when the refund has no subscription', async () => {
+    const { service, mocks } = makeService({
+      ...approvedFullRefund,
+      subscriptionId: null,
+    });
+
+    await expect(send(service)).resolves.toMatchObject({ processed: true });
+
+    expect(mocks.subscriptionModel.findOne).not.toHaveBeenCalled();
+    expect(
+      mocks.paddleClient.cancelSubscriptionImmediately,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('should acknowledge without canceling when the subscription is unknown', async () => {
+    const { service, mocks } = makeService(approvedFullRefund);
+    mocks.subscriptionModel.findOne.mockReturnValue({
+      lean: jest.fn().mockResolvedValue(null),
+    });
+
+    await expect(send(service)).resolves.toMatchObject({ processed: true });
+
+    expect(
+      mocks.paddleClient.cancelSubscriptionImmediately,
+    ).not.toHaveBeenCalled();
+    expect(mocks.subscriptionModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('should release the dedup key so Paddle retries when the cancel fails', async () => {
+    const { service, mocks } = makeService(approvedFullRefund);
+    mocks.paddleClient.cancelSubscriptionImmediately.mockRejectedValue(
+      new Error('Paddle down'),
+    );
+
+    await expect(send(service)).rejects.toThrow('Paddle down');
+
+    expect(mocks.redisClient.del).toHaveBeenCalledWith(
+      'billing:webhook:paddle:id:evt_1',
+    );
+    expect(mocks.subscriptionModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+});

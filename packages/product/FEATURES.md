@@ -109,6 +109,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
 | `storage-quotas` | Storage quotas | building |  | Each plan has a storage allowance (Free 50 MB, Starter 200 MB, Creator 500 MB, Pro Writer 2 GB) that Document Version objects count against. Over the allowance, document launches and refines are blocked; nothing is ever deleted on a downgrade. Deleted Artifacts (posts and polls too) sit in Trash for 30 days and can be restored, then a daily job purges their content. Settings shows a storage meter and Trash, and old document versions can be deleted. A nightly job reconciles every counter.<br>_The plan cards, landing FAQ, and Privacy Policy describe storage. They ship in the same release as the code, because the copy promises the Trash purge._ |  | [storage-quotas.md](../../docs/storage-quotas.md) |
+| `refund-ends-plan` | Refunds end the plan | building |  | When a full refund is approved in Paddle, the subscription is canceled at once, so the customer drops to the default plan and is not charged again. |  | [payment.md](../../apps/api/docs/api/payment.md) |
 
 ### Workspace
 

@@ -363,6 +363,14 @@ export const features: Feature[] = [
     summary: 'Payment history on /billing lists real charges in the currency paid, leaves out unfinished checkouts, and downloads the PDF invoice for a paid charge.',
     docs: ['apps/api/docs/api/payment.md'],
   },
+  {
+    id: 'refund-ends-plan',
+    name: 'Refunds end the plan',
+    area: 'billing',
+    status: 'building',
+    summary: 'When a full refund is approved in Paddle, the subscription is canceled at once, so the customer drops to the default plan and is not charged again.',
+    docs: ['apps/api/docs/api/payment.md'],
+  },
 
   /* --------------------------------------------------------------- workspace */
   {

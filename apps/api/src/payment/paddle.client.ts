@@ -88,6 +88,19 @@ export class PaddleClient {
     });
   }
 
+  /**
+   * Ends the subscription now. A subscription Paddle has already canceled is
+   * left alone, because Paddle rejects changes to it.
+   */
+  async cancelSubscriptionImmediately(subscriptionId: string): Promise<void> {
+    const subscription = await this.paddle.subscriptions.get(subscriptionId);
+    if (subscription.status === 'canceled') return;
+
+    await this.paddle.subscriptions.cancel(subscriptionId, {
+      effectiveFrom: 'immediately',
+    });
+  }
+
   getWebhooksHelper() {
     return this.paddle.webhooks;
   }

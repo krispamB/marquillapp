@@ -26,4 +26,33 @@ describe('PaddleClient', () => {
       expect(mocks.next).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('cancelSubscriptionImmediately', () => {
+    const makeSubscriptionsClient = (status: string) => {
+      const get = jest.fn().mockResolvedValue({ id: 'sub_123', status });
+      const cancel = jest.fn().mockResolvedValue({});
+      const client = Object.create(PaddleClient.prototype) as PaddleClient;
+      Object.assign(client, { paddle: { subscriptions: { get, cancel } } });
+      return { client, mocks: { get, cancel } };
+    };
+
+    it('should cancel effective immediately when the subscription is active', async () => {
+      const { client, mocks } = makeSubscriptionsClient('active');
+
+      await client.cancelSubscriptionImmediately('sub_123');
+
+      expect(mocks.cancel).toHaveBeenCalledWith('sub_123', {
+        effectiveFrom: 'immediately',
+      });
+    });
+
+    it('should not call cancel when Paddle already canceled the subscription', async () => {
+      const { client, mocks } = makeSubscriptionsClient('canceled');
+
+      await client.cancelSubscriptionImmediately('sub_123');
+
+      expect(mocks.get).toHaveBeenCalledWith('sub_123');
+      expect(mocks.cancel).not.toHaveBeenCalled();
+    });
+  });
 });

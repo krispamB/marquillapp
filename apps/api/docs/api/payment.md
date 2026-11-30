@@ -154,3 +154,29 @@ Response:
 
 Artifact count keys are always present and use `0` when the cycle contains no
 artifact of that type.
+
+## Paddle webhooks
+
+`POST /api/v1/payment/webhooks/paddle` is called by Paddle, not by the web app.
+It needs no Clerk session; it verifies the `paddle-signature` header with
+`PADDLE_WEBHOOK_SECRET` and ignores an event ID it has already processed in the
+last 48 hours. A failed event answers with an error, so Paddle retries it.
+
+| Event | What the API does |
+| --- | --- |
+| `subscription.created`, `.activated`, `.updated`, `.canceled`, `.paused`, `.resumed`, `.past_due` | Upserts the user's subscription (found through the transaction's `customData.userId`). |
+| `transaction.completed` | Records the Paddle customer for the user. |
+| `adjustment.created`, `adjustment.updated` | On an approved **full** refund of a subscription charge, cancels that subscription in Paddle effective immediately and marks it `canceled`, so the user drops to the default tier and is not charged again. |
+
+Every other event type is acknowledged and ignored.
+
+Refunds are issued in the Paddle dashboard (see the refund policy on the landing
+site). Paddle sends an auto-approved refund only as `adjustment.created`, and a
+refund it reviews first as `adjustment.updated` once approved, so both events are
+handled. Pending, rejected, and partial refunds, credits, and chargebacks change
+nothing. Adjustments carry no `customData`, so the subscription is matched by its
+Paddle subscription ID; a refund for a one-off charge or an unknown subscription
+is logged and acknowledged.
+
+The Paddle notification destination must have `adjustment.created` and
+`adjustment.updated` enabled, alongside the subscription and transaction events.

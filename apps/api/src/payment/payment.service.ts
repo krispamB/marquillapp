@@ -11,7 +11,11 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { ConfigService } from '@nestjs/config';
 import { Model, Types } from 'mongoose';
-import { ApiError, type Transaction } from '@paddle/paddle-node-sdk';
+import {
+  ApiError,
+  type AdjustmentNotification,
+  type Transaction,
+} from '@paddle/paddle-node-sdk';
 import {
   BillingInterval,
   BillingCustomer,
@@ -135,7 +139,8 @@ export class PaymentService {
       return { processed: false, duplicate: true, eventId };
     }
 
-    if (!this.isSubscriptionEvent(eventType)) {
+    const isAdjustment = this.isAdjustmentEvent(eventType);
+    if (!isAdjustment && !this.isSubscriptionEvent(eventType)) {
       this.logger.warn(
         `Ignoring unhandled Paddle event type: ${eventType} (${eventId})`,
       );
@@ -143,7 +148,12 @@ export class PaymentService {
     }
 
     try {
-      await this.syncSubscriptionFromEvent(event.data, eventType);
+      if (isAdjustment) {
+        const { data } = event as { data: AdjustmentNotification };
+        await this.endSubscriptionForApprovedRefund(data, eventId);
+      } else {
+        await this.syncSubscriptionFromEvent(event.data, eventType);
+      }
       return { processed: true, duplicate: false, eventId };
     } catch (error) {
       // Remove dedup key so Paddle's retries can still succeed
@@ -344,6 +354,61 @@ export class PaymentService {
       'subscription.past_due',
       'transaction.completed',
     ].includes(eventType);
+  }
+
+  private isAdjustmentEvent(eventType: string): boolean {
+    return ['adjustment.created', 'adjustment.updated'].includes(eventType);
+  }
+
+  /**
+   * A full refund ends the subscription at once, so the customer loses the paid
+   * tier and isn't charged again. Paddle sends approved refunds either as
+   * `adjustment.created` (auto-approved) or as `adjustment.updated` (approved
+   * after review). Partial refunds are goodwill gestures and keep the plan.
+   * Adjustments carry no customData, so the user is found by subscription ID.
+   */
+  private async endSubscriptionForApprovedRefund(
+    adjustment: Pick<
+      AdjustmentNotification,
+      'id' | 'action' | 'type' | 'status' | 'subscriptionId'
+    >,
+    eventId: string,
+  ) {
+    if (
+      adjustment.action !== 'refund' ||
+      adjustment.status !== 'approved' ||
+      adjustment.type !== 'full'
+    ) {
+      return;
+    }
+
+    const paddleSubscriptionId = adjustment.subscriptionId;
+    if (!paddleSubscriptionId) {
+      this.logger.warn(
+        `Refund ${adjustment.id} has no subscription; nothing to cancel (${eventId})`,
+      );
+      return;
+    }
+
+    const subscription = await this.subscriptionModel
+      .findOne({ paddleSubscriptionId })
+      .lean();
+    if (!subscription) {
+      this.logger.warn(
+        `Refund ${adjustment.id} names unknown subscription ${paddleSubscriptionId} (${eventId})`,
+      );
+      return;
+    }
+
+    await this.paddleClient.cancelSubscriptionImmediately(paddleSubscriptionId);
+    await this.subscriptionModel.findOneAndUpdate(
+      { paddleSubscriptionId },
+      { status: SubscriptionStatus.CANCELED, cancelAtPeriodEnd: false },
+      { new: true },
+    );
+    this.logger.log(
+      `Canceled subscription ${paddleSubscriptionId} after refund ${adjustment.id} (${eventId})`,
+    );
   }
 
   private async syncSubscriptionFromEvent(data: any, eventType: string) {
