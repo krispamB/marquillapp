@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatMonth, liveBoard, nextBoard, publishedChangelog } from '@marquill/product';
+import { liveBoard, nextBoard, publishedChangelog } from '@marquill/product';
 
 export function Icon({ paths, size = 20 }: { paths: string[]; size?: number }) {
   return (
@@ -34,8 +34,17 @@ export function MarkCursor() {
 
 /** Small monospace "_ section" eyebrow used across sections. */
 export function Eyebrow({ children }: { children: ReactNode }) {
-  return <span className="ff-mono text-[12px] text-ink-400">{children}</span>;
+  return <span className="ff-mono text-[12.5px] text-ink-500">{children}</span>;
 }
+
+/** Shared section frame: one canvas, hairline divider, generous vertical rhythm. */
+export const SECTION = 'perf-section border-t border-line bg-canvas px-5 py-16 sm:px-6 sm:py-24 lg:px-16 lg:py-[112px]';
+
+/** Section heading (h2) scale. */
+export const H2 = 'text-[32px] font-bold leading-[1.04] tracking-[-0.04em] text-ink-900 text-balance sm:text-[44px] lg:text-[52px] lg:leading-[1.02]';
+
+/** Section intro paragraph under an h2. */
+export const LEDE = 'text-[16px] leading-[1.55] text-ink-500 text-pretty sm:text-[18px]';
 
 /* ------------------------------------------------------------
    Status language, used everywhere the page talks about the beta:
@@ -82,13 +91,19 @@ export function BetaBadge({ children = 'Public beta' }: { children?: ReactNode }
    (packages/product); edit features there, not here.
    ------------------------------------------------------------ */
 export type { BoardItem } from '@marquill/product';
-export type Shipment = { date: string; title: string; body: string };
+export type Shipment = { date: string; isoDate: string; title: string; body: string };
+
+/** "2026-11-06" → "Nov 6, 2026", in UTC so the static build doesn't shift the day. */
+function formatDay(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
 
 export const liveNow = liveBoard();
 export const shippingNext = nextBoard();
 
-export const changelog: Shipment[] = publishedChangelog(5).map((entry) => ({
-  date: formatMonth(entry.date),
+export const changelog: Shipment[] = publishedChangelog(6).map((entry) => ({
+  date: formatDay(entry.date),
+  isoDate: entry.date,
   title: entry.title,
   body: entry.body,
 }));
@@ -113,6 +128,18 @@ export const designSystems: DesignSystem[] = [
 /* ------------------------------------------------------------
    Plans. Must match apps/api/src/scripts/tier-seeds.ts.
    ------------------------------------------------------------ */
+export type PlanLimits = {
+  /** AI credits per month, as displayed. */
+  credits: string;
+  /** Free plan credits are shared across features. */
+  sharedCredits?: boolean;
+  research: boolean;
+  accounts: number;
+  /** Scheduled posts at a time; 'Unlimited' for no cap. */
+  scheduled: number | 'Unlimited';
+  storage: string;
+};
+
 export type Plan = {
   name: string;
   price: string;
@@ -120,18 +147,32 @@ export type Plan = {
   blurb: string;
   cta: string;
   popular: boolean;
+  limits: PlanLimits;
   features: string[];
 };
 
 /** Label for the highlighted plan. There is no usage data in beta, so it is a recommendation, not a ranking. */
 export const highlightLabel = 'Best for daily posting';
 
-export const plans: Plan[] = [
-  { name: 'Free', price: '$0', period: '', blurb: 'Try Mark on one account. No card needed.', cta: 'Start free', popular: false, features: ['120 shared AI credits/month', '1 connected account', '1 scheduled post', '50 MB storage'] },
-  { name: 'Starter', price: '$9.99', period: '/mo', blurb: 'Adds research, for a post or two a week.', cta: 'Choose Starter', popular: false, features: ['2,000 AI credits/month', 'AI research', '1 connected account', '5 scheduled posts', '200 MB storage'] },
-  { name: 'Creator', price: '$19.99', period: '/mo', blurb: 'Enough credits to post most days.', cta: 'Choose Creator', popular: true, features: ['10,000 AI credits/month', 'AI research', '1 connected account', '15 scheduled posts', '500 MB storage'] },
-  { name: 'Pro Writer', price: '$29.99', period: '/mo', blurb: 'Five accounts, for ghostwriters with clients.', cta: 'Choose Pro Writer', popular: false, features: ['30,000 AI credits/month', 'AI research', '5 connected accounts', 'unlimited scheduled posts', '2 GB storage'] },
+function featureList(l: PlanLimits): string[] {
+  return [
+    `${l.credits}${l.sharedCredits ? ' shared' : ''} AI credits/month`,
+    ...(l.research ? ['Web research'] : []),
+    `${l.accounts} connected account${l.accounts === 1 ? '' : 's'}`,
+    l.scheduled === 'Unlimited' ? 'Unlimited scheduled posts' : `${l.scheduled} scheduled post${l.scheduled === 1 ? '' : 's'}`,
+    `${l.storage} storage`,
+  ];
+}
+
+const PLAN_DATA: Omit<Plan, 'features'>[] = [
+  { name: 'Free', price: '$0', period: '', blurb: 'Try Mark on one account. No card needed.', cta: 'Start free', popular: false, limits: { credits: '120', sharedCredits: true, research: false, accounts: 1, scheduled: 1, storage: '50 MB' } },
+  { name: 'Starter', price: '$9.99', period: '/mo', blurb: 'Adds research, for a post or two a week.', cta: 'Get started', popular: false, limits: { credits: '2,000', research: true, accounts: 1, scheduled: 5, storage: '200 MB' } },
+  { name: 'Creator', price: '$19.99', period: '/mo', blurb: 'Enough credits to post most days.', cta: 'Get started', popular: true, limits: { credits: '10,000', research: true, accounts: 1, scheduled: 15, storage: '500 MB' } },
+  { name: 'Pro Writer', price: '$29.99', period: '/mo', blurb: 'Five accounts, for ghostwriters with clients.', cta: 'Get started', popular: false, limits: { credits: '30,000', research: true, accounts: 5, scheduled: 'Unlimited', storage: '2 GB' } },
 ];
+
+/** Plans. Limits must match apps/api/src/scripts/tier-seeds.ts. */
+export const plans: Plan[] = PLAN_DATA.map((p) => ({ ...p, features: featureList(p.limits) }));
 
 export type Faq = { q: string; a: string };
 

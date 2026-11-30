@@ -13,11 +13,11 @@ export default function Footer() {
   return (
     <footer className="border-t border-line bg-surface" role="contentinfo">
       <div className="mx-auto max-w-7xl px-5 py-14 sm:px-6 lg:px-10">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
-          <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
+          <div className="col-span-2 space-y-4 md:col-span-1">
             <MarquillLockup size={28} />
             <p className="max-w-xs text-[14px] leading-relaxed text-ink-500">
-              Mark researches your topic, makes the post, poll, or document, and publishes it on your schedule. In public beta.
+              Mark drafts LinkedIn posts, polls, and documents and publishes them on your schedule. In public beta.
             </p>
           </div>
 
@@ -45,7 +45,7 @@ export default function Footer() {
             </ul>
           </div>
 
-          <div>
+          <div className="col-span-2 md:col-span-1">
             <h3 className="mb-4 text-[13px] font-semibold text-ink-900">Contact</h3>
             <ul className="space-y-3 text-[14px] text-ink-500">
               <li>

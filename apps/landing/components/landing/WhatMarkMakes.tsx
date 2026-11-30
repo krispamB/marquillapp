@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
-import { Eyebrow, Icon } from './data';
+import { Eyebrow, H2, Icon, LEDE, SECTION } from './data';
 import DesignSystemPreview from './DesignSystemPreview';
 
 function MockFrame({ label, meta, children }: { label: string; meta: string; children: ReactNode }) {
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-[16px] border border-line bg-surface shadow-md">
       <div className="flex items-center gap-2 border-b border-line-faint px-4 py-2.5">
-        <span className="ff-mono text-[11.5px] font-medium text-ink-900">{label}</span>
-        <span className="ff-mono ml-auto min-w-0 truncate text-[11px] text-ink-400">{meta}</span>
+        <span className="ff-mono text-[12px] font-medium text-ink-900">{label}</span>
+        <span className="ff-mono ml-auto min-w-0 truncate text-[12px] text-ink-500">{meta}</span>
       </div>
       <div className="flex flex-1 flex-col">{children}</div>
     </div>
@@ -29,7 +29,7 @@ function PostMock() {
           <span className="h-9 w-9 flex-none rounded-full bg-gradient-to-br from-accent to-ink-700" aria-hidden="true" />
           <div className="leading-tight">
             <div className="text-[13.5px] font-semibold text-ink-900">Your name</div>
-            <div className="text-[11.5px] text-ink-500">Scheduled · Tue 9:00 AM</div>
+            <div className="text-[12px] text-ink-500">Scheduled · Tue 9:00 AM</div>
           </div>
         </div>
         <p className="mt-3 text-[13.5px] leading-[1.5] text-ink-800">
@@ -39,14 +39,21 @@ function PostMock() {
           Three things we cut from the first five minutes, and why the welcome email now does more work
           than the product tour…
         </p>
-        <span className="mt-3 inline-flex w-fit items-center gap-1.5 rounded-full border border-accent-line bg-accent-tint px-2.5 py-1 text-[11.5px] font-medium text-ink-700">
+        <p className="mt-2 text-[13.5px] leading-[1.5] text-ink-700">
+          1. The tour went from nine screens to three.
+          <span className="hidden sm:inline">
+            <br />
+            2. The welcome email now asks for one task.
+          </span>
+        </p>
+        <span className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-full border border-accent-line bg-accent-tint px-2.5 py-1 text-[12px] font-medium text-ink-700">
           <Icon paths={['m21 21-4.3-4.3', 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z']} size={12} />
-          Researched on the web, YouTube, and Reddit
+          Researched on the web
         </span>
       </div>
-      <div className="mt-4 grid grid-cols-4 border-t border-line-faint px-2 py-1.5 text-ink-500">
+      <div className="mt-4 grid grid-cols-4 border-t border-line-faint px-2 py-1.5 text-ink-500" aria-hidden="true">
         {SOCIAL.map((s) => (
-          <span key={s.label} className="flex items-center justify-center gap-1.5 py-1.5 text-[11.5px] font-medium">
+          <span key={s.label} className="flex items-center justify-center gap-1.5 py-1.5 text-[12px] font-medium">
             <Icon paths={s.paths} size={14} />
             <span className="md:hidden xl:inline">{s.label}</span>
           </span>
@@ -59,11 +66,11 @@ function PostMock() {
 function CarouselMock() {
   return (
     <MockFrame label="Document" meta="carousel · 6 slides · PDF">
-      <div className="flex flex-1 flex-col items-center justify-center bg-canvas-sub px-6 py-5">
-        <div className="relative w-[78%] max-w-[240px]">
-          <div className="absolute inset-0 translate-x-[14px] translate-y-[6px] rotate-[4deg] rounded-[6px] bg-[#e0352b] opacity-90 shadow-md" aria-hidden="true" />
-          <div className="absolute inset-0 translate-x-[7px] translate-y-[3px] rotate-[2deg] rounded-[6px] bg-[#efe9dc] shadow-md" aria-hidden="true" />
-          <DesignSystemPreview id="broadside" className="relative rounded-[6px] shadow-lg" />
+      <div className="flex flex-1 flex-col items-center justify-center bg-canvas-sub px-6 py-4 sm:py-5">
+        <div className="relative w-[46%] max-w-[150px] sm:w-[58%] sm:max-w-[180px]">
+          <div className="absolute inset-0 translate-x-[14px] translate-y-[6px] rotate-[4deg] rounded-[6px] bg-[#f4f6fb] opacity-90 shadow-md" aria-hidden="true" />
+          <div className="absolute inset-0 translate-x-[7px] translate-y-[3px] rotate-[2deg] rounded-[6px] bg-[#1b3c72] shadow-md" aria-hidden="true" />
+          <DesignSystemPreview id="schematic" className="relative rounded-[6px] shadow-lg" />
         </div>
         <div className="mt-4 flex items-center gap-1.5" aria-hidden="true">
           {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -71,8 +78,8 @@ function CarouselMock() {
           ))}
         </div>
       </div>
-      <div className="flex items-center justify-between border-t border-line-faint px-4 py-2.5 text-[11.5px] text-ink-500">
-        <span>Design System: Broadside</span>
+      <div className="flex items-center justify-between border-t border-line-faint px-4 py-2.5 text-[12px] text-ink-500">
+        <span>Design System: Schematic</span>
         <span className="ff-mono">1 / 6</span>
       </div>
     </MockFrame>
@@ -88,7 +95,7 @@ function PollMock() {
         <p className="text-[14.5px] font-semibold leading-[1.35] tracking-[-0.01em] text-ink-900">
           What slows down your LinkedIn posting the most?
         </p>
-        <p className="mt-1 text-[11.5px] text-ink-500">You can see how people vote</p>
+        <p className="mt-1 text-[12px] text-ink-500">Runs for 1 week</p>
         <ul className="mt-4 flex flex-col gap-2">
           {POLL_OPTIONS.map((opt) => (
             <li
@@ -100,7 +107,7 @@ function PollMock() {
           ))}
         </ul>
       </div>
-      <div className="flex items-center gap-2 border-t border-line-faint px-4 py-2.5 text-[11.5px] text-ink-500">
+      <div className="flex items-center gap-2 border-t border-line-faint px-4 py-2.5 text-[12px] text-ink-500">
         <span className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] bg-[#0a66c2] text-[8px] font-bold text-white" aria-hidden="true">in</span>
         Ready to schedule
       </div>
@@ -112,16 +119,16 @@ const ITEMS = [
   {
     kind: 'Post',
     title: 'Posts with a point of view',
-    body: 'Mark reads the top videos and threads on your topic before he writes, so the draft brings specifics instead of filler. Research is on every paid plan.',
+    body: 'On paid plans, Mark searches the web before he writes, so the draft brings specifics instead of filler.',
     mock: <PostMock />,
-    alt: 'Example LinkedIn post drafted by Mark, scheduled for Tuesday at 9 AM, with a note that it was researched on the web, YouTube, and Reddit.',
+    alt: 'Example LinkedIn post drafted by Mark, scheduled for Tuesday at 9 AM, with a note that it was researched on the web.',
   },
   {
     kind: 'Document',
     title: 'Carousels that look designed',
     body: 'Mark lays out a multi-slide carousel or a one-pager in the Design System you pick and exports a PDF that LinkedIn shows as a document. He can also turn a post you already wrote into one.',
     mock: <CarouselMock />,
-    alt: 'Example six-slide carousel in the Broadside Design System: a cobalt slab with condensed capitals and red rules on newsprint.',
+    alt: 'Example six-slide carousel in the Schematic Design System: a drafting grid on deep blue with numbered callouts, titled How the publishing queue works.',
   },
   {
     kind: 'Poll',
@@ -134,27 +141,25 @@ const ITEMS = [
 
 export default function WhatMarkMakes() {
   return (
-    <section id="what-mark-makes" className="perf-section border-t border-line bg-surface px-5 py-16 sm:px-6 sm:py-20 lg:px-16 lg:py-[72px]">
-      <div className="mx-auto max-w-[660px] text-center">
+    <section id="what-mark-makes" className={SECTION}>
+      <div className="mx-auto max-w-[720px] text-center">
         <Eyebrow>_ what mark makes</Eyebrow>
-        <h2 className="mt-3 text-[28px] font-bold leading-[1.05] tracking-[-0.03em] text-ink-900 sm:text-[36px] lg:text-[40px]">
-          Posts, polls, and documents.
-        </h2>
-        <p className="mt-3.5 text-[16px] leading-[1.5] text-ink-500 sm:text-[17px]">
+        <h2 className={`mt-4 ${H2}`}>Posts, polls, and documents.</h2>
+        <p className={`mx-auto mt-4 max-w-[560px] ${LEDE}`}>
           Describe what you want, or pick a type. You get a draft to refine, schedule, or throw away.
         </p>
       </div>
 
-      <div className="mx-auto mt-11 grid max-w-[1100px] gap-8 md:grid-cols-3 md:gap-5">
+      {/* Subgrid rows keep the three frames the same height and the captions aligned. */}
+      <div className="mx-auto mt-10 grid max-w-[1100px] gap-10 md:grid-cols-3 md:grid-rows-[auto_auto] md:gap-x-5 md:gap-y-0 lg:mt-16">
         {ITEMS.map((item) => (
-          <article key={item.kind} className="flex flex-col">
-            <div role="img" aria-label={item.alt} className="h-[400px]">
+          <article key={item.kind} className="flex flex-col md:row-span-2 md:grid md:grid-rows-subgrid">
+            <div role="img" aria-label={item.alt}>
               {item.mock}
             </div>
-            <div className="mt-5 px-1">
-              <span className="ff-mono text-[12px] font-medium text-accent">{item.kind}</span>
-              <h3 className="mt-1 text-[19px] font-semibold tracking-[-0.015em] text-ink-900">{item.title}</h3>
-              <p className="mt-2 text-[14.5px] leading-[1.55] text-ink-500">{item.body}</p>
+            <div className="mt-4 px-1 md:mt-5">
+              <h3 className="text-[19px] font-semibold tracking-[-0.015em] text-ink-900">{item.title}</h3>
+              <p className="mt-2 text-[15px] leading-[1.55] text-ink-500">{item.body}</p>
             </div>
           </article>
         ))}

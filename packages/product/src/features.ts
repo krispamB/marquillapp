@@ -174,7 +174,7 @@ export const features: Feature[] = [
     area: 'research',
     status: 'live',
     summary: 'An optional RESEARCH step before generation: the agent runs Tavily web searches and the findings feed the draft. Each search is metered.',
-    public: { title: 'Research', body: 'Mark searches the web on your topic before he writes.' },
+    public: { title: 'Web research', body: 'On paid plans, Mark searches the web on your topic before he writes.' },
     board: true,
     plans: ['Starter', 'Creator', 'Pro Writer'],
     since: '2026-08-06',

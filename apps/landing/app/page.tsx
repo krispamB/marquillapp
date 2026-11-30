@@ -75,10 +75,10 @@ export default function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <Hero appUrl={appUrl} />
-      <StatusBoard />
       <WhatMarkMakes />
       <DesignSystems />
       <OneWorkspace />
+      <StatusBoard />
       <Changelog />
       <Pricing appUrl={appUrl} />
       <ClosingCta appUrl={appUrl} />
