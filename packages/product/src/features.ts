@@ -351,8 +351,9 @@ export const features: Feature[] = [
     name: 'Billing page',
     area: 'billing',
     status: 'live',
-    summary: 'The /billing page shows the current plan, usage against limits, and invoices, and cancels a subscription. On phones it is reachable from the Plan & billing card in Settings.',
+    summary: 'The /billing page shows the current plan, usage against limits, and invoices. On phones it is reachable from the Plan & billing card in Settings.',
     since: '2026-03-07',
+    notes: ['The API can cancel a subscription (POST /payment/cancel), but no page calls it, so customers cannot cancel from the app yet.'],
   },
   {
     id: 'invoice-download',
