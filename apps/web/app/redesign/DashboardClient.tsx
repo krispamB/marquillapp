@@ -14,6 +14,7 @@ import {
 import RedesignShell, { WORKSPACE_SELECTOR_VALUE } from "./Shell";
 import MarquillMark from "../../components/brand/MarquillMark";
 import LinkedInConnectButton from "./LinkedInConnectButton";
+import AnalyticsComingSoon from "./AnalyticsComingSoon";
 import { API_BASE, readApi } from "./api";
 import {
   enrichDashboardPost,
@@ -361,6 +362,8 @@ export default function DashboardRedesignClient({
               <span className="mq-stat-note">Open Posts to retry</span>
             </div>
           </section>
+
+          <AnalyticsComingSoon />
 
           <section className="mq-two-column">
             <div className="mq-card mq-list-card">
