@@ -882,7 +882,7 @@ html[data-theme="dark"] .mq-studio-refine-submit:disabled { background: var(--ca
 /* Run row, claude.ai-style: a muted label that shimmers while Mark works, a chevron, then the credits.
    Low contrast and slow (2s ease-in-out) so it never competes with the answer streaming below it. */
 .mq-studio-thinking { min-width: 0; }
-.mq-studio-thinking-toggle { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; padding: 3px 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--ink-500); font: 400 var(--fs-sm)/1.4 var(--font-inter); text-align: left; cursor: pointer; transition: color .2s ease; }
+.mq-studio-thinking-toggle { display: inline-flex; max-width: 100%; min-height: var(--ctl-sm); align-items: center; gap: 6px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--ink-500); font: 400 var(--fs-sm)/1.4 var(--font-inter); text-align: left; cursor: pointer; transition: color .2s ease; }
 .mq-studio-thinking-toggle:hover { color: var(--ink-700); }
 .mq-studio-thinking-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mq-studio-thinking-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -890,25 +890,26 @@ html[data-theme="dark"] .mq-studio-refine-submit:disabled { background: var(--ca
 .mq-studio-thinking.is-failed .mq-studio-thinking-label { color: var(--neg); }
 .mq-studio-thinking-chevron { flex: none; color: var(--ink-400); transform: rotate(-90deg); transition: transform .2s ease; }
 .mq-studio-thinking.is-expanded .mq-studio-thinking-chevron { transform: rotate(0deg); }
-.mq-studio-thinking-meta { flex: none; margin-left: 4px; color: var(--ink-400); font: 400 var(--fs-2xs)/1 var(--font-inter); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mq-studio-thinking-meta { flex: none; margin-left: 4px; color: var(--ink-500); font: 400 var(--fs-2xs)/1 var(--font-inter); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mq-studio-thinking-panel { margin: 4px 0 8px 1px; padding-left: 12px; border-left: 1px solid var(--line); }
 .mq-studio-thinking-panel[hidden] { display: none; }
 .mq-studio-thinking-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--ink-500); font-size: var(--fs-xs); line-height: 1.5; }
 .mq-studio-thinking-note .lucide-refresh-cw { flex: none; animation: mq-studio-spin 2s linear infinite; }
 @keyframes mq-thinking-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .mq-studio-thinking.is-running .mq-studio-thinking-label { background: none; color: var(--ink-500); animation: none; }
-  .mq-studio-thinking-chevron, .mq-studio-thinking-toggle { transition: none; }
-}
 .mq-studio-run-steps { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
 .mq-studio-run-steps li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; color: var(--ink-500); }
 .mq-studio-step-icon { display: inline-flex; height: 18px; align-items: center; justify-content: center; color: var(--ink-400); }
 .mq-studio-run-steps li > span:last-child { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .mq-studio-run-steps strong { color: currentColor; font-size: var(--fs-xs); font-weight: 400; line-height: 18px; }
-.mq-studio-run-steps small { color: var(--ink-400); font-size: var(--fs-2xs); line-height: 1.35; }
+.mq-studio-run-steps small { color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.35; }
 .mq-studio-run-steps li.is-active, .mq-studio-run-steps li.is-retrying { color: var(--ink-700); }
 .mq-studio-run-steps li.is-active .mq-studio-step-icon .lucide-loader-circle, .mq-studio-run-steps li.is-retrying .mq-studio-step-icon .lucide-loader-circle { animation: mq-studio-spin 1.6s linear infinite; }
 .mq-studio-run-steps li.is-failed .mq-studio-step-icon { color: var(--neg); }
+@media (prefers-reduced-motion: reduce) {
+  .mq-studio-thinking.is-running .mq-studio-thinking-label { background: none; color: var(--ink-500); animation: none; }
+  .mq-studio-thinking-chevron, .mq-studio-thinking-toggle { transition: none; }
+  .mq-studio-thinking-note .lucide-refresh-cw, .mq-studio-run-steps li.is-active .mq-studio-step-icon .lucide-loader-circle, .mq-studio-run-steps li.is-retrying .mq-studio-step-icon .lucide-loader-circle { animation: none; }
+}
 .mq-studio-run-failure { margin-top: 11px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--neg) 25%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--neg) 6%, var(--surface)); }
 .mq-studio-run-failure p { margin: 0; color: var(--ink-700); font-size: var(--fs-xs); line-height: 1.5; }
 .mq-studio-run-failure a { display: inline-flex; align-items: center; gap: 5px; margin-top: 9px; color: var(--neg); font-size: var(--fs-2xs); font-weight: 600; text-decoration: none; }

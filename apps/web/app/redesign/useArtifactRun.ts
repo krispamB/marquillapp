@@ -129,6 +129,12 @@ export function useArtifactRun({
     ts: number;
   } | null>(null);
   const sourcesFoundRef = useRef<number | undefined>(undefined);
+  /**
+   * A live run emits step or usage events between `run.started` and its end.
+   * The snapshot the server sends once the stream has expired does not, and
+   * stamps both of its events with the reconnect time, so its gap is no duration.
+   */
+  const sawRunActivityRef = useRef(false);
   const summaryRef = useRef<RunSummary | undefined>(undefined);
 
   const loadCompletedVersion = useCallback(async (
@@ -182,6 +188,7 @@ export function useArtifactRun({
     terminalRef.current = false;
     startedRef.current = null;
     sourcesFoundRef.current = undefined;
+    sawRunActivityRef.current = false;
     summaryRef.current = undefined;
     setRun({ status: "connecting", kind, type, steps: [], credits: 0 });
   }, []);
@@ -218,6 +225,7 @@ export function useArtifactRun({
     terminalRef.current = false;
     startedRef.current = null;
     sourcesFoundRef.current = undefined;
+    sawRunActivityRef.current = false;
     summaryRef.current = undefined;
     const events = new EventSource(
       `${API_BASE}/runs/${encodeURIComponent(runId)}/events`,
@@ -250,6 +258,7 @@ export function useArtifactRun({
       onType(data.type);
       startedRef.current = { kind: data.kind, type: data.type, steps: data.steps, ts: data.ts };
       sourcesFoundRef.current = undefined;
+      sawRunActivityRef.current = false;
       runCreditsRef.current = 0;
       setRun({
         status: "running",
@@ -263,6 +272,7 @@ export function useArtifactRun({
     const onStepStarted = (event: Event) => {
       const data = accept<RunStepEvent>(event as MessageEvent<string>);
       if (!data) return;
+      sawRunActivityRef.current = true;
       setRun((current) => current ? {
         ...current,
         status: "running",
@@ -273,6 +283,7 @@ export function useArtifactRun({
     const onStepCompleted = (event: Event) => {
       const data = accept<RunStepEvent>(event as MessageEvent<string>);
       if (!data) return;
+      sawRunActivityRef.current = true;
       setRun((current) => current ? {
         ...current,
         steps: updateStep(current.steps, data.step, { status: "completed", message: undefined }),
@@ -281,6 +292,7 @@ export function useArtifactRun({
 
     const onStepProgress = (event: Event) => {
       const data = accept<RunProgressEvent>(event as MessageEvent<string>);
+      if (data) sawRunActivityRef.current = true;
       if (data?.step === "RESEARCH" && typeof data.sourcesFound === "number") {
         sourcesFoundRef.current = data.sourcesFound;
         setRun((current) => current ? { ...current, sourcesFound: data.sourcesFound } : current);
@@ -297,6 +309,7 @@ export function useArtifactRun({
     const onUsage = (event: Event) => {
       const data = accept<RunUsageEvent>(event as MessageEvent<string>);
       if (!data) return;
+      sawRunActivityRef.current = true;
       runCreditsRef.current = data.totalCredits;
       setRun((current) => current ? { ...current, credits: data.totalCredits } : current);
     };
@@ -321,7 +334,7 @@ export function useArtifactRun({
       terminalRef.current = true;
       events.close();
       const started = startedRef.current;
-      const durationMs = started ? data.ts - started.ts : undefined;
+      const durationMs = started && sawRunActivityRef.current ? data.ts - started.ts : undefined;
       void loadCompletedVersion(
         data.version,
         inlineResultOf(data, started, artifactIdRef.current),

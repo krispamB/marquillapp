@@ -112,12 +112,12 @@ function ThinkingRow({
         aria-controls={panelId}
         onClick={onToggle}
       >
-        <span className="mq-studio-thinking-label" aria-live={state === "done" ? undefined : "polite"}>
-          {label}
-        </span>
+        <span className="mq-studio-thinking-label">{label}</span>
         <ChevronDown className="mq-studio-thinking-chevron" size={14} aria-hidden="true" />
         {meta ? <small className="mq-studio-thinking-meta">{meta}</small> : null}
       </button>
+      {/* A sibling status region, so step changes are announced rather than folded into the button's name. */}
+      {state === "done" ? null : <span className="sr-only" role="status">{label}</span>}
       <div id={panelId} className="mq-studio-thinking-panel" hidden={!expanded}>
         {children}
       </div>

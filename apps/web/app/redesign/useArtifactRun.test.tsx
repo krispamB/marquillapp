@@ -150,6 +150,22 @@ describe("useArtifactRun", () => {
     }]);
   });
 
+  test("leaves the duration out of an expired-stream snapshot, whose timestamps are the reconnect time", async () => {
+    const summaries: Array<{ durationMs?: number } | undefined> = [];
+    const harness = renderArtifactRun({
+      onArtifactReady: async (_version, _credits, _inline, summary) => { summaries.push(summary); },
+    });
+    const stream = harness.stream()!;
+
+    await act(async () => {
+      stream.emit("run.started", { ...started, ts: 50_000 });
+      stream.emit("run.completed", { seq: 2, ts: 50_001, artifactId: "artifact-1", version: 1 });
+    });
+
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]?.durationMs).toBeUndefined();
+  });
+
   test("closes the stream and reports the failure on run.failed", () => {
     const harness = renderArtifactRun();
     const stream = harness.stream()!;
