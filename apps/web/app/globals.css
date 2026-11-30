@@ -1842,7 +1842,7 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
 .mq-artifact-picker-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink-800); font: inherit; }
 .mq-artifact-picker-warning { margin: 0 22px 12px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--warn-ink) 24%, transparent); border-radius: var(--r-md); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-2xs); }
 .mq-artifact-picker-results { display: flex; min-height: 250px; flex: 1; flex-direction: column; gap: 6px; overflow-y: auto; padding: 4px var(--gutter) 16px; }
-.mq-artifact-pick-row { display: flex; width: 100%; min-height: 56px; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: inherit; text-align: left; cursor: pointer; }
+.mq-artifact-pick-row { display: flex; width: 100%; min-height: 56px; flex-shrink: 0; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: inherit; text-align: left; cursor: pointer; }
 .mq-artifact-pick-row:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-2); }
 .mq-artifact-pick-row:disabled { cursor: not-allowed; opacity: .45; }
 .mq-artifact-pick-icon { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border-radius: var(--r-md); background: var(--artifact-post-bg); color: var(--artifact-post-ink); }
@@ -1860,7 +1860,7 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
 .mq-artifact-picker-empty p { margin: 5px 0 17px; color: var(--ink-500); font-size: var(--fs-xs); }
 .mq-artifact-picker > footer { display: flex; min-height: 54px; align-items: center; justify-content: space-between; padding: 0 22px; border-top: 1px solid var(--line); color: var(--ink-500); font-size: var(--fs-2xs); }
 .mq-artifact-picker > footer > div { display: flex; gap: 5px; }
-.mq-artifact-pick-skeleton { display: grid; grid-template-columns: 42px 1fr; grid-template-rows: repeat(2, 12px); gap: 8px 12px; padding: 13px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.mq-artifact-pick-skeleton { display: grid; flex-shrink: 0; grid-template-columns: 42px 1fr; grid-template-rows: repeat(2, 12px); gap: 8px 12px; padding: 13px; border: 1px solid var(--line); border-radius: var(--r-md); }
 .mq-artifact-pick-skeleton span { border-radius: var(--r-sm); background: var(--canvas-sub); animation: mq-pulse 1.4s infinite; }
 .mq-artifact-pick-skeleton span:first-child { grid-row: span 2; height: 42px; }
 .mq-spin { animation: mq-spinner .9s linear infinite; }
