@@ -309,7 +309,10 @@ export const features: Feature[] = [
     public: { title: 'Analytics', body: 'Post performance inside Marquill. It stays switched off until the numbers are right.' },
     board: true,
     docs: ['apps/api/docs/LINKEDIN_ORGANIZATION_ANALYTICS_RESEARCH.md'],
-    notes: ['No issue yet. Open one when work starts.'],
+    notes: [
+      'Work in progress: krispamB/marquillapp#278 (not merged; waiting on LinkedIn).',
+      'Until it ships, picking a connected account on the Dashboard shows a full-page "Coming soon" state instead of the account view, and loads no account data.',
+    ],
   },
 
   /* ----------------------------------------------------------------- billing */
