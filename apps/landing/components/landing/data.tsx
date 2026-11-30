@@ -179,7 +179,7 @@ export type Faq = { q: string; a: string };
 export const faqs: Faq[] = [
   { q: 'What does public beta mean for me?', a: 'Everything on the Live now board works in the app today. Features under Shipping next are not in the app yet. You will see new features land and, now and then, a rough edge. When you hit one, tell us.' },
   { q: 'How do I report a problem or ask for a feature?', a: 'Email hello@marquill.com. Tell us what you asked Mark for and what came back.' },
-  { q: 'Can I change plans later?', a: 'Yes. Upgrades and downgrades take effect immediately, and we prorate the charge.' },
+  { q: 'Can I change plans later?', a: 'Yes. An upgrade starts right away, and you pay the difference for the rest of the month. A downgrade starts at your next renewal, so you keep your current plan until then.' },
   { q: 'What happens to my documents if I move to a smaller plan?', a: 'Nothing is deleted. Storage holds your documents and their versions. If you are over the new plan\'s storage, you can still open, download, publish, and delete everything, but you can\'t make new documents until you free up space or upgrade.' },
-  { q: 'Do you offer refunds?', a: 'First-time subscribers get a full refund within 30 days of the charge. Email hello@marquill.com and we will process it.' },
+  { q: 'Do you offer refunds?', a: 'Yes. Your first subscription comes with a 14-day money-back guarantee, as long as you have used less than 20% of your plan\'s monthly AI credits. It applies once per customer. We always refund billing mistakes. Email hello@marquill.com.' },
 ];

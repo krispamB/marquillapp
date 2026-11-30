@@ -369,7 +369,16 @@ export const features: Feature[] = [
     area: 'billing',
     status: 'building',
     summary: 'When a full refund is approved in Paddle, the subscription is canceled at once, so the customer drops to the default plan and is not charged again.',
-    docs: ['apps/api/docs/api/payment.md'],
+    docs: ['apps/api/docs/api/payment.md', 'apps/api/docs/plan-changes-design.md'],
+  },
+  {
+    id: 'plan-changes',
+    name: 'Plan changes',
+    area: 'billing',
+    status: 'building',
+    summary: 'A subscriber changes plan on /billing. An upgrade starts now and charges the difference for the rest of the month; a downgrade starts at the next renewal and can be undone until then.',
+    docs: ['apps/api/docs/plan-changes-design.md'],
+    notes: ['Until this ships, Change plan opens a new Paddle checkout, which starts a second subscription. The landing FAQ already describes the new behaviour.'],
   },
 
   /* --------------------------------------------------------------- workspace */
@@ -419,6 +428,15 @@ export const features: Feature[] = [
   },
 
   /* ------------------------------------------------------------------- ideas */
+  {
+    id: 'self-serve-refunds',
+    name: 'Self-serve refunds',
+    area: 'billing',
+    status: 'idea',
+    summary: 'A Request refund button on /billing, shown only while the customer qualifies for the 14-day money-back guarantee, that files the refund with Paddle.',
+    docs: ['apps/api/docs/plan-changes-design.md'],
+    discussed: { date: '2026-11-30', summary: 'Refunds stay by email during the beta so each one comes with a reason; build this once refunds are frequent enough to be a chore by hand.' },
+  },
   {
     id: 'notification-preferences',
     name: 'Publishing notifications',

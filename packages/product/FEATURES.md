@@ -109,7 +109,8 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
 | `storage-quotas` | Storage quotas | building |  | Each plan has a storage allowance (Free 50 MB, Starter 200 MB, Creator 500 MB, Pro Writer 2 GB) that Document Version objects count against. Over the allowance, document launches and refines are blocked; nothing is ever deleted on a downgrade. Deleted Artifacts (posts and polls too) sit in Trash for 30 days and can be restored, then a daily job purges their content. Settings shows a storage meter and Trash, and old document versions can be deleted. A nightly job reconciles every counter.<br>_The plan cards, landing FAQ, and Privacy Policy describe storage. They ship in the same release as the code, because the copy promises the Trash purge._ |  | [storage-quotas.md](../../docs/storage-quotas.md) |
-| `refund-ends-plan` | Refunds end the plan | building |  | When a full refund is approved in Paddle, the subscription is canceled at once, so the customer drops to the default plan and is not charged again. |  | [payment.md](../../apps/api/docs/api/payment.md) |
+| `refund-ends-plan` | Refunds end the plan | building |  | When a full refund is approved in Paddle, the subscription is canceled at once, so the customer drops to the default plan and is not charged again. |  | [payment.md](../../apps/api/docs/api/payment.md), [plan-changes-design.md](../../apps/api/docs/plan-changes-design.md) |
+| `plan-changes` | Plan changes | building |  | A subscriber changes plan on /billing. An upgrade starts now and charges the difference for the rest of the month; a downgrade starts at the next renewal and can be undone until then.<br>_Until this ships, Change plan opens a new Paddle checkout, which starts a second subscription. The landing FAQ already describes the new behaviour._ |  | [plan-changes-design.md](../../apps/api/docs/plan-changes-design.md) |
 
 ### Workspace
 
@@ -143,6 +144,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
+| `self-serve-refunds` | Self-serve refunds | idea | 2026-11-30 | A Request refund button on /billing, shown only while the customer qualifies for the 14-day money-back guarantee, that files the refund with Paddle.<br>_Discussed: Refunds stay by email during the beta so each one comes with a reason; build this once refunds are frequent enough to be a chore by hand._ |  | [plan-changes-design.md](../../apps/api/docs/plan-changes-design.md) |
 | `paypal` | PayPal subscriptions | idea | 2026-02-06 | Pay for a plan with PayPal, behind a payment provider abstraction.<br>_Discussed: Opened as issues._ |  | #90, #91 |
 
 ### Workspace
