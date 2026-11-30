@@ -143,6 +143,8 @@ Response:
       "id": "txn_01h8z9k2m4n6p8q0r1s2t3u4v5",
       "plan": "Pro",
       "amount": "2900",
+      "subtotal": "2700",
+      "tax": "200",
       "currency": "USD",
       "status": "completed",
       "date": "2026-10-01T00:00:00.000Z",
@@ -152,9 +154,16 @@ Response:
 }
 ```
 
-- `amount` is a string in the currency's lowest unit, so `"2900"` USD is $29.00.
-  JPY, KRW, VND, and CLP have no minor unit, so `"1200"` JPY is ¥1,200. It and
-  `plan` can be `null`.
+- `amount` is the grand total charged (Paddle's `details.totals.grand_total`),
+  as a string in the currency's lowest unit, so `"2900"` USD is $29.00. JPY,
+  KRW, VND, and CLP have no minor unit, so `"1200"` JPY is ¥1,200.
+- `subtotal` is the price before discount and tax (`details.totals.subtotal`),
+  in the same unit. Plan prices exclude tax.
+- `tax` is the tax included in `amount` (`details.totals.grand_total_tax`), so
+  "incl. tax" labels stay true when credit paid part of the charge. Without a
+  discount or credit, `amount` is `subtotal + tax`; a discount or credit makes
+  `amount` lower. `tax` is `"0"` where no tax applies.
+- `amount`, `subtotal`, `tax`, and `plan` can be `null`.
 - `status` is `billed`, `paid`, `completed`, `past_due`, or `canceled`.
 - `503` means Paddle could not be reached or refused the request. It does not
   mean the caller has no invoices.

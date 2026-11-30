@@ -381,6 +381,17 @@ export const features: Feature[] = [
     docs: ['apps/api/docs/plan-changes-design.md'],
     notes: ['The billing page uses the plan-change API. Initial subscriptions still start in Paddle checkout.'],
   },
+  {
+    id: 'tax-exclusive-pricing',
+    name: 'Prices before tax',
+    area: 'billing',
+    status: 'building',
+    summary: 'Plan prices ($9.99 / $19.99 / $29.99) are before tax, and Paddle adds the tax for the customer\'s location on top (tax_mode external on the three monthly prices; existing subscribers move too). The landing pricing cards show Paddle.js PricePreview\'s tax estimate for the visitor\'s IP location, or "+ tax" when it has none; the inline checkout shows plan, subtotal, tax, total due today, and the recurring price from Paddle\'s checkout events; /billing labels prices "+ tax", and payment history shows each charge\'s tax from the invoice list\'s new subtotal and tax fields.',
+    docs: ['apps/api/docs/paddle-tax-exclusive-pricing-research.md', 'apps/api/docs/api/payment.md'],
+    notes: [
+      'Goes live only once the three Paddle prices are switched to tax_mode external in the production dashboard and the landing has the NEXT_PUBLIC_PADDLE_PRICE_* variables. Switch the prices before deploying: until then Paddle still takes tax out of the price, so the "+ tax" labels would be wrong.',
+    ],
+  },
 
   /* --------------------------------------------------------------- workspace */
   {

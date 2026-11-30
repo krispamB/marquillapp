@@ -211,7 +211,7 @@ export default function BillingRedesignClient({
       {checkoutConfirmation === "timed-out" ? <div className="mq-alert">Payment received. Your new plan is taking longer than usual to activate; refresh this page in a minute.</div> : null}
 
       <section className="mq-billing-top">
-        <div className="mq-plan-card"><div className="mq-plan-card-header"><span className="mq-mono">Current plan</span><span className="mq-active-badge">Active</span></div><div className="mq-plan-name">{planName}<span>{activeTier?.monthlyPrice ? `$${activeTier.monthlyPrice} / mo` : ""}</span></div><p>{activeTier?.metadata?.description ?? "Your current Marquill plan and publishing limits."}</p><div className="mq-plan-actions"><a href="#change-plan" className="mq-light-button">Change plan</a><button type="button" className="mq-dark-outline-button" disabled title="Payment-management endpoint is not connected"><CreditCard size={14} /> Manage payment</button></div></div>
+        <div className="mq-plan-card"><div className="mq-plan-card-header"><span className="mq-mono">Current plan</span><span className="mq-active-badge">Active</span></div><div className="mq-plan-name">{planName}<span>{activeTier?.monthlyPrice ? `$${activeTier.monthlyPrice} / mo + tax` : ""}</span></div><p>{activeTier?.metadata?.description ?? "Your current Marquill plan and publishing limits."}</p><div className="mq-plan-actions"><a href="#change-plan" className="mq-light-button">Change plan</a><button type="button" className="mq-dark-outline-button" disabled title="Payment-management endpoint is not connected"><CreditCard size={14} /> Manage payment</button></div></div>
         <div className="mq-card mq-usage-card mq-billing-usage-card">
           <div className="mq-usage-heading">
             <span className="mq-title">Credit balance</span>
@@ -320,7 +320,7 @@ export default function BillingRedesignClient({
                     <span className="mq-current-badge">Starts {formatBillingDate(pendingDowngrade.effectiveAt)}</span>
                   ) : null}
                 </div>
-                <div className="mq-tier-price">${tier.monthlyPrice}<small>/mo</small></div>
+                <div className="mq-tier-price">${tier.monthlyPrice}<small>/mo + tax</small></div>
                 <p>{tier.metadata?.description ?? "Marquill essentials."}</p>
                 <ul>{features.slice(0, 4).map((feature) => <li key={feature}><Check size={14} />{feature}</li>)}</ul>
                 <button

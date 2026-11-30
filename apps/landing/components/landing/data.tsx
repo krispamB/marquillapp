@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { liveBoard, nextBoard, publishedChangelog } from '@marquill/product';
+import { PADDLE_PLAN_PRICE_IDS } from '@/config/paddle-prices';
 
 export function Icon({ paths, size = 20 }: { paths: string[]; size?: number }) {
   return (
@@ -142,8 +143,11 @@ export type PlanLimits = {
 
 export type Plan = {
   name: string;
+  /** Monthly price before tax. Paddle adds tax at checkout. */
   price: string;
   period: string;
+  /** Paddle price ID for the tax estimate; unset for Free or when the build has none. */
+  paddlePriceId?: string;
   blurb: string;
   cta: string;
   popular: boolean;
@@ -166,12 +170,12 @@ function featureList(l: PlanLimits): string[] {
 
 const PLAN_DATA: Omit<Plan, 'features'>[] = [
   { name: 'Free', price: '$0', period: '', blurb: 'Try Mark on one account. No card needed.', cta: 'Start free', popular: false, limits: { credits: '120', sharedCredits: true, research: false, accounts: 1, scheduled: 1, storage: '50 MB' } },
-  { name: 'Starter', price: '$9.99', period: '/mo', blurb: 'Adds research, for a post or two a week.', cta: 'Get started', popular: false, limits: { credits: '2,000', research: true, accounts: 1, scheduled: 5, storage: '200 MB' } },
-  { name: 'Creator', price: '$19.99', period: '/mo', blurb: 'Enough credits to post most days.', cta: 'Get started', popular: true, limits: { credits: '10,000', research: true, accounts: 1, scheduled: 15, storage: '500 MB' } },
-  { name: 'Pro Writer', price: '$29.99', period: '/mo', blurb: 'Five accounts, for ghostwriters with clients.', cta: 'Get started', popular: false, limits: { credits: '30,000', research: true, accounts: 5, scheduled: 'Unlimited', storage: '2 GB' } },
+  { name: 'Starter', price: '$9.99', period: '/mo', paddlePriceId: PADDLE_PLAN_PRICE_IDS.Starter, blurb: 'Adds research, for a post or two a week.', cta: 'Get started', popular: false, limits: { credits: '2,000', research: true, accounts: 1, scheduled: 5, storage: '200 MB' } },
+  { name: 'Creator', price: '$19.99', period: '/mo', paddlePriceId: PADDLE_PLAN_PRICE_IDS.Creator, blurb: 'Enough credits to post most days.', cta: 'Get started', popular: true, limits: { credits: '10,000', research: true, accounts: 1, scheduled: 15, storage: '500 MB' } },
+  { name: 'Pro Writer', price: '$29.99', period: '/mo', paddlePriceId: PADDLE_PLAN_PRICE_IDS['Pro Writer'], blurb: 'Five accounts, for ghostwriters with clients.', cta: 'Get started', popular: false, limits: { credits: '30,000', research: true, accounts: 5, scheduled: 'Unlimited', storage: '2 GB' } },
 ];
 
-/** Plans. Limits must match apps/api/src/scripts/tier-seeds.ts. */
+/** Plans. Prices exclude tax. Prices and limits must match apps/api/src/scripts/tier-seeds.ts. */
 export const plans: Plan[] = PLAN_DATA.map((p) => ({ ...p, features: featureList(p.limits) }));
 
 export type Faq = { q: string; a: string };
@@ -179,6 +183,7 @@ export type Faq = { q: string; a: string };
 export const faqs: Faq[] = [
   { q: 'What does public beta mean for me?', a: 'Everything on the Live now board works in the app today. Features under Shipping next are not in the app yet. You will see new features land and, now and then, a rough edge. When you hit one, tell us.' },
   { q: 'How do I report a problem or ask for a feature?', a: 'Email hello@marquill.com. Tell us what you asked Mark for and what came back.' },
+  { q: 'Do prices include tax?', a: 'No. Prices are before sales tax or VAT. Paddle, our payment provider, adds the tax for your location at checkout, and shows it before you pay.' },
   { q: 'Can I change plans later?', a: 'Yes. An upgrade starts right away, and you pay the difference for the rest of the month. A downgrade starts at your next renewal, so you keep your current plan until then.' },
   { q: 'What happens to my documents if I move to a smaller plan?', a: 'Nothing is deleted. Storage holds your documents and their versions. If you are over the new plan\'s storage, you can still open, download, publish, and delete everything, but you can\'t make new documents until you free up space or upgrade.' },
   { q: 'Do you offer refunds?', a: 'Yes. Your first subscription comes with a 14-day money-back guarantee, as long as you have used less than 20% of your plan\'s monthly AI credits. It applies once per customer. We always refund billing mistakes. Email hello@marquill.com.' },

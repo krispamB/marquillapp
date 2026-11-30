@@ -7,7 +7,12 @@ export type Invoice = {
   id: string;
   date: string;
   plan: string | null;
+  /** Grand total charged, tax included. */
   amount: string | null;
+  /** Price before tax. */
+  subtotal: string | null;
+  /** Tax Paddle added on top of the subtotal. */
+  tax: string | null;
   currency: string;
   status: string;
   invoiceAvailable: boolean;
@@ -30,6 +35,10 @@ export function formatInvoiceAmount(amount: string | null, currency: string): st
   return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(
     parseFloat(amount) / 10 ** decimalPlaces,
   );
+}
+
+function hasTax(tax: string | null): tax is string {
+  return tax !== null && parseFloat(tax) > 0;
 }
 
 function formatInvoiceDate(date: string): string {
@@ -73,7 +82,10 @@ export default function InvoiceHistory({
           <div className="mq-invoice-row" key={invoice.id}>
             <span>{date}</span>
             <span>{invoice.plan ?? "—"}</span>
-            <strong>{formatInvoiceAmount(invoice.amount, invoice.currency)}</strong>
+            <span className="mq-invoice-amount">
+              <strong>{formatInvoiceAmount(invoice.amount, invoice.currency)}</strong>
+              {hasTax(invoice.tax) ? <small>incl. {formatInvoiceAmount(invoice.tax, invoice.currency)} tax</small> : null}
+            </span>
             <span className={`mq-status ${status.className}`}><i />{status.label}</span>
             {invoice.invoiceAvailable ? (
               <button

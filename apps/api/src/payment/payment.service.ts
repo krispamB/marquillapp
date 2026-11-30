@@ -295,6 +295,8 @@ export class PaymentService {
       id: tx.id,
       plan: tx.details?.lineItems?.[0]?.product?.name ?? null,
       amount: tx.details?.totals?.grandTotal ?? null,
+      subtotal: tx.details?.totals?.subtotal ?? null,
+      tax: tx.details?.totals?.grandTotalTax ?? null,
       currency: tx.currencyCode,
       status: tx.status,
       date: tx.billedAt ?? tx.createdAt,
