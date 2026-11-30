@@ -505,11 +505,11 @@ html[data-theme="dark"] .mq-schedule-theme { --surface:#161614;--surface-2:#1e1e
 .mq-date-block b { color: var(--accent-ink); font-size: var(--fs-2xs); letter-spacing: .04em; text-transform: uppercase; }
 .mq-date-block strong { color: var(--ink-900); font-size: var(--fs-lg); font-weight: 600; line-height: 1.1; }
 .mq-empty { margin: 0; padding: 16px var(--card-pad); color: var(--ink-500); font-size: var(--fs-sm); }
-.mq-analytics-soon { margin-bottom: var(--gap-section); padding: var(--card-pad); }
-.mq-analytics-soon-meta { display: flex; align-items: center; gap: 8px; }
-.mq-analytics-soon-meta .mq-tag { border-radius: var(--r-full); }
-.mq-analytics-soon h2 { margin: 12px 0 4px; color: var(--ink-900); font-size: var(--fs-md); font-weight: 600; letter-spacing: -.01em; }
-.mq-analytics-soon p { max-width: 52ch; margin: 0; color: var(--ink-500); font-size: var(--fs-sm); line-height: 1.5; }
+.mq-analytics-soon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: calc(100dvh - var(--topbar-h) - 2 * var(--gutter) - 96px); padding: 24px 0; text-align: center; }
+.mq-analytics-soon .mq-tag { margin-top: 4px; border-radius: var(--r-full); }
+.mq-analytics-soon h1 { margin: 0; color: var(--ink-900); font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.02em; }
+.mq-analytics-soon p { max-width: 44ch; margin: 0; color: var(--ink-500); font-size: var(--fs-sm); line-height: 1.5; }
+.mq-analytics-soon .mq-primary-button { margin-top: 8px; min-height: var(--ctl-lg); padding: 0 16px; }
 .mq-footnote-card { display: flex; align-items: center; gap: 16px; margin-top: var(--gap-section); padding: var(--card-pad); }
 .mq-footnote-card h2 { margin: 4px 0 0; font-size: var(--fs-md); font-weight: 600; }
 .mq-footnote-card p { flex: 1; margin: 0; color: var(--ink-500); font-size: var(--fs-sm); }

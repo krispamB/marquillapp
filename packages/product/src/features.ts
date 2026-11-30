@@ -311,7 +311,7 @@ export const features: Feature[] = [
     docs: ['apps/api/docs/LINKEDIN_ORGANIZATION_ANALYTICS_RESEARCH.md'],
     notes: [
       'Work in progress: krispamB/marquillapp#278 (not merged; waiting on LinkedIn).',
-      'Until it ships, a connected account\'s Dashboard shows a "Coming soon" analytics card that fetches nothing.',
+      'Until it ships, picking a connected account on the Dashboard shows a full-page "Coming soon" state instead of the account view, and loads no account data.',
     ],
   },
 
