@@ -14,6 +14,8 @@ const NAV_LINKS = [
   { label: 'Pricing', href: '/#pricing' },
 ];
 
+const MOBILE_LINKS = [...NAV_LINKS.slice(0, 3), { label: 'Changelog', href: '/#changelog' }, NAV_LINKS[3]];
+
 export default function Header({ showThemeToggle = false }: { showThemeToggle?: boolean }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -54,15 +56,21 @@ export default function Header({ showThemeToggle = false }: { showThemeToggle?: 
             {showThemeToggle && <ThemeToggle />}
             <a
               href={appUrl}
-              className="inline-flex min-h-10 items-center gap-2 rounded-[10px] bg-ink-900 px-[18px] text-[14px] font-semibold tracking-[-0.01em] text-surface transition-opacity hover:opacity-90"
+              className="inline-flex min-h-10 items-center gap-2 rounded-[10px] bg-accent-strong px-[18px] text-[14px] font-semibold tracking-[-0.01em] text-on-accent-strong transition-opacity hover:opacity-90"
             >
-              Join the beta →
+              Start free →
             </a>
           </div>
 
           {/* Mobile controls */}
           <div className="flex items-center gap-2 md:hidden">
             {showThemeToggle && <ThemeToggle />}
+            <a
+              href={appUrl}
+              className="inline-flex min-h-11 items-center rounded-[10px] bg-accent-strong px-4 text-[14px] font-semibold text-on-accent-strong"
+            >
+              Start free
+            </a>
             <button
               onClick={() => setMobileMenuOpen((v) => !v)}
               className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-ink-700 transition-colors hover:bg-canvas-sub hover:text-ink-900"
@@ -82,25 +90,21 @@ export default function Header({ showThemeToggle = false }: { showThemeToggle?: 
         </div>
 
         {mobileMenuOpen && (
-          <div id="mobile-menu" className="border-t border-line py-3 md:hidden">
-            <div className="space-y-1">
-              {NAV_LINKS.map((link) => (
+          <div
+            id="mobile-menu"
+            className="absolute inset-x-0 top-full max-h-[calc(100dvh-64px)] overflow-y-auto border-b border-t border-line bg-surface px-5 py-3 shadow-pop md:hidden"
+          >
+            <div className="divide-y divide-line-faint">
+              {MOBILE_LINKS.map((link) => (
                 <Link
                   key={link.label}
                   href={link.href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="block rounded-md px-3 py-3 text-base font-medium text-ink-700 transition-colors hover:bg-canvas-sub hover:text-ink-900"
+                  className="flex min-h-12 items-center px-1 text-[16px] font-medium text-ink-700 transition-colors hover:text-ink-900"
                 >
                   {link.label}
                 </Link>
               ))}
-              <a
-                href={appUrl}
-                onClick={() => setMobileMenuOpen(false)}
-                className="mt-2 flex min-h-12 items-center justify-center rounded-[10px] bg-ink-900 px-5 text-[15px] font-semibold text-surface"
-              >
-                Join the beta →
-              </a>
             </div>
           </div>
         )}

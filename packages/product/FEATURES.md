@@ -72,6 +72,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 | `plans-and-checkout` | Plans and checkout | live | 2026-04-14 | Four plans (Free, Starter, Creator, Pro Writer). Paddle checkout from the landing page or billing; upgrades and downgrades prorate.<br>_The plan cards used to list "30 day / 90 day / 1 year / unlimited history", which the api never enforced. They now list storage (50 MB / 200 MB / 500 MB / 2 GB), which the api does not enforce until storage-quotas ships._ |  | [payment.md](../../apps/api/docs/api/payment.md) |
 | `credits` | AI credits | live | 2026-08-06 | Every run is metered in credits (LLM tokens, web searches, renders) against the plan's monthly allowance; the run shows its credit count live. |  | #109, #128, #129, #130, [credit-usage-system-design.md](../../apps/api/docs/credit-usage-system-design.md), [credit-allocation-proposal.md](../../apps/api/docs/credit-allocation-proposal.md) |
 | `billing-page` | Billing page | live | 2026-03-07 | The /billing page shows the current plan, usage against limits, and invoices, and cancels a subscription. On phones it is reachable from the Plan & billing card in Settings. |  |  |
+| `invoice-download` | Invoice downloads | live | 2026-11-06 | Payment history on /billing lists real charges in the currency paid, leaves out unfinished checkouts, and downloads the PDF invoice for a paid charge. |  | [payment.md](../../apps/api/docs/api/payment.md) |
 
 ### Workspace
 
@@ -79,6 +80,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 | --- | --- | --- | --- | --- | --- | --- |
 | `in-app-feedback` | In-app feedback | live | 2026-04-08 | The sidebar help button opens a form that files a GitHub issue with device details. |  |  |
 | `theme` | Light and dark theme | live | 2026-07-12 | A theme toggle in the app shell.<br>_Moving from the topbar to Settings and syncing across devices; see account-preferences._ |  |  |
+| `compact-workspace-ui` | Compact workspace UI | live | 2026-11-06 | A shared size scale across the app: smaller type, controls, and chrome on desktop and mobile, one main action per area, and phone screens that fit without sideways scrolling. Studio on phones also lists recent artifacts above the composer. Colors are unchanged.<br>_Uses the Mark logo, whose caret pulses while a run is working._ |  | [design-system.md](../../apps/web/docs/design-system.md) |
 | `welcome-email` | Welcome email | live | 2026-04-07 | A branded welcome email on sign-up. |  |  |
 
 ## Planned and building
@@ -107,14 +109,12 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
 | `storage-quotas` | Storage quotas | building |  | Each plan has a storage allowance (Free 50 MB, Starter 200 MB, Creator 500 MB, Pro Writer 2 GB) that Document Version objects count against. Over the allowance, document launches and refines are blocked; nothing is ever deleted on a downgrade. Deleted Artifacts (posts and polls too) sit in Trash for 30 days and can be restored, then a daily job purges their content. Settings shows a storage meter and Trash, and old document versions can be deleted. A nightly job reconciles every counter.<br>_The plan cards, landing FAQ, and Privacy Policy describe storage. They ship in the same release as the code, because the copy promises the Trash purge._ |  | [storage-quotas.md](../../docs/storage-quotas.md) |
-| `invoice-download` | Invoice downloads | building |  | Payment history on /billing lists real charges in the currency paid, leaves out unfinished checkouts, and downloads the PDF invoice for a paid charge. |  | [payment.md](../../apps/api/docs/api/payment.md) |
 
 ### Workspace
 
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
 | `account-preferences` | Theme and timezone preferences | building |  | Settings saves a System, Light, or Dark theme and a timezone to the account, so they follow the user to every device. With no timezone chosen, the browser's is used. The theme control leaves the topbar for Settings.<br>_Scheduling still sends the browser's timezone; the saved one is stored, not yet used for scheduling._ |  | [users.md](../../apps/api/docs/api/users.md) |
-| `compact-workspace-ui` | Compact workspace UI | building |  | A shared size scale across the app: smaller type, controls, and chrome on desktop and mobile, one main action per area, and phone screens that fit without sideways scrolling. Studio on phones also lists recent artifacts above the composer. Colors are unchanged.<br>_Uses the Mark logo, whose caret pulses while a run is working._ |  | [design-system.md](../../apps/web/docs/design-system.md) |
 | `open-source` | Open source under AGPL-3.0 | building |  | The Marquill codebase is licensed AGPL-3.0-only, with a Contributor License Agreement for contributions. The landing footer and the app settings menu link to the source.<br>_Set live once the license and the source links are deployed to production._ |  | [open-source-license.md](../../docs/open-source-license.md) |
 
 ## Ideas
@@ -156,8 +156,8 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 
 | Date | Feature | Entry | Published |
 | --- | --- | --- | --- |
-| 2026-11-06 | `invoice-download` | **Download your invoices**: Payment history shows each charge in the currency you paid, with its PDF invoice one click away. | draft |
-| 2026-11-06 | `compact-workspace-ui` | **A calmer, more compact workspace**: Smaller type and controls everywhere, and the calendar now fits a phone screen. | draft |
+| 2026-11-06 | `invoice-download` | **Download your invoices**: Payment history shows each charge in the currency you paid, with its PDF invoice one click away. | yes |
+| 2026-11-06 | `compact-workspace-ui` | **A calmer, more compact workspace**: Smaller type and controls everywhere, and the calendar now fits a phone screen. | yes |
 | 2026-11-04 | `account-preferences` | **Preferences that follow you**: Pick a theme and timezone in Settings once, and every device you sign in on uses them. | draft |
 | 2026-10-15 | `design-system-picker` | **Swatch menu with hover preview**: Hover over a Design System to preview it before you pick. | yes |
 | 2026-10-15 | `design-systems` | **Design Systems for documents**: Six designed systems for one-pagers and carousels, chosen per document. | yes |
