@@ -19,6 +19,8 @@ const invoice: Invoice = {
   date: "2026-10-15T12:00:00.000Z",
   plan: "Pro",
   amount: "2900",
+  subtotal: "2700",
+  tax: "200",
   currency: "USD",
   status: "completed",
   invoiceAvailable: true,
@@ -42,6 +44,17 @@ describe("InvoiceHistory", () => {
   test("shows a customer-facing status label", () => {
     const view = render(<InvoiceHistory invoices={[{ ...invoice, status: "past_due" }]} loadFailed={false} onDownload={mock()} />);
     expect(view.getByText("Past due")).toBeTruthy();
+  });
+
+  test("shows the tax included in the total", () => {
+    const view = render(<InvoiceHistory invoices={[invoice]} loadFailed={false} onDownload={mock()} />);
+    expect(view.getByText(/29\.00/)).toBeTruthy();
+    expect(view.getByText(/incl\. .*2\.00 tax/)).toBeTruthy();
+  });
+
+  test.each([["0"], [null]])("shows no tax line when the tax is %p", (tax) => {
+    const view = render(<InvoiceHistory invoices={[{ ...invoice, tax }]} loadFailed={false} onDownload={mock()} />);
+    expect(view.queryByText(/incl\./)).toBeNull();
   });
 
   test("downloads the invoice for the clicked row", async () => {

@@ -320,7 +320,12 @@ describe('PaymentService.getInvoiceHistory', () => {
     billedAt: '2026-10-02T00:00:00.000Z',
     createdAt: '2026-10-01T00:00:00.000Z',
     details: {
-      totals: { subtotal: '2400', grandTotal: '2900' },
+      totals: {
+        subtotal: '2400',
+        tax: '500',
+        grandTotal: '2900',
+        grandTotalTax: '500',
+      },
       lineItems: [{ product: { name: 'Pro' } }],
     },
   };
@@ -364,6 +369,8 @@ describe('PaymentService.getInvoiceHistory', () => {
             id: transactionId,
             plan: 'Pro',
             amount: '2900',
+            subtotal: '2400',
+            tax: '500',
             currency: 'EUR',
             status: 'completed',
             date: '2026-10-02T00:00:00.000Z',
@@ -373,6 +380,48 @@ describe('PaymentService.getInvoiceHistory', () => {
       });
       expect(paddleClient.listRecentTransactions).toHaveBeenCalledWith({
         customerId: 'ctm_123',
+      });
+    });
+
+    it('should return the tax in the amount charged when credit paid part of it', async () => {
+      const { service, paddleClient } = makeService();
+      paddleClient.listRecentTransactions.mockResolvedValue([
+        {
+          ...paidTransaction,
+          details: {
+            ...paidTransaction.details,
+            totals: {
+              subtotal: '2400',
+              tax: '500',
+              credit: '1450',
+              grandTotal: '1450',
+              grandTotalTax: '250',
+            },
+          },
+        },
+      ]);
+
+      const { items } = await service.getInvoiceHistory(userId);
+
+      expect(items[0]).toMatchObject({
+        amount: '1450',
+        subtotal: '2400',
+        tax: '250',
+      });
+    });
+
+    it('should return null subtotal and tax when Paddle sends no totals', async () => {
+      const { service, paddleClient } = makeService();
+      paddleClient.listRecentTransactions.mockResolvedValue([
+        { ...paidTransaction, details: null },
+      ]);
+
+      const { items } = await service.getInvoiceHistory(userId);
+
+      expect(items[0]).toMatchObject({
+        amount: null,
+        subtotal: null,
+        tax: null,
       });
     });
 

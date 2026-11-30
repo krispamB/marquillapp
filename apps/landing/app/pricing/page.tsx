@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { plans, faqs, highlightLabel } from '@/components/landing/data';
 import { normalizeAppUrl } from '@/config/urls';
+import PlanTaxEstimate from '@/components/landing/PlanTaxEstimate';
 
 export const metadata = {
     title: 'Pricing — Marquill',
@@ -51,11 +52,18 @@ export default function PricingPage() {
                                 )}
                             </div>
 
-                            <div className="flex items-baseline gap-1">
-                                <span className="text-[36px] font-bold tabular-nums tracking-[-0.03em] text-ink-900">
-                                    {plan.price}
-                                </span>
-                                {plan.period && <span className="text-[14px] text-ink-500">{plan.period}</span>}
+                            <div>
+                                <div className="flex items-baseline gap-1">
+                                    <span className="text-[36px] font-bold tabular-nums tracking-[-0.03em] text-ink-900">
+                                        {plan.price}
+                                    </span>
+                                    {plan.period && <span className="text-[14px] text-ink-500">{plan.period}</span>}
+                                </div>
+                                {plan.period ? (
+                                    <PlanTaxEstimate priceId={plan.paddlePriceId} listedPrice={plan.price} className="mt-1 block text-[13px] tabular-nums text-ink-500" />
+                                ) : (
+                                    <span aria-hidden="true" className="mt-1 block text-[13px]">&nbsp;</span>
+                                )}
                             </div>
 
                             <p className="min-h-[38px] text-[13.5px] leading-[1.45] text-ink-500">{plan.blurb}</p>

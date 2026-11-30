@@ -1,4 +1,5 @@
 import { plans, faqs, highlightLabel, Eyebrow, H2, LEDE, SECTION, type PlanLimits } from './data';
+import PlanTaxEstimate from './PlanTaxEstimate';
 
 function Check() {
   return (
@@ -38,7 +39,7 @@ function ComparisonTable() {
               >
                 <span className="flex min-h-[34px] items-end justify-center text-[13px] font-semibold leading-[1.15] text-ink-900">{plan.name}</span>
                 <span className="mt-1 block text-[16px] font-bold tabular-nums tracking-[-0.02em] text-ink-900">{plan.price}</span>
-                <span className="block text-[11px] leading-[1.4] text-ink-500">{plan.period ? '/mo' : 'free'}</span>
+                <span className="block text-[11px] leading-[1.4] text-ink-700">{plan.period ? '/mo + tax' : 'free'}</span>
               </th>
             ))}
           </tr>
@@ -114,11 +115,18 @@ export default function Pricing({ appUrl }: { appUrl: string }) {
                   </span>
                 )}
               </div>
-              <div className="flex items-baseline gap-[3px]">
-                <span className="text-[30px] font-bold tabular-nums tracking-[-0.03em] text-ink-900 sm:text-[38px]">
-                  {plan.price}
-                </span>
-                {plan.period && <span className="text-[14px] text-ink-500">{plan.period}</span>}
+              <div>
+                <div className="flex items-baseline gap-[3px]">
+                  <span className="text-[30px] font-bold tabular-nums tracking-[-0.03em] text-ink-900 sm:text-[38px]">
+                    {plan.price}
+                  </span>
+                  {plan.period && <span className="text-[14px] text-ink-500">{plan.period}</span>}
+                </div>
+                {plan.period ? (
+                  <PlanTaxEstimate priceId={plan.paddlePriceId} listedPrice={plan.price} className="mt-1 block text-[13px] tabular-nums text-ink-500" />
+                ) : (
+                  <span aria-hidden="true" className="mt-1 block text-[13px]">&nbsp;</span>
+                )}
               </div>
             </div>
 

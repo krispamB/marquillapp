@@ -2,9 +2,84 @@
 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { initializePaddle, Paddle, Environments } from '@paddle/paddle-js';
+import type { CheckoutEventsData, Paddle } from '@paddle/paddle-js';
 import Link from 'next/link';
 import { normalizeAppUrl } from '@/config/urls';
+import { formatMoney, loadPaddle } from '@/lib/paddle';
+
+/** What the order summary shows, taken from Paddle's checkout events. */
+type OrderSummary = {
+  plan: string;
+  currency: string;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  credit: number;
+  dueToday: number;
+  /** Recurring charge, tax included, and its billing interval. */
+  recurring: { total: number; interval: string; frequency: number } | null;
+};
+
+function toSummary(data: CheckoutEventsData): OrderSummary | null {
+  const item = data.items?.[0];
+  if (!item || !data.totals) return null;
+  const { totals } = data;
+  const credit = totals.credit ?? 0;
+  const recurringTotal = data.recurring_totals?.total ?? item.recurring_totals?.total;
+  return {
+    plan: item.product?.name ?? item.price_name ?? 'Marquill plan',
+    currency: data.currency_code,
+    subtotal: totals.subtotal,
+    discount: totals.discount ?? 0,
+    tax: totals.tax,
+    credit,
+    dueToday: credit > 0 && totals.balance !== undefined ? totals.balance : totals.total,
+    recurring:
+      recurringTotal !== undefined && item.billing_cycle
+        ? { total: recurringTotal, interval: item.billing_cycle.interval, frequency: item.billing_cycle.frequency }
+        : null,
+  };
+}
+
+function recurringLabel(recurring: NonNullable<OrderSummary['recurring']>, currency: string): string {
+  const amount = formatMoney(recurring.total, currency);
+  const period =
+    recurring.frequency === 1 ? recurring.interval : `${recurring.frequency} ${recurring.interval}s`;
+  return `Then ${amount} per ${period}, tax included`;
+}
+
+function SummaryRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className={`flex items-baseline justify-between gap-4 ${strong ? 'text-ink-900' : 'text-ink-700'}`}>
+      <dt className={strong ? 'font-semibold' : undefined}>{label}</dt>
+      <dd className={`tabular-nums ${strong ? 'text-[15px] font-semibold' : 'text-ink-700'}`}>{value}</dd>
+    </div>
+  );
+}
+
+function OrderSummaryCard({ summary }: { summary: OrderSummary }) {
+  const money = (amount: number) => formatMoney(amount, summary.currency);
+  return (
+    <section aria-label="Order summary" className="mb-6 rounded-[16px] border border-line bg-canvas p-4 sm:p-5">
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="ff-mono text-[12px] text-ink-400">_ order summary</span>
+        <span className="text-[14px] font-semibold text-ink-900">{summary.plan}</span>
+      </div>
+      <dl className="mt-3 flex flex-col gap-1.5 text-[14px]">
+        <SummaryRow label="Subtotal" value={money(summary.subtotal)} />
+        {summary.discount > 0 && <SummaryRow label="Discount" value={`−${money(summary.discount)}`} />}
+        <SummaryRow label="Tax" value={money(summary.tax)} />
+        {summary.credit > 0 && <SummaryRow label="Credit" value={`−${money(summary.credit)}`} />}
+        <div className="mt-1.5 border-t border-line pt-2.5">
+          <SummaryRow label="Total due today" value={money(summary.dueToday)} strong />
+        </div>
+      </dl>
+      {summary.recurring && (
+        <p className="mt-2 text-[13px] text-ink-700">{recurringLabel(summary.recurring, summary.currency)}</p>
+      )}
+    </section>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // CheckoutContent — reads query params, initialises Paddle, opens inline widget
@@ -17,6 +92,7 @@ export default function CheckoutContent() {
   const [paddle, setPaddle] = useState<Paddle | undefined>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMsg, setErrorMsg] = useState('');
+  const [summary, setSummary] = useState<OrderSummary | null>(null);
 
   // Step 1 — initialise Paddle SDK
   useEffect(() => {
@@ -26,26 +102,28 @@ export default function CheckoutContent() {
       return;
     }
 
-    const environment = (process.env.NEXT_PUBLIC_PADDLE_ENVIRONMENT ?? 'production') as Environments;
-
-    initializePaddle({
-      environment,
-      token: process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN!,
-      eventCallback(event) {
-        if (event.name === 'checkout.completed') {
-          const appUrl = normalizeAppUrl(process.env.NEXT_PUBLIC_APP_URL);
-          if (appUrl === '#') {
-            setErrorMsg('Checkout completed, but the billing page could not be opened.');
-            setStatus('error');
-            return;
-          }
-          // `checkout=success` tells the billing page to wait for the webhook
-          // to record the new plan and then refresh its cached plan.
-          const billingUrl = new URL('/billing', appUrl);
-          billingUrl.searchParams.set('checkout', 'success');
-          window.location.href = billingUrl.toString();
+    loadPaddle((event) => {
+      if (event.name === 'checkout.completed') {
+        const appUrl = normalizeAppUrl(process.env.NEXT_PUBLIC_APP_URL);
+        if (appUrl === '#') {
+          setErrorMsg('Checkout completed, but the billing page could not be opened.');
+          setStatus('error');
+          return;
         }
-      },
+        // `checkout=success` tells the billing page to wait for the webhook
+        // to record the new plan and then refresh its cached plan.
+        const billingUrl = new URL('/billing', appUrl);
+        billingUrl.searchParams.set('checkout', 'success');
+        window.location.href = billingUrl.toString();
+        return;
+      }
+      // Paddle requires an inline checkout to show the subtotal, tax, and total
+      // due today. `checkout.loaded` has the first totals; `checkout.updated` and
+      // the customer events carry new ones once Paddle knows the location.
+      if (event.data?.totals && event.name !== 'checkout.closed') {
+        const next = toSummary(event.data);
+        if (next) setSummary(next);
+      }
     })
       .then((p) => setPaddle(p))
       .catch(() => {
@@ -109,6 +187,9 @@ export default function CheckoutContent() {
           <span className="ml-3 text-sm text-ink-500">Loading checkout…</span>
         </div>
       )}
+
+      {/* Order summary — appears with Paddle's first totals and follows every update */}
+      {summary && <OrderSummaryCard summary={summary} />}
 
       {/* Paddle inline checkout container — must exist in DOM before open() */}
       <div className="paddle-checkout w-full" />

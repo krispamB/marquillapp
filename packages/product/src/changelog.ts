@@ -9,6 +9,7 @@ import type { Shipment } from './types';
  * feature flips. When it does, set `date` to the day it went live.
  */
 export const changelog: Shipment[] = [
+  { date: '2026-11-30', feature: 'tax-exclusive-pricing', title: 'Tax shown before you pay', body: 'Plan prices are before tax. The pricing page estimates the tax for your location, and checkout lists the subtotal, tax, and total.' },
   { date: '2026-11-06', feature: 'invoice-download', title: 'Download your invoices', body: 'Payment history shows each charge in the currency you paid, with its PDF invoice one click away.' },
   { date: '2026-11-06', feature: 'compact-workspace-ui', title: 'A calmer, more compact workspace', body: 'Smaller type and controls everywhere, and the calendar now fits a phone screen.' },
   { date: '2026-11-04', feature: 'account-preferences', title: 'Preferences that follow you', body: 'Pick a theme and timezone in Settings once, and every device you sign in on uses them.' },

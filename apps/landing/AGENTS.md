@@ -37,7 +37,10 @@ There are no tests. Before committing, run `bun run typecheck` and `bun run buil
 ## Environment variables (`.env.local`)
 
 - `NEXT_PUBLIC_APP_URL` — the product app origin used by every CTA
-- `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`, `NEXT_PUBLIC_PADDLE_ENVIRONMENT` — Paddle.js on `/checkout`
+- `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`, `NEXT_PUBLIC_PADDLE_ENVIRONMENT` — Paddle.js on `/checkout` and the tax estimate on the pricing cards
+- `NEXT_PUBLIC_PADDLE_PRICE_STARTER`, `NEXT_PUBLIC_PADDLE_PRICE_CREATOR`, `NEXT_PUBLIC_PADDLE_PRICE_PRO_WRITER` — the monthly Paddle price IDs for the paid plans, from `PADDLE_MONTHLY_PRICE_IDS` in `apps/api/src/scripts/tier-seeds.ts` (`dev` for sandbox, `prod` for production; they must match `NEXT_PUBLIC_PADDLE_ENVIRONMENT`). The pricing cards ask Paddle.js `PricePreview` for the tax at the visitor's location. Without them, or when the preview fails, the cards show "+ tax"
+
+Plan prices exclude tax: Paddle adds it on top at checkout (`tax_mode: external` on the prices). Never compute tax on the site; show Paddle's figures or "+ tax". The inline checkout must show the subtotal, tax, and total due today, which `app/checkout/CheckoutContent.tsx` builds from Paddle's checkout events.
 - `NODE_ENVIRONMENT` — `production` enables production-only behaviour in `app/layout.tsx`; `development` shows the theme toggle
 
 <!-- BEGIN:nextjs-agent-rules -->
