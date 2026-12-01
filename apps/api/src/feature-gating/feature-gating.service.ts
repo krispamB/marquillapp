@@ -37,7 +37,7 @@ export const STORAGE_FULL_HINT =
   'Your storage is full. Delete old versions or documents, or upgrade for more storage.';
 const DEFAULT_TIER_CACHE_KEY = 'default';
 
-/** The usage period credits and scheduled posts are counted in. */
+/** The usage period credits are counted in. */
 export interface UsagePeriod {
   periodStart: Date;
   periodEnd: Date;
@@ -211,34 +211,6 @@ export class FeatureGatingService {
     return this.getLimitFromTier(tier, FEATURE_KEYS.STORAGE_BYTES);
   }
 
-  async assertScheduledPostQuota(userId: string): Promise<void> {
-    const tier = await this.resolveEntitlementTier(userId);
-    const limit = this.getLimitFromTier(tier, FEATURE_KEYS.SCHEDULED_POSTS);
-
-    if (limit === -1) return; // unlimited
-
-    const periodStart = await this.resolveUsagePeriodStart(userId);
-    const currentUsage = await this.getUsageCount(
-      userId,
-      FEATURE_KEYS.SCHEDULED_POSTS,
-      periodStart,
-    );
-
-    if (currentUsage >= limit) {
-      throw new FeatureGateForbiddenException({
-        code: FEATURE_GATE_ERROR_CODE,
-        feature: FEATURE_KEYS.SCHEDULED_POSTS,
-        limit,
-        currentUsage,
-        tier: {
-          id: tier._id.toString(),
-          name: tier.name,
-        },
-        upgradeHint: 'Upgrade your plan to schedule more posts this month.',
-      });
-    }
-  }
-
   async assertResearchAccess(
     userId: string,
     entitlement?: Entitlement,
@@ -270,56 +242,6 @@ export class FeatureGatingService {
       },
       upgradeHint: 'Upgrade your plan to use AI research.',
     });
-  }
-
-  async hasScheduledPostUsage(
-    userId: string,
-    postId: string,
-  ): Promise<boolean> {
-    const usage = await this.usageModel
-      .findOne({
-        user_id: new Types.ObjectId(userId),
-        feature: FEATURE_KEYS.SCHEDULED_POSTS,
-        scheduledPostIds: new Types.ObjectId(postId),
-      })
-      .lean();
-    return usage !== null;
-  }
-
-  async incrementScheduledPostUsage(
-    userId: string,
-    postId: string,
-  ): Promise<void> {
-    const periodStart = await this.resolveUsagePeriodStart(userId);
-    const userObjectId = new Types.ObjectId(userId);
-    const postObjectId = new Types.ObjectId(postId);
-
-    const query = {
-      user_id: userObjectId,
-      feature: FEATURE_KEYS.SCHEDULED_POSTS,
-      periodStart,
-      scheduledPostIds: { $ne: postObjectId },
-    };
-
-    const update = {
-      $inc: { count: 1 },
-      $addToSet: { scheduledPostIds: postObjectId },
-      $setOnInsert: {
-        user_id: userObjectId,
-        feature: FEATURE_KEYS.SCHEDULED_POSTS,
-        periodStart,
-      },
-    };
-
-    try {
-      await this.usageModel.updateOne(query, update, { upsert: true });
-    } catch (error: unknown) {
-      if (isDuplicateKeyError(error)) {
-        await this.usageModel.updateOne(query, update);
-        return;
-      }
-      throw error;
-    }
   }
 
   // Headroom check, not a fit check: commit-on-success has no pre-run estimate to
@@ -460,7 +382,6 @@ export class FeatureGatingService {
     };
     usage: {
       connected_accounts: { used: number; limit: number; remaining: number };
-      scheduled_posts: { used: number; limit: number; remaining: number };
       credits: { used: number; limit: number; remaining: number };
     };
     artifactsCreated: {
@@ -485,7 +406,7 @@ export class FeatureGatingService {
         }),
         this.getUsageCountsForFeatures(
           userId,
-          [FEATURE_KEYS.SCHEDULED_POSTS, FEATURE_KEYS.CREDITS],
+          [FEATURE_KEYS.CREDITS],
           usagePeriod.periodStart,
         ),
         this.artifactModel.aggregate<{ _id: ArtifactType; count: number }>([
@@ -510,13 +431,6 @@ export class FeatureGatingService {
       tier,
       FEATURE_KEYS.CONNECTED_ACCOUNTS,
     );
-    const scheduledPostsLimit = this.getLimitFromTier(
-      tier,
-      FEATURE_KEYS.SCHEDULED_POSTS,
-    );
-
-    const scheduledPostsUsed =
-      meteredUsageCounts[FEATURE_KEYS.SCHEDULED_POSTS] ?? 0;
     const creditsUsed = meteredUsageCounts[FEATURE_KEYS.CREDITS] ?? 0;
     const creditsLimit = this.getLimitFromTier(tier, FEATURE_KEYS.CREDITS);
 
@@ -537,14 +451,6 @@ export class FeatureGatingService {
           remaining: this.calculateRemaining(
             connectedAccountsUsed,
             connectedAccountsLimit,
-          ),
-        },
-        scheduled_posts: {
-          used: scheduledPostsUsed,
-          limit: scheduledPostsLimit,
-          remaining: this.calculateRemaining(
-            scheduledPostsUsed,
-            scheduledPostsLimit,
           ),
         },
         credits: {

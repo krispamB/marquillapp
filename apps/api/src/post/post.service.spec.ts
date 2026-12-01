@@ -369,9 +369,6 @@ describe('PostService.schedulePost', () => {
     const save = jest.fn().mockResolvedValue(undefined);
     const addScheduleJob = jest.fn().mockResolvedValue(undefined);
     const getJob = jest.fn();
-    const assertScheduledPostQuota = jest.fn().mockResolvedValue(undefined);
-    const incrementScheduledPostUsage = jest.fn().mockResolvedValue(undefined);
-    const hasScheduledPostUsage = jest.fn().mockResolvedValue(false);
     const updateArtifactPinRevision = jest
       .fn()
       .mockResolvedValue({ matchedCount: 1 });
@@ -389,11 +386,8 @@ describe('PostService.schedulePost', () => {
     (service as any).connectedAccountModel = {
       findById: findConnectedAccountById,
     };
-    (service as any).featureGatingService = {
-      assertScheduledPostQuota,
-      incrementScheduledPostUsage,
-      hasScheduledPostUsage,
-    };
+    // No plan gate on scheduling: any FeatureGatingService call would throw.
+    (service as any).featureGatingService = {};
     (service as any).artifactModel = {
       updateOne: updateArtifactPinRevision,
     };
@@ -406,15 +400,12 @@ describe('PostService.schedulePost', () => {
         save,
         addScheduleJob,
         getJob,
-        assertScheduledPostQuota,
-        incrementScheduledPostUsage,
-        hasScheduledPostUsage,
         updateArtifactPinRevision,
       },
     };
   };
 
-  it('should charge first-time scheduling usage when a FAILED post is scheduled', async () => {
+  it('should schedule a FAILED post without a plan quota check', async () => {
     const { service, mocks } = createService();
     const userId = new Types.ObjectId();
     const postId = new Types.ObjectId();
@@ -424,7 +415,6 @@ describe('PostService.schedulePost', () => {
       user: userId,
       connectedAccount: new Types.ObjectId(),
       status: 'FAILED',
-      scheduledPostUsageCounted: false,
       save: mocks.save,
     } as any;
 
@@ -443,54 +433,15 @@ describe('PostService.schedulePost', () => {
     );
 
     expect(mocks.getJob).toHaveBeenCalledWith(postId.toString());
-    expect(mocks.assertScheduledPostQuota).toHaveBeenCalledWith(
-      userId.toString(),
-    );
     expect(mocks.addScheduleJob).toHaveBeenCalledWith(
       postId.toString(),
       userId.toString(),
       expect.any(Number),
     );
-    expect(mocks.incrementScheduledPostUsage).toHaveBeenCalledWith(
-      userId.toString(),
-      postId.toString(),
-    );
     expect(post.status).toBe('SCHEDULED');
     expect(post.scheduledAt).toEqual(new Date(scheduledAt));
-    expect(post.scheduledPostUsageCounted).toBe(true);
-    expect(mocks.save).toHaveBeenCalledTimes(2);
+    expect(mocks.save).toHaveBeenCalledTimes(1);
     expect(result).toBe(post);
-  });
-
-  it('should avoid recharging when prior usage exists without a persisted post marker', async () => {
-    const { service, mocks } = createService();
-    const userId = new Types.ObjectId();
-    const postId = new Types.ObjectId();
-    const scheduledAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-    const post = {
-      _id: postId,
-      user: userId,
-      connectedAccount: new Types.ObjectId(),
-      status: 'FAILED',
-      scheduledPostUsageCounted: false,
-      save: mocks.save,
-    } as any;
-    mocks.findById.mockResolvedValue(post);
-    mocks.findConnectedAccountById.mockResolvedValue({
-      user: userId,
-      provider: 'LINKEDIN',
-      isActive: true,
-      accessToken: 'encrypted-token',
-    });
-    mocks.hasScheduledPostUsage.mockResolvedValue(true);
-
-    await service.schedulePost({ _id: userId } as any, postId.toString(), {
-      scheduledAt,
-    } as any);
-
-    expect(mocks.assertScheduledPostQuota).not.toHaveBeenCalled();
-    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
-    expect(post.scheduledPostUsageCounted).toBe(true);
   });
 
   it('reschedules a scheduled post by removing the existing job first', async () => {
@@ -521,7 +472,6 @@ describe('PostService.schedulePost', () => {
       scheduledAt,
     } as any);
 
-    expect(mocks.assertScheduledPostQuota).not.toHaveBeenCalled();
     expect(mocks.getJob).toHaveBeenCalledWith(postId.toString());
     expect(remove).toHaveBeenCalledTimes(1);
     expect(mocks.addScheduleJob).toHaveBeenCalledWith(
@@ -529,7 +479,6 @@ describe('PostService.schedulePost', () => {
       userId.toString(),
       expect.any(Number),
     );
-    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
     expect(post.scheduledAt).toEqual(new Date(scheduledAt));
   });
 
@@ -543,7 +492,6 @@ describe('PostService.schedulePost', () => {
       user: userId,
       connectedAccount: new Types.ObjectId(),
       status: 'SCHEDULED',
-      scheduledPostUsageCounted: true,
       save: mocks.save,
     } as any;
 
@@ -560,10 +508,8 @@ describe('PostService.schedulePost', () => {
       scheduledAt,
     } as any);
 
-    expect(mocks.assertScheduledPostQuota).not.toHaveBeenCalled();
     expect(mocks.getJob).toHaveBeenCalledWith(postId.toString());
     expect(mocks.addScheduleJob).toHaveBeenCalledTimes(1);
-    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
   });
 
   it('fails rescheduling if removing previous scheduled job throws', async () => {
@@ -577,7 +523,6 @@ describe('PostService.schedulePost', () => {
       user: userId,
       connectedAccount: new Types.ObjectId(),
       status: 'SCHEDULED',
-      scheduledPostUsageCounted: true,
       save: mocks.save,
     } as any;
 
@@ -595,9 +540,7 @@ describe('PostService.schedulePost', () => {
         scheduledAt,
       } as any),
     ).rejects.toThrow('remove failed');
-    expect(mocks.assertScheduledPostQuota).not.toHaveBeenCalled();
     expect(mocks.addScheduleJob).not.toHaveBeenCalled();
-    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
   });
 
   it('still rejects scheduling for published posts', async () => {
@@ -620,9 +563,7 @@ describe('PostService.schedulePost', () => {
         scheduledAt,
       } as any),
     ).rejects.toThrow('Post is already published');
-    expect(mocks.assertScheduledPostQuota).not.toHaveBeenCalled();
     expect(mocks.addScheduleJob).not.toHaveBeenCalled();
-    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
   });
 
   it('still rejects scheduling in the past', async () => {
@@ -635,7 +576,6 @@ describe('PostService.schedulePost', () => {
       user: userId,
       connectedAccount: new Types.ObjectId(),
       status: 'FAILED',
-      scheduledPostUsageCounted: false,
       save: mocks.save,
     } as any;
 
@@ -652,9 +592,7 @@ describe('PostService.schedulePost', () => {
         scheduledAt,
       } as any),
     ).rejects.toThrow('Scheduled time must be in the future');
-    expect(mocks.assertScheduledPostQuota).not.toHaveBeenCalled();
     expect(mocks.addScheduleJob).not.toHaveBeenCalled();
-    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
   });
 
   it('should reject scheduling when LinkedIn access has expired', async () => {
@@ -667,7 +605,6 @@ describe('PostService.schedulePost', () => {
       user: userId,
       connectedAccount: new Types.ObjectId(),
       status: 'DRAFT',
-      scheduledPostUsageCounted: false,
       save: mocks.save,
     } as any;
 
@@ -692,14 +629,12 @@ describe('PostService.schedulePost', () => {
     });
 
     expect(mocks.getJob).not.toHaveBeenCalled();
-    expect(mocks.assertScheduledPostQuota).not.toHaveBeenCalled();
     expect(mocks.updateArtifactPinRevision).not.toHaveBeenCalled();
     expect(mocks.addScheduleJob).not.toHaveBeenCalled();
-    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  it('does not increment scheduling usage when queue enqueue fails', async () => {
+  it('should leave the post unscheduled when queue enqueue fails', async () => {
     const { service, mocks } = createService();
     const userId = new Types.ObjectId();
     const postId = new Types.ObjectId();
@@ -709,7 +644,6 @@ describe('PostService.schedulePost', () => {
       user: userId,
       connectedAccount: new Types.ObjectId(),
       status: 'FAILED',
-      scheduledPostUsageCounted: false,
       save: mocks.save,
     } as any;
 
@@ -727,10 +661,6 @@ describe('PostService.schedulePost', () => {
         scheduledAt,
       } as any),
     ).rejects.toThrow('queue unavailable');
-    expect(mocks.assertScheduledPostQuota).toHaveBeenCalledWith(
-      userId.toString(),
-    );
-    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
     expect(post.status).toBe('FAILED');
     expect(post.scheduledAt).toBeUndefined();
     expect(mocks.save).not.toHaveBeenCalled();
@@ -748,7 +678,6 @@ describe('PostService.schedulePost', () => {
       connectedAccount: new Types.ObjectId(),
       artifacts: [{ artifact: artifactId, version: 1 }],
       status: 'DRAFT',
-      scheduledPostUsageCounted: false,
       save: mocks.save,
     } as any;
     mocks.findById.mockResolvedValue(post);
@@ -782,7 +711,6 @@ describe('PostService.schedulePost', () => {
     expect(remove).toHaveBeenCalledTimes(1);
     expect(post.status).toBe('DRAFT');
     expect(mocks.save).not.toHaveBeenCalled();
-    expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
   });
 
   it('should restore the previous queue job when rescheduling enqueue fails', async () => {
@@ -800,7 +728,6 @@ describe('PostService.schedulePost', () => {
       artifacts: [{ artifact: artifactId, version: 1 }],
       status: 'SCHEDULED',
       scheduledAt: previousScheduledAt,
-      scheduledPostUsageCounted: true,
       save: mocks.save,
     } as any;
     mocks.findById.mockResolvedValue(post);
@@ -928,9 +855,6 @@ describe('PostService artifact publishing', () => {
       findAccountById: jest.fn().mockResolvedValue(account),
       addScheduleJob: jest.fn().mockResolvedValue(undefined),
       getScheduleJob: jest.fn().mockResolvedValue(null),
-      assertScheduledPostQuota: jest.fn().mockResolvedValue(undefined),
-      incrementScheduledPostUsage: jest.fn().mockResolvedValue(undefined),
-      hasScheduledPostUsage: jest.fn().mockResolvedValue(false),
       assertCompanyPagesAccess: jest.fn().mockResolvedValue(undefined),
       decrypt: jest.fn().mockResolvedValue('token'),
       uploadDocument: jest.fn().mockResolvedValue('urn:li:document:1'),
@@ -951,9 +875,6 @@ describe('PostService artifact publishing', () => {
         queue: { getJob: mocks.getScheduleJob },
       },
       featureGatingService: {
-        assertScheduledPostQuota: mocks.assertScheduledPostQuota,
-        incrementScheduledPostUsage: mocks.incrementScheduledPostUsage,
-        hasScheduledPostUsage: mocks.hasScheduledPostUsage,
         assertCompanyPagesAccess: mocks.assertCompanyPagesAccess,
       },
       encryptionService: { decrypt: mocks.decrypt },
@@ -1010,8 +931,6 @@ describe('PostService artifact publishing', () => {
       expect(result).toBe(fixtures.post);
       expect(apiFetch).not.toHaveBeenCalled();
       expect(mocks.addScheduleJob).not.toHaveBeenCalled();
-      expect(mocks.assertScheduledPostQuota).not.toHaveBeenCalled();
-      expect(mocks.incrementScheduledPostUsage).not.toHaveBeenCalled();
     });
 
     it('should normalize and store the title when it is explicitly supplied', async () => {

@@ -248,60 +248,6 @@ describe('FeatureGatingService', () => {
     });
   });
 
-  it('blocks post scheduling when usage reaches the plan limit', async () => {
-    const { service, mocks } = makeService();
-    const userId = new Types.ObjectId().toString();
-    const periodStart = new Date('2026-03-01T00:00:00.000Z');
-    const tier = {
-      _id: new Types.ObjectId(),
-      name: 'Starter',
-      limits: { credits: 10, connected_accounts: 1, scheduled_posts: 5 },
-    } as any;
-
-    jest.spyOn(service, 'resolveEntitlementTier').mockResolvedValue(tier);
-    jest
-      .spyOn<any, any>(service as any, 'resolveUsagePeriodStart')
-      .mockResolvedValue(periodStart);
-    mocks.usageModel.findOne.mockReturnValue({
-      lean: jest.fn().mockResolvedValue({ count: 5 }),
-    });
-
-    await expect(
-      service.assertScheduledPostQuota(userId),
-    ).rejects.toMatchObject({
-      response: {
-        code: 'FEATURE_LIMIT_EXCEEDED',
-        feature: 'scheduled_posts',
-        limit: 5,
-        currentUsage: 5,
-      },
-      status: 403,
-    });
-  });
-
-  it('allows post scheduling when usage is below the plan limit', async () => {
-    const { service, mocks } = makeService();
-    const userId = new Types.ObjectId().toString();
-    const periodStart = new Date('2026-03-01T00:00:00.000Z');
-    const tier = {
-      _id: new Types.ObjectId(),
-      name: 'Starter',
-      limits: { credits: 10, connected_accounts: 1, scheduled_posts: 5 },
-    } as any;
-
-    jest.spyOn(service, 'resolveEntitlementTier').mockResolvedValue(tier);
-    jest
-      .spyOn<any, any>(service as any, 'resolveUsagePeriodStart')
-      .mockResolvedValue(periodStart);
-    mocks.usageModel.findOne.mockReturnValue({
-      lean: jest.fn().mockResolvedValue({ count: 4 }),
-    });
-
-    await expect(
-      service.assertScheduledPostQuota(userId),
-    ).resolves.toBeUndefined();
-  });
-
   it('uses active subscription period start for metered usage', async () => {
     const { service, mocks } = makeService();
     const userId = new Types.ObjectId().toString();
@@ -325,7 +271,7 @@ describe('FeatureGatingService', () => {
     expect(periodStart).toEqual(currentPeriodStart);
   });
 
-  it('returns dashboard usage and counts every artifact lifecycle state in the active cycle', async () => {
+  it('returns dashboard usage without scheduled posts, even for a tier seeded with a scheduled_posts limit', async () => {
     const { service, mocks } = makeService();
     const userId = new Types.ObjectId().toString();
     const tierId = new Types.ObjectId();
@@ -335,6 +281,7 @@ describe('FeatureGatingService', () => {
     const tier = {
       _id: tierId,
       name: 'Starter',
+      // A tier document seeded before scheduling was ungated still has the key.
       limits: {
         credits: 100000,
         connected_accounts: 1,
@@ -367,7 +314,6 @@ describe('FeatureGatingService', () => {
     mocks.usageModel.find.mockReturnValue({
       select: jest.fn().mockReturnValue({
         lean: jest.fn().mockResolvedValue([
-          { feature: 'scheduled_posts', count: 1 },
           { feature: 'credits', count: 5000 },
         ]),
       }),
@@ -389,7 +335,6 @@ describe('FeatureGatingService', () => {
       },
       usage: {
         connected_accounts: { used: 1, limit: 1, remaining: 0 },
-        scheduled_posts: { used: 1, limit: 3, remaining: 2 },
         credits: { used: 5000, limit: 100000, remaining: 95000 },
       },
       artifactsCreated: { posts: 4, polls: 2, documents: 1 },
@@ -429,7 +374,6 @@ describe('FeatureGatingService', () => {
         limits: {
           credits: -1,
           connected_accounts: 1,
-          scheduled_posts: 0,
         },
       }),
     });
@@ -449,7 +393,6 @@ describe('FeatureGatingService', () => {
     });
     expect(result.usage).toEqual({
       connected_accounts: { used: 3, limit: 1, remaining: 0 },
-      scheduled_posts: { used: 0, limit: 0, remaining: 0 },
       credits: { used: 7, limit: -1, remaining: -1 },
     });
     expect(result.artifactsCreated).toEqual({
@@ -478,7 +421,6 @@ describe('FeatureGatingService', () => {
           limits: {
             credits: 120,
             connected_accounts: 1,
-            scheduled_posts: 1,
           },
         }),
       });
@@ -519,88 +461,6 @@ describe('FeatureGatingService', () => {
     const periodStart = await (service as any).resolveUsagePeriodStart(userId);
     expect(periodStart).toEqual(new Date('2026-03-01T00:00:00.000Z'));
     jest.useRealTimers();
-  });
-
-  describe('incrementScheduledPostUsage', () => {
-    it('should increment scheduled_posts once when the post has not been counted', async () => {
-      const { service, mocks } = makeService();
-      const userId = new Types.ObjectId().toString();
-      const postId = new Types.ObjectId().toString();
-      const periodStart = new Date('2026-03-01T00:00:00.000Z');
-
-      jest
-        .spyOn<any, any>(service as any, 'resolveUsagePeriodStart')
-        .mockResolvedValue(periodStart);
-      mocks.usageModel.updateOne.mockResolvedValue({ acknowledged: true });
-
-      await service.incrementScheduledPostUsage(userId, postId);
-
-      expect(mocks.usageModel.updateOne).toHaveBeenCalledWith(
-        {
-          user_id: new Types.ObjectId(userId),
-          feature: 'scheduled_posts',
-          periodStart,
-          scheduledPostIds: { $ne: new Types.ObjectId(postId) },
-        },
-        {
-          $inc: { count: 1 },
-          $addToSet: { scheduledPostIds: new Types.ObjectId(postId) },
-          $setOnInsert: {
-            user_id: new Types.ObjectId(userId),
-            feature: 'scheduled_posts',
-            periodStart,
-          },
-        },
-        { upsert: true },
-      );
-    });
-
-    it('should keep the conditional post claim when a concurrent upsert races', async () => {
-      const { service, mocks } = makeService();
-      const userId = new Types.ObjectId().toString();
-      const postId = new Types.ObjectId().toString();
-      jest
-        .spyOn<any, any>(service as any, 'resolveUsagePeriodStart')
-        .mockResolvedValue(new Date('2026-03-01T00:00:00.000Z'));
-      mocks.usageModel.updateOne
-        .mockRejectedValueOnce({ code: 11000 })
-        .mockResolvedValueOnce({ modifiedCount: 0 });
-
-      await service.incrementScheduledPostUsage(userId, postId);
-
-      expect(mocks.usageModel.updateOne).toHaveBeenCalledTimes(2);
-      expect(mocks.usageModel.updateOne.mock.calls[1][0]).toEqual(
-        expect.objectContaining({
-          scheduledPostIds: { $ne: new Types.ObjectId(postId) },
-        }),
-      );
-      expect(mocks.usageModel.updateOne.mock.calls[1][1]).toEqual(
-        expect.objectContaining({
-          $inc: { count: 1 },
-          $addToSet: { scheduledPostIds: new Types.ObjectId(postId) },
-        }),
-      );
-    });
-  });
-
-  describe('hasScheduledPostUsage', () => {
-    it('should find prior scheduling usage when the post was counted in any period', async () => {
-      const { service, mocks } = makeService();
-      const userId = new Types.ObjectId().toString();
-      const postId = new Types.ObjectId().toString();
-      mocks.usageModel.findOne.mockReturnValue({
-        lean: jest.fn().mockResolvedValue({ _id: new Types.ObjectId() }),
-      });
-
-      await expect(service.hasScheduledPostUsage(userId, postId)).resolves.toBe(
-        true,
-      );
-      expect(mocks.usageModel.findOne).toHaveBeenCalledWith({
-        user_id: new Types.ObjectId(userId),
-        feature: 'scheduled_posts',
-        scheduledPostIds: new Types.ObjectId(postId),
-      });
-    });
   });
 
   it('skips connected account limit check for reconnect flow', async () => {

@@ -229,7 +229,7 @@ export const features: Feature[] = [
     name: 'Scheduling',
     area: 'scheduling',
     status: 'live',
-    summary: 'Schedule a post by typing a time in plain language ("next Tuesday 9am"), reschedule or unschedule it, and see it on the calendar. Scheduled posts per plan are limited.',
+    summary: 'Schedule a post by typing a time in plain language ("next Tuesday 9am"), reschedule or unschedule it, and see it on the calendar. Every plan can schedule any number of posts.',
     public: { title: 'Scheduling', body: 'Type “next Tuesday 9am”, then check the calendar.' },
     board: true,
     since: '2026-06-11',

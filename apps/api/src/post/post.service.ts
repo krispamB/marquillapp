@@ -1005,32 +1005,8 @@ export class PostService {
       await this.assertMediaReadyForPublication(post, artifact.type);
     }
 
-    const legacyScheduleWasCounted =
-      post.scheduledPostUsageCounted === undefined &&
-      (post.status === PostStatus.SCHEDULED || Boolean(post.scheduledAt));
-    const usageWasCounted =
-      post.scheduledPostUsageCounted === true ||
-      legacyScheduleWasCounted ||
-      (await this.featureGatingService.hasScheduledPostUsage(
-        user._id.toString(),
-        post._id.toString(),
-      ));
-    const isFirstTimeSchedule = !usageWasCounted;
-    if (isFirstTimeSchedule) {
-      await this.featureGatingService.assertScheduledPostQuota(
-        user._id.toString(),
-      );
-    }
-
     return this.holdingPin(post, (fence) =>
-      this.enqueuePinnedPost(
-        user,
-        post,
-        scheduledDate,
-        delay,
-        isFirstTimeSchedule,
-        fence,
-      ),
+      this.enqueuePinnedPost(user, post, scheduledDate, delay, fence),
     );
   }
 
@@ -1039,7 +1015,6 @@ export class PostService {
     post: Post,
     scheduledDate: Date,
     delay: number,
-    isFirstTimeSchedule: boolean,
     fence: PinFence,
   ): Promise<Post> {
     const scheduledJob = await this.scheduleQueue.queue.getJob(
@@ -1094,18 +1069,6 @@ export class PostService {
     post.scheduledAt = scheduledDate;
     post.failureReason = undefined;
     await post.save();
-
-    if (isFirstTimeSchedule) {
-      await this.featureGatingService.incrementScheduledPostUsage(
-        user._id.toString(),
-        post._id.toString(),
-      );
-    }
-
-    if (!post.scheduledPostUsageCounted) {
-      post.scheduledPostUsageCounted = true;
-      await post.save();
-    }
 
     return post;
   }

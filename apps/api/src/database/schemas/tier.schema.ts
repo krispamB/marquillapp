@@ -5,7 +5,6 @@ export type Feature =
   | 'credits'
   | 'research'
   | 'connected_accounts'
-  | 'scheduled_posts'
   | 'storage_bytes';
 
 @Schema({ timestamps: true })

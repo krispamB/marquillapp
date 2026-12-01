@@ -209,7 +209,6 @@ Response:
     },
     "usage": {
       "connected_accounts": { "used": 1, "limit": 1, "remaining": 0 },
-      "scheduled_posts": { "used": 2, "limit": 3, "remaining": 1 },
       "credits": { "used": 400, "limit": 2000, "remaining": 1600 }
     },
     "artifactsCreated": {

@@ -69,7 +69,6 @@ const TIER_SEEDS: TierSeed[] = [
       credits: 120,
       research: 0,
       connected_accounts: 1,
-      scheduled_posts: 1,
       // Binary units: 50 MB, 200 MB, 500 MB, 2 GB (docs/storage-quotas.md).
       storage_bytes: 52_428_800,
     },
@@ -77,7 +76,7 @@ const TIER_SEEDS: TierSeed[] = [
       features: [
         '120 shared AI credits/month',
         '1 connected account',
-        '1 scheduled post',
+        'Unlimited scheduled posts',
         '50 MB storage',
       ],
     },
@@ -94,7 +93,6 @@ const TIER_SEEDS: TierSeed[] = [
       credits: 2000,
       research: 1,
       connected_accounts: 1,
-      scheduled_posts: 5,
       storage_bytes: 209_715_200,
     },
     metadata: {
@@ -102,7 +100,7 @@ const TIER_SEEDS: TierSeed[] = [
         '2,000 AI credits/month',
         'AI research',
         '1 connected account',
-        '5 scheduled posts',
+        'Unlimited scheduled posts',
         '200 MB storage',
       ],
     },
@@ -119,7 +117,6 @@ const TIER_SEEDS: TierSeed[] = [
       credits: 10000,
       research: 1,
       connected_accounts: 1,
-      scheduled_posts: 15,
       storage_bytes: 524_288_000,
     },
     metadata: {
@@ -127,7 +124,7 @@ const TIER_SEEDS: TierSeed[] = [
         '10,000 AI credits/month',
         'AI research',
         '1 connected account',
-        '15 scheduled posts',
+        'Unlimited scheduled posts',
         '500 MB storage',
       ],
     },
@@ -144,7 +141,6 @@ const TIER_SEEDS: TierSeed[] = [
       credits: 30000,
       research: 1,
       connected_accounts: 5,
-      scheduled_posts: -1,
       storage_bytes: 2_147_483_648,
     },
     metadata: {
@@ -152,7 +148,7 @@ const TIER_SEEDS: TierSeed[] = [
         '30,000 AI credits/month',
         'AI research',
         '5 connected accounts',
-        'unlimited scheduled posts',
+        'Unlimited scheduled posts',
         '2 GB storage',
       ],
     },

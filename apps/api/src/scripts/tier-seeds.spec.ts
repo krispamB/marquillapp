@@ -30,23 +30,24 @@ describe('TIER_SEEDS', () => {
     });
   });
 
-  it('should keep connected-account and scheduling limits unchanged', () => {
+  it('should keep connected-account limits unchanged', () => {
     expect(
       Object.fromEntries(
-        TIER_SEEDS.map(({ name, limits }) => [
-          name,
-          {
-            connectedAccounts: limits.connected_accounts,
-            scheduledPosts: limits.scheduled_posts,
-          },
-        ]),
+        TIER_SEEDS.map(({ name, limits }) => [name, limits.connected_accounts]),
       ),
     ).toEqual({
-      Free: { connectedAccounts: 1, scheduledPosts: 1 },
-      Starter: { connectedAccounts: 1, scheduledPosts: 5 },
-      Creator: { connectedAccounts: 1, scheduledPosts: 15 },
-      'Pro Writer': { connectedAccounts: 5, scheduledPosts: -1 },
+      Free: 1,
+      Starter: 1,
+      Creator: 1,
+      'Pro Writer': 5,
     });
+  });
+
+  it('should seed no scheduled-post limit and advertise unlimited scheduling on every tier', () => {
+    for (const tier of TIER_SEEDS) {
+      expect(tier.limits).not.toHaveProperty('scheduled_posts');
+      expect(tier.metadata.features).toContain('Unlimited scheduled posts');
+    }
   });
 
   it('should advertise finite credit allowances and paid-only research', () => {

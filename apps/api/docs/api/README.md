@@ -90,7 +90,7 @@ type ApiResponse<T> = {
 
 Validation and domain errors use Nest's normal HTTP error response. The useful fields are `statusCode` and `message`; validation errors may make `message` an array.
 
-Feature limits return HTTP `403`, and the gate's payload is the whole body (there is no `statusCode` or `message` wrapper). `feature` is one of `credits`, `research`, `scheduled_posts`, `connected_accounts` or `storage_bytes`:
+Feature limits return HTTP `403`, and the gate's payload is the whole body (there is no `statusCode` or `message` wrapper). `feature` is one of `credits`, `research`, `connected_accounts` or `storage_bytes`. Scheduling posts has no plan limit:
 
 ```json
 {
