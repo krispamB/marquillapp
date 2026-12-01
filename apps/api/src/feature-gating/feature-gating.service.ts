@@ -398,15 +398,15 @@ export class FeatureGatingService {
     const tier = entitlement.tier;
     const usagePeriod = await this.resolveUsagePeriod(userId);
 
-    const [connectedAccountsUsed, meteredUsageCounts, artifactCounts] =
+    const [connectedAccountsUsed, creditsUsed, artifactCounts] =
       await Promise.all([
         this.connectedAccountModel.countDocuments({
           user: new Types.ObjectId(userId),
           isActive: true,
         }),
-        this.getUsageCountsForFeatures(
+        this.getUsageCount(
           userId,
-          [FEATURE_KEYS.CREDITS],
+          FEATURE_KEYS.CREDITS,
           usagePeriod.periodStart,
         ),
         this.artifactModel.aggregate<{ _id: ArtifactType; count: number }>([
@@ -431,7 +431,6 @@ export class FeatureGatingService {
       tier,
       FEATURE_KEYS.CONNECTED_ACCOUNTS,
     );
-    const creditsUsed = meteredUsageCounts[FEATURE_KEYS.CREDITS] ?? 0;
     const creditsLimit = this.getLimitFromTier(tier, FEATURE_KEYS.CREDITS);
 
     return {
@@ -484,31 +483,6 @@ export class FeatureGatingService {
       .lean();
 
     return usage?.count ?? 0;
-  }
-
-  private async getUsageCountsForFeatures(
-    userId: string,
-    features: FeatureKey[],
-    periodStart: Date,
-  ): Promise<Record<string, number>> {
-    const usageRows = await this.usageModel
-      .find({
-        user_id: new Types.ObjectId(userId),
-        feature: { $in: features },
-        periodStart,
-      })
-      .select('feature count')
-      .lean();
-
-    const result: Record<string, number> = {};
-    for (const feature of features) {
-      result[feature] = 0;
-    }
-    for (const row of usageRows) {
-      result[row.feature] = row.count ?? 0;
-    }
-
-    return result;
   }
 
   private async resolveUsagePeriodStart(userId: string): Promise<Date> {

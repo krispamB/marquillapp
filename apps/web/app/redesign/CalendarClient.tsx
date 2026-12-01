@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Clock3, Plus } from "lucide-react";
+import { readAllPostPages } from "../lib/dashboard";
 import RedesignShell from "./Shell";
 import { API_BASE, jsonRequest, readApi } from "./api";
 import { formatScheduledDate, getPostTitle, normalizeStatus, parseDate, toYearMonth } from "./types";
@@ -51,30 +52,40 @@ export default function CalendarRedesignClient({
   const [selectedAccountId, setSelectedAccountId] = useState(primaryAccountId ?? connectedAccounts[0]?.id);
   const [cursor, setCursor] = useState(() => new Date());
   const [view, setView] = useState<"month" | "week">("month");
-  const [posts, setPosts] = useState<DashboardPost[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [completedLoad, setCompletedLoad] = useState<{ key: string; posts: DashboardPost[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const month = toYearMonth(cursor);
+  const loadKey = `${selectedAccountId ?? ""}/${month}/${refreshVersion}`;
+  const posts = useMemo(() => completedLoad?.key === loadKey ? completedLoad.posts : [], [completedLoad, loadKey]);
+  const isLoading = Boolean(selectedAccountId && completedLoad?.key !== loadKey);
 
-  const loadPosts = useCallback(async () => {
-    if (!selectedAccountId) {
-      setPosts([]);
-      setIsLoading(false);
-      return;
-    }
-    setIsLoading(true);
-    try {
-      const response = await readApi<DashboardPostsResponse>(`${API_BASE}/posts?accountConnected=${encodeURIComponent(selectedAccountId)}&month=${toYearMonth(cursor)}`);
-      setPosts(Array.isArray(response?.data) ? response.data : []);
-      setError(null);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Unable to load calendar posts.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [cursor, selectedAccountId]);
+  useEffect(() => {
+    if (!selectedAccountId) return;
 
-  useEffect(() => { void loadPosts(); }, [loadPosts]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const query = new URLSearchParams({ connectedAccount: selectedAccountId, month });
+
+    void readAllPostPages((page) => {
+      signal.throwIfAborted();
+      query.set("page", String(page));
+      return readApi<DashboardPostsResponse>(`${API_BASE}/posts?${query}`, { signal });
+    })
+      .then((allPosts) => {
+        if (signal.aborted) return;
+        setCompletedLoad({ key: loadKey, posts: allPosts });
+        setError(null);
+      })
+      .catch((reason) => {
+        if (signal.aborted) return;
+        setCompletedLoad({ key: loadKey, posts: [] });
+        setError(reason instanceof Error ? reason.message : "Unable to load calendar posts.");
+      });
+
+    return () => controller.abort();
+  }, [loadKey, month, selectedAccountId]);
 
   const cells = useMemo(() => monthCells(cursor), [cursor]);
   const postsByDay = useMemo(() => {
@@ -106,7 +117,7 @@ export default function CalendarRedesignClient({
     try {
       await readApi(`${API_BASE}/posts/${post._id}/schedule`, jsonRequest({ scheduledTime: scheduledTime.toISOString() }, { method: "POST" }));
       setMessage(`Moved “${postLabel(post)}” to ${scheduledTime.toLocaleDateString(undefined, { month: "short", day: "numeric" })}.`);
-      await loadPosts();
+      setRefreshVersion((version) => version + 1);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to reschedule post.");
     }

@@ -8,7 +8,8 @@ export type TierSeed = {
   paddleYearlyPriceId?: string;
   isDefault: boolean;
   isActive: boolean;
-  limits: Record<Feature, number>;
+  // Keep the old API's unlimited sentinel until it is out of the rollback window.
+  limits: Record<Feature, number> & { scheduled_posts: -1 };
   metadata: {
     features: string[];
   };
@@ -69,6 +70,7 @@ const TIER_SEEDS: TierSeed[] = [
       credits: 120,
       research: 0,
       connected_accounts: 1,
+      scheduled_posts: -1,
       // Binary units: 50 MB, 200 MB, 500 MB, 2 GB (docs/storage-quotas.md).
       storage_bytes: 52_428_800,
     },
@@ -93,6 +95,7 @@ const TIER_SEEDS: TierSeed[] = [
       credits: 2000,
       research: 1,
       connected_accounts: 1,
+      scheduled_posts: -1,
       storage_bytes: 209_715_200,
     },
     metadata: {
@@ -117,6 +120,7 @@ const TIER_SEEDS: TierSeed[] = [
       credits: 10000,
       research: 1,
       connected_accounts: 1,
+      scheduled_posts: -1,
       storage_bytes: 524_288_000,
     },
     metadata: {
@@ -141,6 +145,7 @@ const TIER_SEEDS: TierSeed[] = [
       credits: 30000,
       research: 1,
       connected_accounts: 5,
+      scheduled_posts: -1,
       storage_bytes: 2_147_483_648,
     },
     metadata: {

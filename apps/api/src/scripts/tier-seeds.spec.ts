@@ -43,9 +43,9 @@ describe('TIER_SEEDS', () => {
     });
   });
 
-  it('should seed no scheduled-post limit and advertise unlimited scheduling on every tier', () => {
+  it('should keep unlimited scheduling compatible with the previous API on every tier', () => {
     for (const tier of TIER_SEEDS) {
-      expect(tier.limits).not.toHaveProperty('scheduled_posts');
+      expect(tier.limits.scheduled_posts).toBe(-1);
       expect(tier.metadata.features).toContain('Unlimited scheduled posts');
     }
   });

@@ -54,7 +54,6 @@ describe('FeatureGatingService', () => {
     };
     const usageModel = {
       findOne: jest.fn(),
-      find: jest.fn(),
       updateOne: jest.fn(),
     };
     const connectedAccountModel = {
@@ -311,12 +310,8 @@ describe('FeatureGatingService', () => {
       lean: jest.fn().mockResolvedValue(tier),
     });
     mocks.connectedAccountModel.countDocuments.mockResolvedValue(1);
-    mocks.usageModel.find.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue([
-          { feature: 'credits', count: 5000 },
-        ]),
-      }),
+    mocks.usageModel.findOne.mockReturnValue({
+      lean: jest.fn().mockResolvedValue({ count: 5000 }),
     });
     mocks.artifactModel.aggregate.mockResolvedValue([
       { _id: 'POST', count: 4 },
@@ -339,10 +334,11 @@ describe('FeatureGatingService', () => {
       },
       artifactsCreated: { posts: 4, polls: 2, documents: 1 },
     });
-    // Usage rows left from the scheduled-post counter are never read.
-    expect(mocks.usageModel.find).toHaveBeenCalledWith(
-      expect.objectContaining({ feature: { $in: ['credits'] } }),
-    );
+    expect(mocks.usageModel.findOne).toHaveBeenCalledWith({
+      user_id: new Types.ObjectId(userId),
+      feature: 'credits',
+      periodStart: currentPeriodStart,
+    });
     expect(mocks.artifactModel.aggregate).toHaveBeenCalledWith([
       {
         $match: {
@@ -382,10 +378,8 @@ describe('FeatureGatingService', () => {
       }),
     });
     mocks.connectedAccountModel.countDocuments.mockResolvedValue(3);
-    mocks.usageModel.find.mockReturnValue({
-      select: jest.fn().mockReturnValue({
-        lean: jest.fn().mockResolvedValue([{ feature: 'credits', count: 7 }]),
-      }),
+    mocks.usageModel.findOne.mockReturnValue({
+      lean: jest.fn().mockResolvedValue({ count: 7 }),
     });
 
     const result = await service.getDashboardUsage(userId);
@@ -429,12 +423,8 @@ describe('FeatureGatingService', () => {
         }),
       });
       mocks.connectedAccountModel.countDocuments.mockResolvedValue(0);
-      mocks.usageModel.find.mockReturnValue({
-        select: jest.fn().mockReturnValue({
-          lean: jest
-            .fn()
-            .mockResolvedValue([{ feature: 'credits', count: 30 }]),
-        }),
+      mocks.usageModel.findOne.mockReturnValue({
+        lean: jest.fn().mockResolvedValue({ count: 30 }),
       });
 
       const result = await service.getDashboardUsage(userId);
