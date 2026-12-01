@@ -562,7 +562,6 @@ describe('PaymentService.getUsageSummary', () => {
       },
       usage: {
         connected_accounts: { used: 1, limit: 1, remaining: 0 },
-        scheduled_posts: { used: 0, limit: 3, remaining: 3 },
         credits: { used: 200, limit: 2000, remaining: 1800 },
       },
       artifactsCreated: { posts: 3, polls: 2, documents: 1 },

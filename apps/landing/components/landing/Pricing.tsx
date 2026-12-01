@@ -13,7 +13,7 @@ const ROWS: { label: string; value: (l: PlanLimits) => string }[] = [
   { label: 'AI credits a month', value: (l) => l.credits },
   { label: 'Web research', value: (l) => (l.research ? '✓' : '—') },
   { label: 'Accounts', value: (l) => String(l.accounts) },
-  { label: 'Scheduled posts', value: (l) => String(l.scheduled) },
+  { label: 'Scheduled posts', value: () => 'Unlimited' },
   { label: 'Storage', value: (l) => l.storage },
 ];
 

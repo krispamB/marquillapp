@@ -136,8 +136,6 @@ export type PlanLimits = {
   sharedCredits?: boolean;
   research: boolean;
   accounts: number;
-  /** Scheduled posts at a time; 'Unlimited' for no cap. */
-  scheduled: number | 'Unlimited';
   storage: string;
 };
 
@@ -163,16 +161,17 @@ function featureList(l: PlanLimits): string[] {
     `${l.credits}${l.sharedCredits ? ' shared' : ''} AI credits/month`,
     ...(l.research ? ['Web research'] : []),
     `${l.accounts} connected account${l.accounts === 1 ? '' : 's'}`,
-    l.scheduled === 'Unlimited' ? 'Unlimited scheduled posts' : `${l.scheduled} scheduled post${l.scheduled === 1 ? '' : 's'}`,
+    // Scheduling has no plan limit.
+    'Unlimited scheduled posts',
     `${l.storage} storage`,
   ];
 }
 
 const PLAN_DATA: Omit<Plan, 'features'>[] = [
-  { name: 'Free', price: '$0', period: '', blurb: 'Try Mark on one account. No card needed.', cta: 'Start free', popular: false, limits: { credits: '120', sharedCredits: true, research: false, accounts: 1, scheduled: 1, storage: '50 MB' } },
-  { name: 'Starter', price: '$9.99', period: '/mo', paddlePriceId: PADDLE_PLAN_PRICE_IDS.Starter, blurb: 'Adds research, for a post or two a week.', cta: 'Get started', popular: false, limits: { credits: '2,000', research: true, accounts: 1, scheduled: 5, storage: '200 MB' } },
-  { name: 'Creator', price: '$19.99', period: '/mo', paddlePriceId: PADDLE_PLAN_PRICE_IDS.Creator, blurb: 'Enough credits to post most days.', cta: 'Get started', popular: true, limits: { credits: '10,000', research: true, accounts: 1, scheduled: 15, storage: '500 MB' } },
-  { name: 'Pro Writer', price: '$29.99', period: '/mo', paddlePriceId: PADDLE_PLAN_PRICE_IDS['Pro Writer'], blurb: 'Five accounts, for ghostwriters with clients.', cta: 'Get started', popular: false, limits: { credits: '30,000', research: true, accounts: 5, scheduled: 'Unlimited', storage: '2 GB' } },
+  { name: 'Free', price: '$0', period: '', blurb: 'Try Mark on one account. No card needed.', cta: 'Start free', popular: false, limits: { credits: '120', sharedCredits: true, research: false, accounts: 1, storage: '50 MB' } },
+  { name: 'Starter', price: '$9.99', period: '/mo', paddlePriceId: PADDLE_PLAN_PRICE_IDS.Starter, blurb: 'Adds research, for a post or two a week.', cta: 'Get started', popular: false, limits: { credits: '2,000', research: true, accounts: 1, storage: '200 MB' } },
+  { name: 'Creator', price: '$19.99', period: '/mo', paddlePriceId: PADDLE_PLAN_PRICE_IDS.Creator, blurb: 'Enough credits to post most days.', cta: 'Get started', popular: true, limits: { credits: '10,000', research: true, accounts: 1, storage: '500 MB' } },
+  { name: 'Pro Writer', price: '$29.99', period: '/mo', paddlePriceId: PADDLE_PLAN_PRICE_IDS['Pro Writer'], blurb: 'Five accounts, for ghostwriters with clients.', cta: 'Get started', popular: false, limits: { credits: '30,000', research: true, accounts: 5, storage: '2 GB' } },
 ];
 
 /** Plans. Prices exclude tax. Prices and limits must match apps/api/src/scripts/tier-seeds.ts. */

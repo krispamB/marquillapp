@@ -128,9 +128,9 @@ Schedules a `DRAFT` or `FAILED` Post, or reschedules a `SCHEDULED` Post.
 { "scheduledAt": "2026-07-16T14:30:00.000Z" }
 ```
 
-The date must be in the future. The same media-readiness rules as immediate publishing apply. Scheduling pins the Post's selected version, which may be any `READY` version, and returns `409` if that version is no longer `READY`, or `409` with `code: "storage.version_deleted"` if its content was [deleted](./storage.md#posts-that-use-a-deleted-version). First-time scheduling consumes the existing scheduled-post quota; rescheduling and unscheduling do not refund or charge it again.
+The date must be in the future. The same media-readiness rules as immediate publishing apply. Scheduling pins the Post's selected version, which may be any `READY` version, and returns `409` if that version is no longer `READY`, or `409` with `code: "storage.version_deleted"` if its content was [deleted](./storage.md#posts-that-use-a-deleted-version). Scheduling has no plan limit: any plan can schedule any number of Posts.
 
-Expired LinkedIn access returns `409` with `Reconnect connected account to schedule posts.` before quota usage, artifact pinning, queue changes, or Post mutation.
+Expired LinkedIn access returns `409` with `Reconnect connected account to schedule posts.` before artifact pinning, queue changes, or Post mutation.
 
 ### `POST /posts/:id/unschedule`
 
