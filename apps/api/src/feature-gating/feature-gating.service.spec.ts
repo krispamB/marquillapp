@@ -339,6 +339,10 @@ describe('FeatureGatingService', () => {
       },
       artifactsCreated: { posts: 4, polls: 2, documents: 1 },
     });
+    // Usage rows left from the scheduled-post counter are never read.
+    expect(mocks.usageModel.find).toHaveBeenCalledWith(
+      expect.objectContaining({ feature: { $in: ['credits'] } }),
+    );
     expect(mocks.artifactModel.aggregate).toHaveBeenCalledWith([
       {
         $match: {
