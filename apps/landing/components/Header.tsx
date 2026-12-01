@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import MarquillLockup from './brand/MarquillLockup';
@@ -14,12 +14,30 @@ const NAV_LINKS = [
   { label: 'Pricing', href: '/#pricing' },
 ];
 
+/** Fired on window when the mobile menu opens or closes; the hero video pauses while the menu covers it. */
+export const MOBILE_MENU_EVENT = 'marquill:mobile-menu';
+
 const MOBILE_LINKS = [...NAV_LINKS.slice(0, 3), { label: 'Changelog', href: '/#changelog' }, NAV_LINKS[3]];
 
 export default function Header({ showThemeToggle = false }: { showThemeToggle?: boolean }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const appUrl = normalizeAppUrl(process.env.NEXT_PUBLIC_APP_URL);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent<boolean>(MOBILE_MENU_EVENT, { detail: mobileMenuOpen }));
+  }, [mobileMenuOpen]);
+
+  // The menu and its toggle are hidden from lg up; close it there so it can't stay "open" unseen
+  // (for example after rotating a tablet) and keep the hero video paused.
+  useEffect(() => {
+    const lg = matchMedia('(min-width: 1024px)');
+    const onChange = () => {
+      if (lg.matches) setMobileMenuOpen(false);
+    };
+    lg.addEventListener('change', onChange);
+    return () => lg.removeEventListener('change', onChange);
+  }, []);
 
   if (pathname === '/checkout') return null;
 
@@ -40,7 +58,7 @@ export default function Header({ showThemeToggle = false }: { showThemeToggle?: 
           </div>
 
           {/* Desktop nav */}
-          <div className="hidden items-center gap-7 text-[14px] font-medium text-ink-700 md:flex">
+          <div className="hidden items-center gap-7 text-[14px] font-medium text-ink-700 lg:flex">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.label}
@@ -52,7 +70,7 @@ export default function Header({ showThemeToggle = false }: { showThemeToggle?: 
             ))}
           </div>
 
-          <div className="hidden items-center gap-3 md:flex">
+          <div className="hidden items-center gap-3 lg:flex">
             {showThemeToggle && <ThemeToggle />}
             <a
               href={appUrl}
@@ -63,7 +81,7 @@ export default function Header({ showThemeToggle = false }: { showThemeToggle?: 
           </div>
 
           {/* Mobile controls */}
-          <div className="flex items-center gap-2 md:hidden">
+          <div className="flex items-center gap-2 lg:hidden">
             {showThemeToggle && <ThemeToggle />}
             <a
               href={appUrl}
@@ -92,7 +110,7 @@ export default function Header({ showThemeToggle = false }: { showThemeToggle?: 
         {mobileMenuOpen && (
           <div
             id="mobile-menu"
-            className="absolute inset-x-0 top-full max-h-[calc(100dvh-64px)] overflow-y-auto border-b border-t border-line bg-surface px-5 py-3 shadow-pop md:hidden"
+            className="absolute inset-x-0 top-full max-h-[calc(100dvh-64px)] overflow-y-auto border-b border-t border-line bg-surface px-5 py-3 shadow-pop lg:hidden"
           >
             <div className="divide-y divide-line-faint">
               {MOBILE_LINKS.map((link) => (

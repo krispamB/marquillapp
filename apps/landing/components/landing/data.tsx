@@ -22,17 +22,6 @@ export function Icon({ paths, size = 20 }: { paths: string[]; size?: number }) {
   );
 }
 
-/** Tall blinking accent caret used in "talk to Mark" copy. */
-export function MarkCursor() {
-  return (
-    <span
-      className="animate-mq-blink ml-[3px] inline-block rounded-[1px] bg-accent"
-      style={{ width: '0.5em', height: '1.05em', verticalAlign: '-0.18em' }}
-      aria-hidden="true"
-    />
-  );
-}
-
 /** Small monospace "_ section" eyebrow used across sections. */
 export function Eyebrow({ children }: { children: ReactNode }) {
   return <span className="ff-mono text-[12.5px] text-ink-500">{children}</span>;
