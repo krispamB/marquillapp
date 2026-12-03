@@ -115,7 +115,7 @@ export default function CalendarRedesignClient({
     const current = parseDate(post.scheduledAt);
     const scheduledTime = new Date(date.getFullYear(), date.getMonth(), date.getDate(), current?.getHours() ?? 9, current?.getMinutes() ?? 0);
     try {
-      await readApi(`${API_BASE}/posts/${post._id}/schedule`, jsonRequest({ scheduledTime: scheduledTime.toISOString() }, { method: "POST" }));
+      await readApi(`${API_BASE}/posts/${post._id}/schedule`, jsonRequest({ scheduledAt: scheduledTime.toISOString() }, { method: "POST" }));
       setMessage(`Moved “${postLabel(post)}” to ${scheduledTime.toLocaleDateString(undefined, { month: "short", day: "numeric" })}.`);
       setRefreshVersion((version) => version + 1);
     } catch (reason) {

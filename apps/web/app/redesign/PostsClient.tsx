@@ -153,7 +153,7 @@ export default function PostsRedesignClient({
     }
     setActionId(schedulePostId);
     try {
-      await readApi(`${API_BASE}/posts/${schedulePostId}/schedule`, jsonRequest({ scheduledTime: scheduledDate.toISOString() }, { method: "POST" }));
+      await readApi(`${API_BASE}/posts/${schedulePostId}/schedule`, jsonRequest({ scheduledAt: scheduledDate.toISOString() }, { method: "POST" }));
       setActionMessage("Post scheduled.");
       setSchedulePostId(null);
       setScheduleValue("");

@@ -160,7 +160,7 @@ export default function ComposerRedesignClient({
         const scheduledDate = new Date(scheduleValue);
         if (Number.isNaN(scheduledDate.getTime())) throw new Error("Pick a valid date and time before scheduling.");
         if (scheduledDate.getTime() < Date.now() + 5 * 60 * 1000) throw new Error("Choose a time at least 5 minutes in the future.");
-        await readApi(`${API_BASE}/posts/${postId}/schedule`, jsonRequest({ scheduledTime: scheduledDate.toISOString() }, { method: "POST" }));
+        await readApi(`${API_BASE}/posts/${postId}/schedule`, jsonRequest({ scheduledAt: scheduledDate.toISOString() }, { method: "POST" }));
       }
       router.push("/posts");
       router.refresh();
