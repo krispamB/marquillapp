@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Pencil, Plus, Search, Send, Trash2, X } from "lucide-react";
+import { readAllPostPages } from "../lib/dashboard";
 import RedesignShell from "./Shell";
 import { API_BASE, jsonRequest, readApi } from "./api";
 import DeleteConfirmModal from "./DeleteConfirmModal";
@@ -77,10 +78,11 @@ export default function PostsRedesignClient({
     setIsLoading(true);
     setError(null);
     try {
-      const response = await readApi<DashboardPostsResponse>(
-        `${API_BASE}/posts?accountConnected=${encodeURIComponent(selectedAccountId)}&month=${selectedMonth}`,
-      );
-      setPosts(Array.isArray(response?.data) ? response.data : []);
+      const query = new URLSearchParams({ connectedAccount: selectedAccountId, month: selectedMonth });
+      setPosts(await readAllPostPages((page) => {
+        query.set("page", String(page));
+        return readApi<DashboardPostsResponse>(`${API_BASE}/posts?${query}`);
+      }));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to load posts.");
     } finally {

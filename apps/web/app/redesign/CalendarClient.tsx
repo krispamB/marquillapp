@@ -29,6 +29,10 @@ function dayKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function calendarDate(post: DashboardPost) {
+  return parseDate(post.scheduledAt ?? post.updatedAt ?? post.createdAt);
+}
+
 function dotClass(status?: string) {
   const normalized = normalizeStatus(status).toLowerCase();
   return `mq-calendar-dot-${normalized}`;
@@ -66,16 +70,25 @@ export default function CalendarRedesignClient({
 
     const controller = new AbortController();
     const { signal } = controller;
-    const query = new URLSearchParams({ connectedAccount: selectedAccountId, month });
-
-    void readAllPostPages((page) => {
+    const readPosts = (filters: Record<string, string>) => readAllPostPages((page) => {
       signal.throwIfAborted();
-      query.set("page", String(page));
+      const query = new URLSearchParams({ connectedAccount: selectedAccountId, ...filters, page: String(page) });
       return readApi<DashboardPostsResponse>(`${API_BASE}/posts?${query}`, { signal });
-    })
-      .then((allPosts) => {
+    });
+
+    // The API's `month` filter matches `updatedAt`, but the calendar places a
+    // scheduled post on its `scheduledAt` day. Read every scheduled post too,
+    // then keep the posts whose calendar day falls in this month.
+    void Promise.all([readPosts({ month }), readPosts({ status: "SCHEDULED" })])
+      .then(([monthPosts, scheduledPosts]) => {
         if (signal.aborted) return;
-        setCompletedLoad({ key: loadKey, posts: allPosts });
+        const byId = new Map<string, DashboardPost>();
+        for (const post of [...monthPosts, ...scheduledPosts]) byId.set(post._id, post);
+        const inMonth = [...byId.values()].filter((post) => {
+          const date = calendarDate(post);
+          return date ? toYearMonth(date) === month : false;
+        });
+        setCompletedLoad({ key: loadKey, posts: inMonth });
         setError(null);
       })
       .catch((reason) => {
@@ -91,7 +104,7 @@ export default function CalendarRedesignClient({
   const postsByDay = useMemo(() => {
     const grouped = new Map<string, DashboardPost[]>();
     for (const post of posts) {
-      const date = parseDate(post.scheduledAt ?? post.updatedAt ?? post.createdAt);
+      const date = calendarDate(post);
       if (!date) continue;
       const key = dayKey(date);
       grouped.set(key, [...(grouped.get(key) ?? []), post]);
@@ -100,7 +113,7 @@ export default function CalendarRedesignClient({
   }, [posts]);
   const upcoming = useMemo(() => posts.filter((post) => normalizeStatus(post.status) === "SCHEDULED").sort((a, b) => (parseDate(a.scheduledAt)?.getTime() ?? 0) - (parseDate(b.scheduledAt)?.getTime() ?? 0)), [posts]);
 
-  const monthList = useMemo(() => posts.filter((post) => post._id && parseDate(post.scheduledAt ?? post.updatedAt ?? post.createdAt)).sort((a, b) => (parseDate(a.scheduledAt ?? a.updatedAt ?? a.createdAt)?.getTime() ?? 0) - (parseDate(b.scheduledAt ?? b.updatedAt ?? b.createdAt)?.getTime() ?? 0)), [posts]);
+  const monthList = useMemo(() => posts.filter((post) => post._id && calendarDate(post)).sort((a, b) => (calendarDate(a)?.getTime() ?? 0) - (calendarDate(b)?.getTime() ?? 0)), [posts]);
 
   function shiftMonth(amount: number) {
     setCursor((current) => new Date(current.getFullYear(), current.getMonth() + amount, 1));
