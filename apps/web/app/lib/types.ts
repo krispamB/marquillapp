@@ -105,12 +105,6 @@ export type ConnectedAccountsResponse = {
   }>;
 };
 
-export type LinkedinAuthUrlResponse = {
-  statusCode?: number;
-  message?: string;
-  data?: string;
-};
-
 export type PaymentUsageMetric = {
   used: number;
   limit: number;
@@ -139,20 +133,6 @@ export type PaymentUsageResponse = {
   statusCode?: number;
   message?: string;
   data?: PaymentUsageData;
-};
-
-export type PostMetricsMonthlyItem = {
-  count: number;
-  month: string;
-};
-
-export type PostMetricsResponse = {
-  statusCode?: number;
-  message?: string;
-  data?: {
-    total?: number;
-    monthly?: PostMetricsMonthlyItem[];
-  };
 };
 
 export type DashboardPost = {
@@ -216,35 +196,6 @@ export enum StylePreset {
   CONTRARIAN = 'contrarian',
   FOUNDER = 'founder',
 }
-
-export type CreateDraftRequest = {
-  input: string;
-  contentType: "quickPostLinkedin" | "insightPostLinkedin";
-  stylePreset: StylePreset;
-};
-
-export type CreateDraftResponse = {
-  statusCode?: number;
-  message?: string;
-  data?: string;
-};
-
-export type DraftStatusProgress = {
-  percentage?: number;
-  currentStep?: string;
-};
-
-export type DraftStatusData = {
-  state?: string;
-  progress?: DraftStatusProgress;
-  status?: string;
-};
-
-export type DraftStatusResponse = {
-  statusCode?: number;
-  message?: string;
-  data?: DraftStatusData;
-};
 
 export type FeatureLimitErrorResponse = {
   code: "FEATURE_LIMIT_EXCEEDED";
@@ -324,23 +275,6 @@ export type PostDetailResponse = {
   data?: PostDetailData;
 };
 
-export type UpdatePostResponse = {
-  statusCode?: number;
-  message?: string;
-  data?: PostDetailData;
-};
-
-export type PublishPostResponse = {
-  statusCode?: number;
-  message?: string;
-};
-
-export type SchedulePostResponse = {
-  statusCode?: number;
-  message?: string;
-  data?: PostDetailData;
-};
-
 // `PENDING` = an upload slot was issued but the client's PUT + confirm hasn't
 // landed yet (treat like UPLOADING in the UI). Absent status = legacy = READY.
 export type MediaUploadStatus = "PENDING" | "UPLOADING" | "READY" | "FAILED";
@@ -355,40 +289,6 @@ export type ImageUploadResponse = {
 };
 
 // ─── Presigned direct-to-R2 media upload (handoff §2/§4) ─────────────────────
-
-// One declared file in the initiate request. `sizeBytes`/`mimeType` are baked
-// into the presigned URL signature, so they must be exact (File.size/File.type).
-export type MediaUploadDeclaration = {
-  fileName: string;
-  mimeType: string;
-  sizeBytes: number;
-};
-
-// One presigned upload slot returned by initiate. `mediaId` is a temporary UUID
-// that also appears in `post.media[]` as a PENDING entry until the LinkedIn
-// upload finishes (then swapped for the real URN).
-export type MediaUploadSlot = {
-  mediaId: string;
-  uploadUrl: string;
-  requiredHeaders: Record<string, string>;
-};
-
-// `POST /posts/:id/media/uploads` → 201
-export type InitiateMediaUploadsResponse = {
-  statusCode?: number;
-  message?: string;
-  data?: {
-    expiresAt?: string;
-    uploads?: MediaUploadSlot[];
-  };
-};
-
-// `POST /posts/:id/media/uploads/complete` → 202, same shape as the old endpoint
-export type CompleteMediaUploadsResponse = {
-  statusCode?: number;
-  message?: string;
-  data?: PostMediaItem[];
-};
 
 export type PostMediaItem = {
   id?: string;
@@ -470,16 +370,6 @@ export type ConnectOrgsResponse = {
   statusCode?: number;
   message?: string;
   data?: ConnectedAccount[];
-};
-
-export type DisconnectAccountResponse = {
-  statusCode?: number;
-  message?: string;
-  data?: {
-    accountId: string;
-    deactivatedCount: number;
-    scheduledPostsCanceled: number;
-  };
 };
 
 export type VideoUploadInitResponse = {

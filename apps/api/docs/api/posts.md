@@ -140,7 +140,7 @@ Removes the schedule job and returns a `SCHEDULED` Post to mutable `DRAFT`. Retu
 
 ### `GET /posts`
 
-Lists Posts newest first, 20 per page. Query parameters are `connectedAccount`, `status`, `month` (`YYYY-MM`), and one-based `page`. `status` accepts `DRAFT`, `SCHEDULED`, `PUBLISHED`, or `FAILED`. Filters contain `availableMonths` and `connectedAccountIds`; all statuses count.
+Lists Posts newest first, 20 per page. Query parameters are `connectedAccount`, `status`, `month` (`YYYY-MM`), and one-based `page`. `status` accepts `DRAFT`, `SCHEDULED`, `PUBLISHED`, or `FAILED`. `month` matches the Post's `updatedAt` in the server's time zone, not `scheduledAt`, so a client that places Posts by scheduled day must also read `status=SCHEDULED` without `month`. Unknown query keys are ignored rather than rejected. Filters contain `availableMonths` and `connectedAccountIds`; all statuses count.
 
 Each artifact reference is populated with the metadata needed to label the Post while retaining its pinned version number:
 
