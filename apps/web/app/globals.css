@@ -954,7 +954,7 @@ html[data-theme="dark"] .mq-studio-refine-submit:disabled { background: var(--ca
 .mq-post-row-menu-list > .is-danger:hover:not(:disabled), .mq-post-row-menu-list > .is-danger:focus-visible { background: color-mix(in srgb, var(--neg) 8%, var(--surface)); }
 .mq-post-row-menu-list > button:disabled { color: var(--ink-400); cursor: not-allowed; }
 .mq-post-row-menu-note { margin: 4px 0 2px; padding: 6px 10px 2px; border-top: 1px solid var(--line-faint); color: var(--ink-500); font-size: var(--fs-xs); line-height: 1.4; }
-.mq-inline-schedule { display: flex; align-items: center; gap: 8px; position: absolute; right: 18px; bottom: -62px; z-index: 2; padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--sh-lg); }
+.mq-inline-schedule { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 6px 0 4px; padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); }
 .mq-inline-schedule label { display: flex; align-items: center; gap: 8px; color: var(--ink-500); font-size: var(--fs-xs); }
 .mq-schedule-picker { position: relative; min-width: 0; }
 .mq-schedule-natural { display: flex; flex-direction: column; gap: 6px; }
@@ -1418,7 +1418,6 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
   .mq-post-row-actions .mq-icon-button:hover:not(:disabled), .mq-post-row-actions .mq-icon-button:active:not(:disabled) { border-color: transparent; background: transparent; color: var(--ink-900); }
   .mq-post-row-actions .mq-icon-danger:hover:not(:disabled), .mq-post-row-actions .mq-icon-danger:active:not(:disabled) { color: #b3353a; }
   .mq-post-row-status .mq-mono { font-size: var(--fs-2xs); white-space: nowrap; }
-  .mq-inline-schedule { right: 8px; bottom: -72px; flex-wrap: wrap; }
   .mq-inline-schedule .mq-schedule-picker { width: 100%; }
   .mq-inline-schedule label { width: 100%; justify-content: space-between; }
   .mq-calendar-top-controls { gap: 4px; }
