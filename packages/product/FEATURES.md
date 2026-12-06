@@ -126,6 +126,7 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
+| `series` | Series | idea | 2026-12-05 | Group posts into a named Series with a short brief. Each published post leaves a memory entry, and Mark reads the brief and every earlier entry when writing the next post, so a run such as weekly feature announcements builds on itself instead of repeating.<br>_Discussed: Agreed to spec a first version: explicit, user-scoped memory built from published posts, visible and editable, with no retrieval. Charted as wayfinder map #293._ |  | #293 |
 | `comment-generator` | Comment generator | idea | 2026-04-09 | Paste a LinkedIn post and Mark drafts a comment for it, posted from the app.<br>_Discussed: Filed through in-app feedback._ |  | #146 |
 
 ### Research

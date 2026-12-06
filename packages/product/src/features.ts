@@ -461,6 +461,15 @@ export const features: Feature[] = [
     discussed: { date: '2026-11-04', summary: 'Placeholder removed from Settings until the app sends notifications; timezone and theme preferences are being built.' },
   },
   {
+    id: 'series',
+    name: 'Series',
+    area: 'creation',
+    status: 'idea',
+    summary: 'Group posts into a named Series with a short brief. Each published post leaves a memory entry, and Mark reads the brief and every earlier entry when writing the next post, so a run such as weekly feature announcements builds on itself instead of repeating.',
+    issues: [293],
+    discussed: { date: '2026-12-05', summary: 'Agreed to spec a first version: explicit, user-scoped memory built from published posts, visible and editable, with no retrieval. Charted as wayfinder map #293.' },
+  },
+  {
     id: 'comment-generator',
     name: 'Comment generator',
     area: 'creation',
