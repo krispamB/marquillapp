@@ -55,5 +55,5 @@ A named, user-owned run of Artifacts meant to be read as one continuing story, s
 _Avoid_: Campaign, Collection, Thread, Project, Memory
 
 **Memory Entry**:
-A Series' short record of one published Artifact: what it said and how it was told, plus when and where it was published. The first publish creates it, and later publishes of the same Artifact add to it. The user can edit or delete it; it is never the published text itself.
+A Series' short record of one published Artifact: what it said and how it was told, plus when and where it was published. It is created when an Artifact in the Series is first published, or when an already published one joins, and later publishes of the same Artifact add to it. It lasts while the Artifact has a published Post, even if the Artifact itself is deleted. The user can edit or delete it; it is never the published text itself.
 _Avoid_: Digest, summary, Series entry, memory
