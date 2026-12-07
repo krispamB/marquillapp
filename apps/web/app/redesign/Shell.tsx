@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -102,6 +102,7 @@ export default function RedesignShell({
   hideMobileNav = false,
   subscription,
   initialUsage,
+  prototypeNav,
   children,
 }: {
   user: UserProfile;
@@ -117,6 +118,8 @@ export default function RedesignShell({
   hideMobileNav?: boolean;
   subscription?: SubscriptionTier | null;
   initialUsage?: PaymentUsageResponse["data"] | null;
+  /** PROTOTYPE (#302): an extra sidebar item after Artifacts. Not for main. */
+  prototypeNav?: { label: string; icon: ReactNode; isActive: boolean; onClick: () => void };
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -186,14 +189,21 @@ export default function RedesignShell({
           <span className="mq-eyebrow">Workspace</span>
           <nav className="mq-sidebar-nav" aria-label="Workspace">
             {navItems.map((item) => (
-              <Link
-                key={item.key}
-                href={item.href}
-                className={`mq-sidebar-link ${item.key === active ? "is-active" : ""}`}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </Link>
+              <Fragment key={item.key}>
+                <Link
+                  href={item.href}
+                  className={`mq-sidebar-link ${item.key === active && !prototypeNav?.isActive ? "is-active" : ""}`}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </Link>
+                {prototypeNav && item.key === "artifacts" ? (
+                  <button type="button" onClick={prototypeNav.onClick} className={`mq-sidebar-link ${prototypeNav.isActive ? "is-active" : ""}`}>
+                    {prototypeNav.icon}
+                    <span>{prototypeNav.label}</span>
+                  </button>
+                ) : null}
+              </Fragment>
             ))}
           </nav>
         </div>
