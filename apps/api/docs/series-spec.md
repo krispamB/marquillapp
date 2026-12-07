@@ -211,7 +211,19 @@ All three generation system prompts contradict the section above. They call VOIC
 
 ### The forced list
 
-Today's POST prompt puts a list in every post, and a shared feed rule asks for "a checklist, numbered steps, a named framework". The version the owner picked in #299 had both replaced, so the result depends on that change. It is separate work, outside this spec, and should land before the [pre-launch check](#10-before-launch).
+Today's POST prompt puts a list in every post, and a shared feed rule asks for "a checklist, numbered steps, a named framework". The version the owner picked in #299 had both replaced, so the result depends on that change. It is built on the same feature branch, as [#306](https://github.com/krispamB/marquillapp/issues/306), before the [pre-launch check](#10-before-launch).
+
+Replace both rules for POST with the wording tested in #299, so Mark picks the structure:
+
+```text
+- Choose the structure yourself: whatever makes this particular post easiest to
+  read and most likely to hold someone who is scrolling.
+
+- Make it worth the reader's time. Leave them with something concrete they did
+  not have before.
+```
+
+This changes every POST, in a Series or not, and no flag covers it: it goes live when the feature branch is merged and deployed. POLL and DOCUMENT share the feed rule but were not tested, so they keep today's wording. Record why the rule changed in [`linkedin-dwell-time-and-ai-content-research.md`](./linkedin-dwell-time-and-ai-content-research.md), which recommends it today.
 
 ## 6. API
 
@@ -329,7 +341,15 @@ One new seam: transactions cannot be tested with mocks. Add a small `*.mongo-spe
 
 ## 9. Rollout
 
-The API ships dark: nothing reads a Series until an Artifact has one. The web entry points sit behind a `NEXT_PUBLIC_SERIES_ENABLED` build flag until the pre-launch check passes; remove the flag after launch. **[spec]** There is no backfill: an Artifact that is already published gets its entry when the user adds it to a Series.
+**One feature branch.** Everything here, #306 included, is built on `feature/series` and reaches `main` in one pull request after the pre-launch check passes.
+
+- Start each issue's branch from `feature/series` and open its pull request against `feature/series`, not `main`.
+- GitHub closes issues automatically only for merges into `main`, so close each issue by hand when its pull request merges.
+- Merge `main` into `feature/series` regularly, and again before the pre-launch check.
+- `bun run check:affected` compares with `main`, so on these branches it covers the whole feature so far.
+- The release adds the `memory-entry` queue, so deploy the worker before the API (`AGENTS.md`, Deploy order).
+
+After that merge the API is dark: nothing reads a Series until an Artifact has one. The web entry points sit behind a `NEXT_PUBLIC_SERIES_ENABLED` build flag, so the merge and the launch are separate steps; remove the flag after launch. **[spec]** There is no backfill: an Artifact that is already published gets its entry when the user adds it to a Series.
 
 The ledger entry stays `building` until the flag is on in production.
 
@@ -348,19 +368,20 @@ Memory beyond five entries has never been tested, so include one run at the 50-e
 
 ## 11. Build slices
 
-Each is a vertical slice that can be demonstrated alone, ready for `/to-issues`.
+Each is a vertical slice that can be demonstrated alone, and has its own issue.
 
-| # | Slice | Blocked by |
-| --- | --- | --- |
-| 1 | **Create, list, edit and delete a Series.** Collection, CRUD and cap, list page, story page with title and brief, navigation, flag | – |
-| 2 | **Put Artifacts in a Series.** `series` field, `POST /artifacts`, `PUT`, artifact reads, upcoming list, Studio picker, page composer, library menu; Series delete clears membership | 1 |
-| 3 | **Publishing leaves a Memory Entry.** Entry collection, `sync` for publish and membership changes, queue and job for all types, timeline, the writing, failed and written states, Try again, polling; Series delete removes entries | 2 |
-| 4 | **Edit and delete entries.** Edit in place, the `DELETED` marker, confirmations | 3 |
-| 5 | **Memory follows deletions.** Post delete and its confirmation, "Artifact deleted" mark, hourly sweep, account purge, the Mongo race suite | 4 |
-| 6 | **Paste a post from elsewhere** | 4 |
-| 7 | **Mark reads the Series.** Loading, prompt section for all types and refinement, system prompt clauses, the "Mark will read" line | 3 |
-| 8 | **Pre-launch check** (needs the owner). Section 10 | 5, 6, 7, and the forced-list change |
-| 9 | **Launch** (needs the owner). Flag on, ledger `live`, changelog and public copy | 8 |
+| # | Issue | Slice | Blocked by |
+| --- | --- | --- | --- |
+| 0 | #306 | **Let Mark choose a post's structure** (needs the owner). Section 5, The forced list | – |
+| 1 | #307 | **Create, list, edit and delete a Series.** Collection, CRUD and cap, list page, story page with title and brief, navigation, flag | – |
+| 2 | #308 | **Put Artifacts in a Series.** `series` field, `POST /artifacts`, `PUT`, artifact reads, upcoming list, Studio picker, page composer, library menu; Series delete clears membership | 1 |
+| 3 | #309 | **Publishing leaves a Memory Entry.** Entry collection, `sync` for publish and membership changes, queue and job for all types, timeline, the writing, failed and written states, Try again, polling; Series delete removes entries | 2 |
+| 4 | #310 | **Edit and delete entries.** Edit in place, the `DELETED` marker, confirmations | 3 |
+| 5 | #311 | **Memory follows deletions.** Post delete and its confirmation, "Artifact deleted" mark, hourly sweep, account purge, the Mongo race suite | 4 |
+| 6 | #312 | **Paste a post from elsewhere** | 4 |
+| 7 | #313 | **Mark reads the Series.** Loading, prompt section for all types and refinement, system prompt clauses, the "Mark will read" line | 3 |
+| 8 | #314 | **Pre-launch check** (needs the owner). Section 10 | 0, 5, 6, 7 |
+| 9 | #315 | **Launch** (needs the owner). Merge `feature/series` into `main`, deploy, flag on, ledger `live`, changelog and public copy | 8 |
 
 ## 12. Decided while writing this spec
 
