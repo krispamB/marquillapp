@@ -5,3 +5,6 @@
 export const MAX_SERIES_PER_USER = 50;
 export const SERIES_NAME_MAX_LENGTH = 100;
 export const SERIES_BRIEF_MAX_LENGTH = 1000;
+export const MAX_MEMORY_ENTRIES_READ = 50;
+export const WHAT_IT_SAID_MAX_LENGTH = 600;
+export const HOW_IT_WAS_TOLD_MAX_LENGTH = 400;

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { buildRepairUserPrompt } from '../llm/parsers/structured-repair-prompt';
 import { ConfigService } from '@nestjs/config';
 import { ArtifactType } from 'src/database/schemas';
 import type { ZodType } from 'zod';
@@ -75,7 +76,6 @@ import {
   buildDocumentRepairFallbackUserPrompt,
   buildDocumentRepairUserPrompt,
   buildGenerationUserPrompt,
-  buildRepairUserPrompt,
   documentGenerationSystemPrompt,
   generationSystemPrompt,
   nativeResearchSystemPrompt,

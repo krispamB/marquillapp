@@ -3,18 +3,26 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 // The schema files, not the barrel, which most specs mock.
 import { Series } from '../database/schemas/series.schema';
+import {
+  StoredMemoryEntry,
+  MemoryEntryStatus,
+} from '../database/schemas/memory-entry.schema';
+import { SeriesEntriesService } from './series-entries.service';
 import { User } from '../database/schemas/user.schema';
 import { CreateSeriesDto, UpdateSeriesDto } from './dto';
 import { SeriesMembershipService } from './series-membership.service';
-import { ownedSeries, type SeriesRef } from './series-ref';
+import { ownedSeries, type ArtifactSeriesRef } from './series-ref';
 import {
   SeriesUpcomingService,
   UpcomingArtifact,
 } from './series-upcoming.service';
-import { MAX_SERIES_PER_USER } from './series.constants';
+import {
+  MAX_MEMORY_ENTRIES_READ,
+  MAX_SERIES_PER_USER,
+} from './series.constants';
 import { SeriesLimitReachedException } from './series-limit-reached.exception';
 
-export type { SeriesRef } from './series-ref';
+export type { ArtifactSeriesRef } from './series-ref';
 
 /** One row of `GET /series`. */
 export interface SeriesSummary {
@@ -47,21 +55,39 @@ export class SeriesService {
     @InjectConnection() private readonly connection: Connection,
     private readonly membership: SeriesMembershipService,
     private readonly upcoming: SeriesUpcomingService,
+    private readonly entries: SeriesEntriesService,
+    @InjectModel(StoredMemoryEntry.name)
+    private readonly entryModel: Model<StoredMemoryEntry>,
   ) {}
 
-  /** Every Series the user has, newest first. At most 50, so never paged. */
+  /** Every Series the user has, by last publish or creation date. */
   async list(userId: string): Promise<SeriesSummary[]> {
     const series = await this.seriesModel
-      .find({ user: new Types.ObjectId(userId) }, { name: 1 })
+      .find({ user: new Types.ObjectId(userId) }, { name: 1, createdAt: 1 })
       .sort({ createdAt: -1, _id: -1 })
       .lean();
-    return series.map(({ _id, name }) => ({
-      id: _id.toString(),
-      name,
-      // Both count Memory Entries, which do not exist yet (#309).
-      postCount: 0,
-      failedCount: 0,
-    }));
+    const counts = await this.entries.counts(
+      userId,
+      series.map(({ _id }) => _id),
+    );
+    return series
+      .map(({ _id, name, createdAt }) => {
+        const id = _id.toString();
+        const count = counts.get(id);
+        const lastPublishedAt = count?.lastPublishedAt;
+        return {
+          order: (lastPublishedAt ?? createdAt)?.getTime() ?? 0,
+          data: {
+            id,
+            name,
+            postCount: count?.postCount ?? 0,
+            failedCount: count?.failedCount ?? 0,
+            ...(lastPublishedAt ? { lastPublishedAt } : {}),
+          },
+        };
+      })
+      .sort((left, right) => right.order - left.order)
+      .map(({ data }) => data);
   }
 
   /**
@@ -106,27 +132,57 @@ export class SeriesService {
     if (!(await this.seriesModel.exists(filter))) throw notFound();
   }
 
-  /**
-   * The user's Series with these ids, by id. A deleted one is simply missing,
-   * which is how an Artifact still pointing at it reads as having none.
-   */
-  async findRefs(
+  /** Series references for the given Artifacts, keyed by Artifact id. */
+  async findArtifactRefs(
     userId: string,
-    ids: Types.ObjectId[],
-  ): Promise<Map<string, SeriesRef>> {
-    if (!ids.length) return new Map();
-    const series = await this.seriesModel
-      .find(
-        { _id: { $in: ids }, user: new Types.ObjectId(userId) },
-        { name: 1 },
-      )
-      .lean();
-    return new Map(
-      series.map(({ _id, name }) => [
-        _id.toString(),
-        { id: _id.toString(), name },
+    artifacts: readonly {
+      _id: Types.ObjectId | string;
+      series?: Types.ObjectId | null;
+    }[],
+  ): Promise<Map<string, ArtifactSeriesRef>> {
+    const members = artifacts.flatMap(({ _id, series }) =>
+      series ? [{ id: _id, series }] : [],
+    );
+    if (!members.length) return new Map();
+    const user = new Types.ObjectId(userId);
+    const [series, entries] = await Promise.all([
+      this.seriesModel
+        .find(
+          { _id: { $in: members.map(({ series }) => series) }, user },
+          { name: 1 },
+        )
+        .lean(),
+      this.entryModel
+        .find(
+          {
+            user,
+            artifact: { $in: members.map(({ id }) => id), $type: 'objectId' },
+            status: { $ne: MemoryEntryStatus.DELETED },
+          },
+          { artifact: 1, series: 1 },
+        )
+        .lean(),
+    ]);
+    const byId = new Map(series.map(({ _id, name }) => [_id.toString(), name]));
+    const entrySeries = new Map(
+      entries.map((entry) => [
+        entry.artifact?.toString(),
+        entry.series.toString(),
       ]),
     );
+    const refs = new Map<string, ArtifactSeriesRef>();
+    for (const member of members) {
+      const artifactId = member.id.toString();
+      const id = member.series.toString();
+      const name = byId.get(id);
+      if (name !== undefined)
+        refs.set(artifactId, {
+          id,
+          name,
+          hasEntry: entrySeries.get(artifactId) === id,
+        });
+    }
+    return refs;
   }
 
   /** Its scheduled Artifacts by date, then its drafts, oldest first. */
@@ -172,6 +228,7 @@ export class SeriesService {
       });
       if (deletedCount !== 1) throw notFound();
       await this.membership.clear(filter._id, session);
+      await this.entryModel.deleteMany({ series: filter._id }, { session });
     });
     return { id: seriesId };
   }
@@ -181,17 +238,21 @@ export class SeriesService {
     { _id, name, brief }: StoredSeries,
   ): Promise<SeriesDetail> {
     const id = _id.toString();
+    const [counts, scheduled] = await Promise.all([
+      this.entries.counts(userId, [_id]),
+      this.upcoming.countScheduled(userId, id),
+    ]);
+    const count = counts.get(id);
     return {
       id,
       name,
       ...(brief ? { brief } : {}),
-      // These count Memory Entries, which do not exist yet (#309).
-      entryCount: 0,
-      pastedCount: 0,
+      entryCount: count?.entryCount ?? 0,
+      pastedCount: count?.pastedCount ?? 0,
       reads: {
-        read: 0,
-        skipped: 0,
-        scheduled: await this.upcoming.countScheduled(userId, id),
+        read: Math.min(count?.writtenCount ?? 0, MAX_MEMORY_ENTRIES_READ),
+        skipped: (count?.writingCount ?? 0) + (count?.failedCount ?? 0),
+        scheduled,
       },
     };
   }

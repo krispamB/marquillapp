@@ -856,6 +856,8 @@ describe('PostService artifact publishing', () => {
       assertCompanyPagesAccess: jest.fn().mockResolvedValue(undefined),
       decrypt: jest.fn().mockResolvedValue('token'),
       uploadDocument: jest.fn().mockResolvedValue('urn:li:document:1'),
+      sync: jest.fn().mockResolvedValue(undefined),
+      save,
       getMediaDetails: jest.fn(),
     };
     Object.assign(service as any, {
@@ -880,6 +882,7 @@ describe('PostService artifact publishing', () => {
         uploadDocument: mocks.uploadDocument,
         getMediaDetails: mocks.getMediaDetails,
       },
+      seriesMemory: { sync: mocks.sync },
       LINKEDIN_API_BASE: 'https://api.linkedin.com/rest',
       logger: { error: jest.fn() },
     });
@@ -1042,6 +1045,26 @@ describe('PostService artifact publishing', () => {
   });
 
   describe('publishPost', () => {
+    it('should sync after saving a scheduled Post and leave it published if sync throws', async () => {
+      const { service, mocks, fixtures } = makeService();
+      mocks.sync.mockRejectedValueOnce(new Error('sync failed'));
+
+      const id = fixtures.postId.toString();
+      await expect(service.publishPost(id)).resolves.toMatchObject({
+        status: 'PUBLISHED',
+      });
+      await expect(service.publishPost(id)).rejects.toThrow(
+        'Post is already published',
+      );
+      expect(apiFetch).toHaveBeenCalledTimes(1);
+      expect(mocks.sync).toHaveBeenCalledTimes(1);
+      expect(mocks.sync).toHaveBeenCalledWith(fixtures.artifactId);
+      expect(mocks.save).toHaveBeenCalledTimes(1);
+      expect(mocks.save.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.sync.mock.invocationCallOrder[0],
+      );
+    });
+
     it('should publish commentary from the pinned POST version without a content object', async () => {
       const { service, fixtures } = makeService();
       fixtures.post.title = 'Internal composer title';
@@ -1428,6 +1451,8 @@ describe('PostService artifact publishing', () => {
         fixtures.postId.toString(),
       );
       expect(result.status).toBe('PUBLISHED');
+      expect(mocks.sync).toHaveBeenCalledTimes(1);
+      expect(mocks.sync).toHaveBeenCalledWith(fixtures.artifactId);
     });
 
     it('should remove the pending job when publishing an owned SCHEDULED post', async () => {

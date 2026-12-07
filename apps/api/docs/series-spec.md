@@ -246,7 +246,7 @@ Base path `/api/v1`, with the usual envelope, ownership and errors. Another user
 | `DELETE /series/:id/entries/:entryId` | Section 2 |
 | `PUT /artifacts/:id/series` | `{ seriesId }`, or `null` to take it out. Live Artifacts only. Allowed during a run and while scheduled or published |
 | `POST /artifacts` | Gains optional `seriesId`. Unknown: `404`, before anything is created or charged |
-| `GET /artifacts`, `GET /artifacts/:id` | Gain `series?: { id, name }` |
+| `GET /artifacts`, `GET /artifacts/:id` | Gain `series?: { id, name, hasEntry }`. `hasEntry` is true when the Artifact has a Memory Entry that is not `DELETED` |
 | `GET /posts/:id` | Gains `memoryEntryDeletedWithPost?: { seriesId, seriesName }`, present when this is the Artifact's last published Post and it has an entry that isn't `DELETED` |
 
 Membership has its own route because `PATCH /artifacts/:id` accepts content fields at the top level and refuses pinned versions and in-flight runs, none of which apply here.

@@ -12,3 +12,4 @@ export * from './run-candidate-source.schema';
 export * from './design-system.schema';
 export * from './storage-usage.schema';
 export * from './series.schema';
+export * from './memory-entry.schema';

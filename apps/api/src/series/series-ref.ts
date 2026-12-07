@@ -7,6 +7,10 @@ export interface SeriesRef {
   name: string;
 }
 
+export interface ArtifactSeriesRef extends SeriesRef {
+  hasEntry: boolean;
+}
+
 /**
  * Matches the Series only when the user owns it, so another user's is the
  * same `404` as one that does not exist. Throws that for an id that is not one.
