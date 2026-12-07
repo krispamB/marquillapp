@@ -466,10 +466,10 @@ export const features: Feature[] = [
     id: 'series',
     name: 'Series',
     area: 'creation',
-    status: 'planned',
+    status: 'building',
     summary: 'Group posts into a named Series with a short brief. Each published post leaves a memory entry, and Mark reads the brief and the newest 50 entries when writing the next post, so a run such as weekly feature announcements builds on itself instead of repeating.',
-    issues: [293],
-    docs: ['apps/api/docs/series-spec.md', 'apps/api/docs/series-memory-prompting-research.md'],
+    issues: [293, 307],
+    docs: ['apps/api/docs/series-spec.md', 'apps/api/docs/api/series.md', 'apps/api/docs/series-memory-prompting-research.md'],
     discussed: { date: '2026-12-05', summary: 'Agreed to spec a first version: explicit, user-scoped memory built from published posts, visible and editable, with no retrieval. Charted as wayfinder map #293.' },
   },
   {

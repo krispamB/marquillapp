@@ -7,6 +7,7 @@ The API is versioned under `/api/v1`:
 | Area                                | Documentation                  |
 | ----------------------------------- | ------------------------------ |
 | Artifact library and generation     | [artifacts.md](./artifacts.md) |
+| Series                              | [series.md](./series.md)       |
 | Generation progress over SSE        | [runs.md](./runs.md)           |
 | Design Systems and their previews   | [design-systems.md](./design-systems.md) |
 | Binding artifacts to LinkedIn posts | [posts.md](./posts.md)         |

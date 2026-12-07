@@ -1,6 +1,6 @@
 # Series: build spec, first version
 
-Status: agreed, not built. Tracking map: [#293](https://github.com/krispamB/marquillapp/issues/293). Vocabulary: [`CONTEXT.md`](../CONTEXT.md).
+Status: agreed, being built on `feature/series` (section 11 lists the slices). Tracking map: [#293](https://github.com/krispamB/marquillapp/issues/293). Vocabulary: [`CONTEXT.md`](../CONTEXT.md).
 
 Each section cites the ticket that decided it. Anything marked **[spec]** was settled while writing this document, because the tickets left it open; [section 12](#12-decided-while-writing-this-spec) lists those that change what a user sees or what we run.
 

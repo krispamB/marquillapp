@@ -52,6 +52,13 @@ export class User extends Document {
 
   @Prop({ type: UserPreferencesSchema })
   preferences?: UserPreferences;
+
+  /**
+   * Incremented by every Series create, so that two at the limit conflict and
+   * one is refused. Never read, and never sent to a client.
+   */
+  @Prop({ select: false })
+  seriesRevision?: number;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

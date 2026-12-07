@@ -21,6 +21,7 @@ import ArtifactDeleteConfirmModal from "./ArtifactDeleteConfirmModal";
 import ConnectedAccountPicker, {
   resolveAttachAccountChoice,
 } from "./ConnectedAccountPicker";
+import LibrarySwitch from "./LibrarySwitch";
 import RedesignShell from "./Shell";
 import { API_BASE, deleteArtifactRequest, readApi } from "./api";
 import useDebouncedSearch from "./useDebouncedSearch";
@@ -541,6 +542,7 @@ export default function ArtifactsRedesignClient({
       )}
       showAccountSelector={false}
     >
+      <LibrarySwitch active="artifacts" />
       <div className="mq-toolbar mq-artifact-toolbar">
         <div className="mq-segmented" role="tablist" aria-label="Artifact type">
           {filterLabels.map((item) => (

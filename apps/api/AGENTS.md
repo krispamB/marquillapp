@@ -127,6 +127,7 @@ Key schemas in `src/database/schemas/`:
 - `Tier` — holds feature `limits` map (keyed by `FeatureKey`); one tier has `isDefault: true`
 - `Usage` — metered usage counters per `(user_id, feature, periodStart)`
 - `StorageUsage` — one storage counter per user (`storage_usages`), written only by `StorageService`
+- `Series` — a user's named run of Artifacts, with an optional brief; written only by `SeriesService`, at most 50 per user (`docs/series-spec.md`)
 - `DesignSystem` — one immutable Design System Version per `(id, version)` in `design_systems`, written only by `seed:design-systems`; only `status` changes after insert
 
 ## Conventions

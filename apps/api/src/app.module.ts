@@ -31,6 +31,7 @@ import { ArtifactModule } from './artifact';
 import { DocumentRenderModule } from './document-render/document-render.module';
 import { DesignSystemModule } from './design-system';
 import { StorageApiModule } from './storage/storage-api.module';
+import { SeriesModule } from './series';
 
 // The HTTP server's root. The LLM stack (`LlmModule`, `AgentModule`) and its
 // scraping siblings (`ApifyModule`, `ActorsModule`) live in `WorkerModule`
@@ -71,6 +72,7 @@ import { StorageApiModule } from './storage/storage-api.module';
     DocumentRenderModule,
     DesignSystemModule,
     StorageApiModule,
+    SeriesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
