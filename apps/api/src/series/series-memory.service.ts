@@ -232,7 +232,6 @@ export class SeriesMemoryService {
             },
             { user: 1, artifacts: 1, publishedAt: 1 },
           )
-          .sort({ _id: 1 })
           .session(session)
           .lean<
             (Pick<Post, '_id' | 'artifacts' | 'publishedAt'> & {
@@ -240,6 +239,11 @@ export class SeriesMemoryService {
             })[]
           >()
       : [];
+    // Id order breaks ties. Not a Mongo sort, which could make it walk every
+    // Post by `_id` instead of these users' published ones.
+    posts.sort((left, right) =>
+      left._id.toString() < right._id.toString() ? -1 : 1,
+    );
     const publications = new Map<string, MemoryPublication[]>(
       members.map(({ _id }) => [_id.toString(), []]),
     );
