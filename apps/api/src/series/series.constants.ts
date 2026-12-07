@@ -8,3 +8,6 @@ export const SERIES_BRIEF_MAX_LENGTH = 1000;
 export const MAX_MEMORY_ENTRIES_READ = 50;
 export const WHAT_IT_SAID_MAX_LENGTH = 600;
 export const HOW_IT_WAS_TOLD_MAX_LENGTH = 400;
+export const MAX_PASTED_POSTS_PER_SERIES = 50;
+export const PASTED_TEXT_MAX_LENGTH = 3000;
+export const PASTED_LINK_MAX_LENGTH = 1000;

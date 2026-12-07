@@ -3,12 +3,13 @@ import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
 import {
   HOW_IT_WAS_TOLD_MAX_LENGTH,
+  PASTED_TEXT_MAX_LENGTH,
   SERIES_BRIEF_MAX_LENGTH,
   SERIES_NAME_MAX_LENGTH,
   WHAT_IT_SAID_MAX_LENGTH,
 } from '../series.constants';
 
-const Trim = () =>
+export const Trim = () =>
   Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   );
@@ -42,3 +43,12 @@ export const IsWhatItSaid = () =>
 /** How a post was told: trimmed, then at most 400 characters. Empty means none. */
 export const IsHowItWasTold = () =>
   applyDecorators(Trim(), IsString(), MaxLength(HOW_IT_WAS_TOLD_MAX_LENGTH));
+
+/** A pasted post: trimmed, then 1 to 3,000 characters. */
+export const IsPastedText = () =>
+  applyDecorators(
+    Trim(),
+    IsString(),
+    IsNotEmpty(),
+    MaxLength(PASTED_TEXT_MAX_LENGTH),
+  );
