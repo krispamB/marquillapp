@@ -48,13 +48,14 @@ LinkedIn does not publish its ranking weights. Anything more precise than "Linke
 
 ## How the prompts changed
 
-The three prompts now share a `FEED RULES` block (`LINKEDIN_FEED_RULES`), and each prompt has its own format rules for dwell time and saves.
+The three prompts share a `FEED RULES` block, and each prompt has its own format rules for dwell time and saves. The block is the same for all three except its first rule: POLL and DOCUMENT ask for something to save, and POST has its own wording since [#306](https://github.com/krispamB/marquillapp/issues/306) (see [Why POST no longer asks for a list](#why-post-no-longer-asks-for-a-list)).
 
-### Shared `FEED RULES` (post, poll, document)
+### `FEED RULES`
 
 | Rule | Why |
 | --- | --- |
-| Give the reader something to save: a checklist, numbered steps, a named framework, a specific tool and what it's for, or a sourced number | Saves are reported as the strongest signal (finding 5). Matches LinkedIn's stated preference for "actionable ideas" (finding 1). |
+| POLL and DOCUMENT only: give the reader something to save: a checklist, numbered steps, a named framework, a specific tool and what it's for, or a sourced number | Saves are reported as the strongest signal (finding 5). Matches LinkedIn's stated preference for "actionable ideas" (finding 1). |
+| POST only: make it worth the reader's time, and leave them with something concrete they did not have before | Keeps the aim of useful, "actionable" content (finding 1) without naming formats, so Mark chooses the structure. |
 | Be specific, one idea per post, take a defensible position | LinkedIn's classifier targets generic content with no point of view (finding 1). |
 | Lead with the author's experience when the brief gives it, and never invent any | "Represent your voice and your perspectives" (finding 1). Inventing experience is still forbidden, as it was before. |
 | No engagement bait: "Agree?", "Thoughts?", "Like if...", comment-for-link gates, tagging | Officially reduced (finding 2). |
@@ -64,10 +65,25 @@ The three prompts now share a `FEED RULES` block (`LINKEDIN_FEED_RULES`), and ea
 
 - **Hook above the fold.** The first two lines must state a specific claim, number, result or situation. No throat-clearing and no rhetorical question. (Finding 5.)
 - **Scannable layout.** Paragraphs of one to three sentences with blank lines between them. A single-sentence line can land a key point, but not every line: post-wide one-line-per-sentence "broetry" is itself a known tell. This is how the prompt reconciles scannability with finding 1.
-- **A list carries the value.** Numbered steps, a checklist or a 3-7 item framework, with plain markers instead of emojis. This is what makes a post worth saving.
+- **Mark chooses the structure.** Whatever makes this particular post easiest to read and most likely to hold someone who is scrolling. A list is still allowed. This replaced a rule that put the useful part of every post in a list; the next section says why.
 - **Length 150-300 words.** Long enough to hold attention, with no padding. Speculative target.
 - **Closing.** One takeaway, or a specific question the author would really want answered. The old "close with a takeaway" rule invited the tidy moral, so the question is now optional and the generic one is banned.
 - **No links** unless the brief asks for one (finding 2, speculative).
+
+#### Why POST no longer asks for a list
+
+The first version of these rules told Mark to carry the useful part of every post in a list of numbered steps, a checklist or a 3-7 item framework, and the shared save rule named the same formats. The reasoning was that a list makes a post worth saving. That was an inference from the third-party save figures in finding 5, not something LinkedIn has said.
+
+The Series prototype ([#299](https://github.com/krispamB/marquillapp/issues/299)) showed what the two rules did in practice. In its first round, all 72 posts written with them contained a list, and none of the 72 written with the wording above did. The rules fixed the structure of every post, whatever it was about. The owner wants Mark to choose the structure for readability and for holding a scrolling reader, so #306 replaced both rules for POST with the wording the prototype tested.
+
+What the prototype does not show:
+
+- **It was small and narrow.** It used one model (Haiku 5.5) and one set of six weekly product-feature briefs, with three runs per condition.
+- **It did not measure reach, saves or dwell time.** Nothing was published, so it is not evidence that posts without lists perform better on LinkedIn.
+- **It did not show that structures become varied.** Removing the rules removed the lists, but structures barely changed between the memory conditions it compared.
+- **It did not show that Mark still uses a list when one fits.** None of the 72 posts had one, and no brief was written to call for one.
+
+POLL and DOCUMENT keep the save rule, word for word, because the prototype did not test them.
 
 ### Poll
 

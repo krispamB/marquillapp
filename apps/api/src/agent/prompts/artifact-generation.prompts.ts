@@ -12,12 +12,11 @@ import { todaySection } from './today.prompt';
 // LinkedIn demotes generic AI-written posts and rewards dwell time and saves.
 // Every artifact prompt carries these rules; the reasoning, sources and
 // confidence of each are in docs/linkedin-dwell-time-and-ai-content-research.md.
-const LINKEDIN_FEED_RULES = `FEED RULES:
+// Only the first rule differs by type.
+const linkedInFeedRules = (valueRule: string) => `FEED RULES:
 LinkedIn limits the reach of generic, AI-sounding posts, and readers can flag
 them as "AI slop". Posts that keep people reading and get saved travel further.
-- Make it worth saving. Give the reader something they will come back to: a
-  checklist, numbered steps, a named framework, a specific tool or template
-  and what to use it for, or a concrete number with its source.
+${valueRule}
 - Be specific. Name the situation, the number, the tool, the decision, the
   trade-off. One idea per post, developed with a concrete example. Take a clear
   position the author could defend.
@@ -31,6 +30,16 @@ them as "AI slop". Posts that keep people reading and get saved travel further.
   landscape"; "It's not X, it's Y" and "not just X, but Y"; reflexive groups of
   three; rhetorical-question openers; emoji bullets; a tidy moral at the end;
   more than 3 hashtags.`;
+
+const LINKEDIN_FEED_RULES =
+  linkedInFeedRules(`- Make it worth saving. Give the reader something they will come back to: a
+  checklist, numbered steps, a named framework, a specific tool or template
+  and what to use it for, or a concrete number with its source.`);
+
+// A POST names no formats to pick from: Mark chooses its structure (#306).
+const POST_FEED_RULES =
+  linkedInFeedRules(`- Make it worth the reader's time. Leave them with something concrete they did
+  not have before.`);
 
 // `generate` is a single structured completion, so the system prompt carries the
 // whole output contract: the model gets one shot plus one repair, and both are
@@ -60,9 +69,8 @@ CONSTRAINTS:
 - Make it easy to scan. Short paragraphs of one to three sentences, separated
   by a blank line. Use a single-sentence line to land a key point, but vary the
   rhythm: not every sentence on its own line.
-- Carry the useful part in a list: numbered steps, a checklist, or a short
-  bulleted framework of 3-7 items, each item concrete enough to act on. Use
-  plain "-" or "1." markers, not emojis.
+- Choose the structure yourself: whatever makes this particular post easiest to
+  read and most likely to hold someone who is scrolling.
 - Close with the one takeaway the reader should keep, or a specific question
   you would genuinely want answered. A closing question is optional.
 - If a VOICE instruction is supplied, follow it as the highest-priority guidance
@@ -80,7 +88,7 @@ CONSTRAINTS:
 - Put no links in the post unless the brief asks for one.
 - Do not mention the brief, the research, or that you are an AI.
 
-${LINKEDIN_FEED_RULES}`;
+${POST_FEED_RULES}`;
 
 export const GENERATE_POLL_SYSTEM_PROMPT = `ROLE:
 You are a professional LinkedIn writer. You craft polls that ask a specific
