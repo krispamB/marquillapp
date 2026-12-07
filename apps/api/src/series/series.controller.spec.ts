@@ -41,6 +41,18 @@ interface Row {
 }
 type Filter = { _id?: Types.ObjectId; user: Types.ObjectId };
 type Change = { $set: Partial<Row>; $unset?: { brief: '' } };
+type EntryFilter = {
+  _id: Types.ObjectId;
+  user: Types.ObjectId;
+  series: Types.ObjectId;
+  status?: { $ne: MemoryEntryStatus };
+  whatItSaid?: { $exists: true };
+  artifact?: { $type: 'objectId' } | { $exists: false };
+};
+type EntryUpdate = {
+  $set: Partial<StoredMemoryEntry>;
+  $unset?: Record<string, ''>;
+};
 
 /** The few Series model calls the service makes, over an array. */
 const makeSeriesModel = (rows: Row[]) => {
@@ -129,6 +141,7 @@ describe('SeriesController', () => {
     seriesId: string,
     status: MemoryEntryStatus,
     user = owner,
+    fields: Partial<StoredMemoryEntry> = {},
   ) => {
     const entry: StoredMemoryEntry = {
       _id: new Types.ObjectId(),
@@ -137,9 +150,34 @@ describe('SeriesController', () => {
       status,
       writeId: 'old-write',
       writeStartedAt: new Date(),
+      publishedAt: new Date('2026-01-12'),
+      ...fields,
     };
     entries.push(entry);
     return entry._id.toString();
+  };
+
+  /** The filters SeriesEntriesService uses, over the `entries` array. */
+  const findEntry = (filter: EntryFilter) =>
+    entries.find(
+      (entry) =>
+        entry._id.equals(filter._id) &&
+        entry.user.equals(filter.user) &&
+        entry.series.equals(filter.series) &&
+        (!filter.status || entry.status !== filter.status.$ne) &&
+        (!filter.whatItSaid || entry.whatItSaid !== undefined) &&
+        (!filter.artifact ||
+          ('$type' in filter.artifact ? !!entry.artifact : !entry.artifact)),
+    ) ?? null;
+  const applyUpdate = (
+    entry: StoredMemoryEntry,
+    { $set, $unset = {} }: EntryUpdate,
+  ) => {
+    Object.assign(entry, $set);
+    for (const key of Object.keys($unset)) {
+      if (key === 'pasted.text') delete entry.pasted?.text;
+      else delete (entry as unknown as Record<string, unknown>)[key];
+    }
   };
 
   beforeEach(async () => {
@@ -161,25 +199,24 @@ describe('SeriesController', () => {
           useValue: {
             aggregate: () => Promise.resolve([]),
             deleteMany: () => Promise.resolve({ deletedCount: 0 }),
-            findOne: ({
-              _id,
-              user,
-              series,
-            }: {
-              _id: Types.ObjectId;
-              user: Types.ObjectId;
-              series: Types.ObjectId;
-            }) => ({
-              lean: () =>
-                Promise.resolve(
-                  entries.find(
-                    (entry) =>
-                      entry._id.equals(_id) &&
-                      entry.user.equals(user) &&
-                      entry.series.equals(series),
-                  ) ?? null,
-                ),
+            findOne: (filter: EntryFilter) => ({
+              lean: () => Promise.resolve(findEntry(filter)),
             }),
+            findOneAndUpdate: (filter: EntryFilter, update: EntryUpdate) => {
+              const entry = findEntry(filter);
+              if (entry) applyUpdate(entry, update);
+              return { lean: () => Promise.resolve(entry) };
+            },
+            updateOne: (filter: EntryFilter, update: EntryUpdate) => {
+              const entry = findEntry(filter);
+              if (entry) applyUpdate(entry, update);
+              return Promise.resolve({ matchedCount: entry ? 1 : 0 });
+            },
+            deleteOne: (filter: EntryFilter) => {
+              const entry = findEntry(filter);
+              if (entry) entries.splice(entries.indexOf(entry), 1);
+              return Promise.resolve({ deletedCount: entry ? 1 : 0 });
+            },
           },
         },
         {
@@ -378,7 +415,21 @@ describe('SeriesController', () => {
       await send('post', `${own.path}/entries/${strangerEntry}/retry`).expect(
         404,
       );
+      for (const path of [other.path, own.path]) {
+        await send('patch', `${path}/entries/${strangerEntry}`, {
+          whatItSaid: 'Taken',
+        }).expect(404);
+        await send('delete', `${path}/entries/${strangerEntry}`).expect(404);
+      }
+      expect(entries).toEqual([
+        expect.objectContaining({ status: MemoryEntryStatus.FAILED }),
+      ]);
+      expect(entries[0]).not.toHaveProperty('whatItSaid');
       await send('get', `${own.path}/entries/invalid`).expect(404);
+      await send('patch', `${own.path}/entries/invalid`, {
+        whatItSaid: 'Text',
+      }).expect(404);
+      await send('delete', `${own.path}/entries/invalid`).expect(404);
       await send('get', `${own.path}/entries?page=0`).expect(400);
     });
 
@@ -412,6 +463,200 @@ describe('SeriesController', () => {
         undefined,
         stranger,
       ).expect(404);
+    });
+  });
+
+  describe('PATCH /series/:id/entries/:entryId', () => {
+    const stored = (id: string) =>
+      entries.find((entry) => entry._id.toString() === id);
+
+    it('should write a WRITING entry by hand, trimmed, and drop the pasted text', async () => {
+      const { id, path } = addSeries();
+      const entry = addEntry(id, MemoryEntryStatus.WRITING, owner, {
+        pasted: { link: 'https://www.linkedin.com/posts/1', text: 'Pasted' },
+      });
+
+      const body: unknown = (
+        await send('patch', `${path}/entries/${entry}`, {
+          whatItSaid: '  Shipped v2. ',
+          howItWasTold: ' Opened with a number. ',
+        }).expect(200)
+      ).body;
+
+      expect(body).toMatchObject({
+        statusCode: 200,
+        data: {
+          id: entry,
+          status: MemoryEntryStatus.WRITTEN,
+          whatItSaid: 'Shipped v2.',
+          howItWasTold: 'Opened with a number.',
+          canRetry: false,
+          pasted: { link: 'https://www.linkedin.com/posts/1' },
+        },
+      });
+      expect(stored(entry)?.editedAt).toBeInstanceOf(Date);
+      expect(stored(entry)?.pasted).toEqual({
+        link: 'https://www.linkedin.com/posts/1',
+      });
+    });
+
+    it('should accept text exactly at the limits on a FAILED entry', async () => {
+      const { id, path } = addSeries();
+      const entry = addEntry(id, MemoryEntryStatus.FAILED, owner, {
+        sourceUnavailable: true,
+      });
+
+      await send('patch', `${path}/entries/${entry}`, {
+        whatItSaid: 'w'.repeat(600),
+        howItWasTold: 'h'.repeat(400),
+      }).expect(200);
+
+      expect(stored(entry)).toMatchObject({
+        status: MemoryEntryStatus.WRITTEN,
+        whatItSaid: 'w'.repeat(600),
+        howItWasTold: 'h'.repeat(400),
+      });
+      expect(stored(entry)).not.toHaveProperty('sourceUnavailable');
+    });
+
+    it('should change only the field it is given, and clear how it was told when emptied', async () => {
+      const { id, path } = addSeries();
+      const entry = addEntry(id, MemoryEntryStatus.WRITTEN, owner, {
+        whatItSaid: 'Shipped v2.',
+        howItWasTold: 'Opened with a number.',
+      });
+
+      await send('patch', `${path}/entries/${entry}`, {
+        howItWasTold: 'Opened with a question.',
+      }).expect(200);
+      expect(stored(entry)).toMatchObject({
+        whatItSaid: 'Shipped v2.',
+        howItWasTold: 'Opened with a question.',
+      });
+
+      const body: unknown = (
+        await send('patch', `${path}/entries/${entry}`, {
+          howItWasTold: '  ',
+        }).expect(200)
+      ).body;
+      expect(stored(entry)).not.toHaveProperty('howItWasTold');
+      expect(body).not.toHaveProperty('data.howItWasTold');
+      expect(stored(entry)?.whatItSaid).toBe('Shipped v2.');
+    });
+
+    it('should refuse a first write without what it said', async () => {
+      const { id, path } = addSeries();
+      const entry = addEntry(id, MemoryEntryStatus.WRITING);
+
+      await send('patch', `${path}/entries/${entry}`, {
+        howItWasTold: 'Opened with a number.',
+      })
+        .expect(400)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({ code: 'series.what_it_said_required' });
+        });
+      expect(stored(entry)).toMatchObject({
+        status: MemoryEntryStatus.WRITING,
+      });
+      expect(stored(entry)).not.toHaveProperty('howItWasTold');
+    });
+
+    it.each([
+      ['an empty what it said', { whatItSaid: '' }],
+      ['a blank what it said', { whatItSaid: '   ' }],
+      ['a null what it said', { whatItSaid: null }],
+      ['a null how it was told', { howItWasTold: null }],
+      ['what it said over 600 characters', { whatItSaid: 'w'.repeat(601) }],
+      [
+        'how it was told over 400 characters',
+        { whatItSaid: 'w', howItWasTold: 'h'.repeat(401) },
+      ],
+      ['a number', { whatItSaid: 42 }],
+    ])('should refuse %s and change nothing', async (_case, body) => {
+      const { id, path } = addSeries();
+      const entry = addEntry(id, MemoryEntryStatus.WRITTEN, owner, {
+        whatItSaid: 'Shipped v2.',
+      });
+
+      await send('patch', `${path}/entries/${entry}`, body).expect(400);
+
+      expect(stored(entry)).toMatchObject({ whatItSaid: 'Shipped v2.' });
+      expect(stored(entry)).not.toHaveProperty('editedAt');
+    });
+
+    it('should return the entry unchanged for an empty body', async () => {
+      const { id, path } = addSeries();
+      const entry = addEntry(id, MemoryEntryStatus.WRITING);
+
+      await send('patch', `${path}/entries/${entry}`, {})
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({
+            data: { id: entry, status: MemoryEntryStatus.WRITING },
+          });
+        });
+      expect(stored(entry)).not.toHaveProperty('editedAt');
+    });
+
+    it('should answer 404 for a deleted marker, with or without a body', async () => {
+      const { id, path } = addSeries();
+      const marker = addEntry(id, MemoryEntryStatus.DELETED, owner, {
+        artifact: new Types.ObjectId(),
+      });
+
+      await send('patch', `${path}/entries/${marker}`, {
+        whatItSaid: 'Back again',
+      }).expect(404);
+      await send('patch', `${path}/entries/${marker}`, {}).expect(404);
+      expect(stored(marker)).toMatchObject({
+        status: MemoryEntryStatus.DELETED,
+      });
+      expect(stored(marker)).not.toHaveProperty('whatItSaid');
+    });
+  });
+
+  describe('DELETE /series/:id/entries/:entryId', () => {
+    it('should leave a marker with no text for an Artifact’s entry', async () => {
+      const { id, path } = addSeries();
+      const artifact = new Types.ObjectId();
+      const entry = addEntry(id, MemoryEntryStatus.WRITTEN, owner, {
+        artifact,
+        source: { post: new Types.ObjectId(), version: 1 },
+        whatItSaid: 'Shipped v2.',
+        howItWasTold: 'Opened with a number.',
+        editedAt: new Date(),
+      });
+
+      await send('delete', `${path}/entries/${entry}`)
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({ data: { id: entry } });
+        });
+
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toEqual({
+        _id: new Types.ObjectId(entry),
+        user: owner,
+        series: new Types.ObjectId(id),
+        artifact,
+        status: MemoryEntryStatus.DELETED,
+        publishedAt: new Date('2026-01-12'),
+        writeId: 'old-write',
+        writeStartedAt: expect.any(Date) as Date,
+      });
+      await send('delete', `${path}/entries/${entry}`).expect(404);
+    });
+
+    it('should remove a pasted entry outright', async () => {
+      const { id, path } = addSeries();
+      const entry = addEntry(id, MemoryEntryStatus.WRITING, owner, {
+        pasted: { text: 'Pasted' },
+      });
+
+      await send('delete', `${path}/entries/${entry}`).expect(200);
+
+      expect(entries).toHaveLength(0);
+      await send('delete', `${path}/entries/${entry}`).expect(404);
     });
   });
 

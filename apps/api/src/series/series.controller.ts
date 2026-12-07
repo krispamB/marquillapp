@@ -20,7 +20,12 @@ import { GetUser } from '../common/decorators';
 import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import type { IAppResponse } from '../common/interfaces';
 import { User } from '../database/schemas/user.schema';
-import { CreateSeriesDto, SeriesPageQueryDto, UpdateSeriesDto } from './dto';
+import {
+  CreateSeriesDto,
+  SeriesPageQueryDto,
+  UpdateMemoryEntryDto,
+  UpdateSeriesDto,
+} from './dto';
 import { SeriesService } from './series.service';
 
 @UseGuards(ClerkAuthGuard, UserThrottlerGuard)
@@ -100,6 +105,33 @@ export class SeriesController {
       statusCode: HttpStatus.OK,
       message: 'Memory Entry retrieved successfully',
       data: await this.entries.get(user._id.toString(), id, entryId),
+    };
+  }
+
+  @Patch(':id/entries/:entryId')
+  async editEntry(
+    @GetUser() user: User,
+    @Param('id') id: string,
+    @Param('entryId') entryId: string,
+    @Body() dto: UpdateMemoryEntryDto,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Memory Entry updated successfully',
+      data: await this.entries.edit(user._id.toString(), id, entryId, dto),
+    };
+  }
+
+  @Delete(':id/entries/:entryId')
+  async deleteEntry(
+    @GetUser() user: User,
+    @Param('id') id: string,
+    @Param('entryId') entryId: string,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Memory Entry deleted successfully',
+      data: await this.entries.delete(user._id.toString(), id, entryId),
     };
   }
 

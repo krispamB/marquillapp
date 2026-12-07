@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -18,6 +19,7 @@ import { linkedinPostUrl } from '../post/linkedin-post-url';
 import { findFile, uploadFile } from '../s3';
 import { createDocumentObjectStore } from '../storage/document-object-store';
 import { MemoryEntryQueue } from '../workflow/memory-entry.queue';
+import { UpdateMemoryEntryDto } from './dto/update-memory-entry.dto';
 import { memoryEntryInput, readMemoryEntryText } from './memory-entry-source';
 import { ownedSeries } from './series-ref';
 
@@ -74,6 +76,11 @@ const entryNotFailed = () =>
   new ConflictException({
     code: 'series.entry_not_failed',
     message: 'Only a failed Memory Entry can be retried.',
+  });
+const whatItSaidRequired = () =>
+  new BadRequestException({
+    code: 'series.what_it_said_required',
+    message: 'Say what the post said to save this entry.',
   });
 const sourceUnavailable = () =>
   new ConflictException({
@@ -204,6 +211,105 @@ export class SeriesEntriesService {
     }
     const [response] = await this.toResponses(scope.user, [writing]);
     return response;
+  }
+
+  /**
+   * Writes the entry by hand. It wins over a job in progress, because the job
+   * only writes while the entry is still WRITING with its writeId. One
+   * conditional update: an edit without `whatItSaid` applies only to an entry
+   * that already has it, so the result is never WRITTEN without it.
+   */
+  async edit(
+    userId: string,
+    seriesId: string,
+    entryId: string,
+    { whatItSaid, howItWasTold }: UpdateMemoryEntryDto,
+  ): Promise<MemoryEntry> {
+    const scope = await this.entryScope(userId, seriesId, entryId);
+    const editable = {
+      ...scope,
+      status: { $ne: MemoryEntryStatus.DELETED },
+    };
+    if (whatItSaid === undefined && howItWasTold === undefined) {
+      const entry = await this.entries.findOne(editable).lean();
+      if (!entry) throw entryNotFound();
+      const [response] = await this.toResponses(scope.user, [entry]);
+      return response;
+    }
+
+    const update = {
+      $set: {
+        status: MemoryEntryStatus.WRITTEN,
+        editedAt: new Date(),
+        ...(whatItSaid !== undefined ? { whatItSaid } : {}),
+        ...(howItWasTold ? { howItWasTold } : {}),
+      },
+      $unset: {
+        'pasted.text': '',
+        sourceUnavailable: '',
+        ...(howItWasTold === '' ? { howItWasTold: '' } : {}),
+      },
+    };
+    const filter =
+      whatItSaid === undefined
+        ? { ...editable, whatItSaid: { $exists: true } }
+        : editable;
+    // A second try covers a job that wrote `whatItSaid` between the update
+    // and the read that explains why it matched nothing.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const edited = await this.entries
+        .findOneAndUpdate(filter, update, { returnDocument: 'after' })
+        .lean();
+      if (edited) {
+        const [response] = await this.toResponses(scope.user, [edited]);
+        return response;
+      }
+      const current = await this.entries
+        .findOne(editable, { whatItSaid: 1 })
+        .lean();
+      if (!current) throw entryNotFound();
+      if (current.whatItSaid === undefined) throw whatItSaidRequired();
+    }
+    throw entryNotFound();
+  }
+
+  /**
+   * An Artifact's entry becomes a DELETED marker, so publishing it again
+   * does not bring it back. A pasted entry has nothing to recreate it, so it is
+   * removed. The Post and Artifact are untouched. A job in progress writes
+   * nothing afterwards, because the entry is no longer WRITING.
+   */
+  async delete(
+    userId: string,
+    seriesId: string,
+    entryId: string,
+  ): Promise<{ id: string }> {
+    const scope = await this.entryScope(userId, seriesId, entryId);
+    const { matchedCount } = await this.entries.updateOne(
+      {
+        ...scope,
+        artifact: { $type: 'objectId' },
+        status: { $ne: MemoryEntryStatus.DELETED },
+      },
+      {
+        $set: { status: MemoryEntryStatus.DELETED },
+        $unset: {
+          whatItSaid: '',
+          howItWasTold: '',
+          editedAt: '',
+          source: '',
+          pasted: '',
+          sourceUnavailable: '',
+        },
+      },
+    );
+    if (matchedCount) return { id: entryId };
+    const { deletedCount } = await this.entries.deleteOne({
+      ...scope,
+      artifact: { $exists: false },
+    });
+    if (!deletedCount) throw entryNotFound();
+    return { id: entryId };
   }
 
   async counts(
