@@ -22,6 +22,7 @@ import type { IAppResponse } from '../common/interfaces';
 import { User } from '../database/schemas/user.schema';
 import {
   CreateSeriesDto,
+  PasteMemoryEntryDto,
   SeriesPageQueryDto,
   UpdateMemoryEntryDto,
   UpdateSeriesDto,
@@ -92,6 +93,20 @@ export class SeriesController {
       statusCode: HttpStatus.OK,
       message: 'Memory Entries retrieved successfully',
       ...(await this.entries.list(user._id.toString(), id, page)),
+    };
+  }
+
+  @Post(':id/entries')
+  @Throttle({ default: { limit: 60, ttl: hours(1) } })
+  async pasteEntry(
+    @GetUser() user: User,
+    @Param('id') id: string,
+    @Body() dto: PasteMemoryEntryDto,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.CREATED,
+      message: 'Memory Entry queued successfully',
+      data: await this.entries.paste(user._id.toString(), id, dto),
     };
   }
 

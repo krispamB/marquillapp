@@ -101,6 +101,7 @@ describe('SeriesController', () => {
   let rows: Row[];
   let entries: StoredMemoryEntry[];
   let app: INestApplication<Server>;
+  let enqueue: jest.Mock;
 
   /** Stands in for ClerkAuthGuard: attaches the user named by a header. */
   const headerUser: CanActivate = {
@@ -183,6 +184,7 @@ describe('SeriesController', () => {
   beforeEach(async () => {
     rows = [];
     entries = [];
+    enqueue = jest.fn().mockResolvedValue(undefined);
     const moduleRef = await Test.createTestingModule({
       imports: [ThrottlerModule.forRoot([{ ttl: minutes(1), limit: 120 }])],
       controllers: [SeriesController],
@@ -192,13 +194,26 @@ describe('SeriesController', () => {
         SeriesUpcomingService,
         SeriesEntriesService,
         { provide: SeriesMemoryService, useValue: { sync: jest.fn() } },
-        { provide: MemoryEntryQueue, useValue: { enqueue: jest.fn() } },
+        { provide: MemoryEntryQueue, useValue: { enqueue } },
         { provide: getModelToken(ConnectedAccount.name), useValue: {} },
         {
           provide: getModelToken(StoredMemoryEntry.name),
           useValue: {
             aggregate: () => Promise.resolve([]),
             deleteMany: () => Promise.resolve({ deletedCount: 0 }),
+            countDocuments: (filter: {
+              series: Types.ObjectId;
+              pasted: { $exists: true };
+            }) =>
+              Promise.resolve(
+                entries.filter(
+                  (entry) => entry.series.equals(filter.series) && entry.pasted,
+                ).length,
+              ),
+            create: (docs: StoredMemoryEntry[]) => {
+              entries.push(...docs.map((doc) => ({ ...doc })));
+              return Promise.resolve(docs);
+            },
             findOne: (filter: EntryFilter) => ({
               lean: () => Promise.resolve(findEntry(filter)),
             }),
@@ -463,6 +478,200 @@ describe('SeriesController', () => {
         undefined,
         stranger,
       ).expect(404);
+    });
+  });
+
+  describe('POST /series/:id/entries', () => {
+    const paste = (path: string, body: object, user = owner) =>
+      send('post', `${path}/entries`, body, user);
+    const post = {
+      text: 'We shipped v2 today.',
+      publishedOn: '2026-01-12',
+    };
+
+    it('should create a WRITING entry from trimmed text, queue it, and never return the text', async () => {
+      const { id, path } = addSeries();
+
+      const { body } = (await paste(path, {
+        text: '  We shipped v2 today.  ',
+        publishedOn: '2026-01-12',
+        link: ' https://www.LinkedIn.com/posts/someone_v2-activity-1 ',
+      }).expect(201)) as { body: { data: unknown } };
+
+      expect(entries).toEqual([
+        expect.objectContaining({
+          series: new Types.ObjectId(id),
+          user: owner,
+          status: MemoryEntryStatus.WRITING,
+          publishedAt: new Date('2026-01-12T00:00:00.000Z'),
+          pasted: {
+            text: 'We shipped v2 today.',
+            link: 'https://www.linkedin.com/posts/someone_v2-activity-1',
+          },
+        }),
+      ]);
+      const [entry] = entries;
+      expect(enqueue).toHaveBeenCalledWith({
+        entryId: entry._id.toString(),
+        writeId: entry.writeId,
+      });
+      expect(body.data).toEqual({
+        id: entry._id.toString(),
+        status: 'WRITING',
+        publishedAt: '2026-01-12T00:00:00.000Z',
+        canRetry: false,
+        publications: [],
+        pasted: {
+          link: 'https://www.linkedin.com/posts/someone_v2-activity-1',
+        },
+      });
+      expect(JSON.stringify(body)).not.toContain('shipped');
+    });
+
+    it('should store no link when it is omitted or empty', async () => {
+      const { path } = addSeries();
+
+      await paste(path, post).expect(201);
+      await paste(path, { ...post, link: '' })
+        .expect(201)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({ data: { pasted: {} } }),
+        );
+
+      expect(entries.map(({ pasted }) => pasted)).toEqual([
+        { text: post.text },
+        { text: post.text },
+      ]);
+    });
+
+    it.each([
+      ['empty text', { text: '' }],
+      ['blank text', { text: '   ' }],
+      ['text over 3,000 characters', { text: 'a'.repeat(3001) }],
+      ['null text', { text: null }],
+      ['no date', { publishedOn: undefined }],
+      ['a date that does not exist', { publishedOn: '2026-02-30' }],
+      ['a leap day in a common year', { publishedOn: '2025-02-29' }],
+      ['an unpadded date', { publishedOn: '2026-1-12' }],
+      ['a timestamp', { publishedOn: '2026-01-12T00:00:00Z' }],
+      ['a date before LinkedIn', { publishedOn: '2002-12-31' }],
+      ['a null link', { link: null }],
+      ['an http link', { link: 'http://www.linkedin.com/posts/x' }],
+      ['a lookalike host', { link: 'https://linkedin.com.evil.test/posts/x' }],
+      ['a lookalike domain', { link: 'https://evil-linkedin.com/posts/x' }],
+      ['credentials', { link: 'https://linkedin.com@evil.test/posts/x' }],
+      ['a user on the host', { link: 'https://user@www.linkedin.com/x' }],
+      ['a port', { link: 'https://www.linkedin.com:8443/x' }],
+      ['an empty label', { link: 'https://evil..linkedin.com/x' }],
+      ['another scheme', { link: 'javascript://www.linkedin.com/%0Aalert(1)' }],
+      ['a relative link', { link: '/posts/x' }],
+      [
+        'a link over 1,000 characters',
+        { link: `https://www.linkedin.com/${'a'.repeat(1000)}` },
+      ],
+    ])(
+      'should refuse %s with 400 and create nothing',
+      async (_case, change) => {
+        const { path } = addSeries();
+
+        await paste(path, { ...post, ...change }).expect(400);
+
+        expect(entries).toHaveLength(0);
+        expect(enqueue).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should accept text of exactly 3,000 characters and a 2024 leap day', async () => {
+      const { path } = addSeries();
+
+      await paste(path, {
+        text: 'a'.repeat(3000),
+        publishedOn: '2024-02-29',
+        link: 'https://linkedin.com/feed/update/urn:li:activity:1',
+      }).expect(201);
+    });
+
+    it('should accept a date that is already today in UTC+14, and refuse the day after', async () => {
+      const { path } = addSeries();
+      // 10:00 UTC on 1 March is midnight on 2 March in UTC+14.
+      const now = jest
+        .spyOn(Date, 'now')
+        .mockReturnValue(Date.parse('2026-03-01T10:00:00Z'));
+      try {
+        await paste(path, { ...post, publishedOn: '2026-03-02' }).expect(201);
+        await paste(path, { ...post, publishedOn: '2026-03-03' }).expect(400);
+        now.mockReturnValue(Date.parse('2026-03-01T09:59:59Z'));
+        await paste(path, { ...post, publishedOn: '2026-03-02' }).expect(400);
+      } finally {
+        now.mockRestore();
+      }
+      expect(entries).toHaveLength(1);
+    });
+
+    it('should refuse a 51st pasted post with series.pasted_limit_reached, whatever their status', async () => {
+      const { id, path } = addSeries();
+      const other = addSeries();
+      const statuses = [MemoryEntryStatus.WRITING, MemoryEntryStatus.FAILED];
+      for (let index = 0; index < 49; index++) {
+        addEntry(id, statuses[index % 2] ?? MemoryEntryStatus.WRITTEN, owner, {
+          pasted: index % 3 ? { text: 'Pasted' } : {},
+        });
+      }
+      // Entries for Artifacts and other Series' pasted posts do not count.
+      addEntry(id, MemoryEntryStatus.WRITTEN, owner, {
+        artifact: new Types.ObjectId(),
+      });
+      addEntry(other.id, MemoryEntryStatus.WRITING, owner, {
+        pasted: { text: 'Pasted' },
+      });
+
+      await paste(path, post).expect(201);
+      await paste(path, post)
+        .expect(409)
+        .expect(({ body }) =>
+          expect(body).toEqual({
+            statusCode: 409,
+            code: 'series.pasted_limit_reached',
+            limit: 50,
+            message:
+              'This Series has 50 posts from elsewhere, the most it can keep. Delete one to add another.',
+          }),
+        );
+      expect(entries).toHaveLength(52);
+      expect(enqueue).toHaveBeenCalledTimes(1);
+      await paste(other.path, post).expect(201);
+    });
+
+    it('should answer 404 for another user’s Series or an id that is not one', async () => {
+      const { path } = addSeries({ user: stranger });
+
+      await paste(path, post).expect(404);
+      await paste('/series/not-an-id', post).expect(404);
+
+      expect(entries).toHaveLength(0);
+      await paste(path, post, stranger).expect(201);
+    });
+
+    it('should keep the entry and answer 201 when it cannot be queued', async () => {
+      const { path } = addSeries();
+      enqueue.mockRejectedValueOnce(new Error('Redis is down'));
+
+      await paste(path, post)
+        .expect(201)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({ data: { status: 'WRITING' } }),
+        );
+
+      expect(entries).toHaveLength(1);
+    });
+
+    it('should limit pastes to 60 per user per hour', async () => {
+      const { path } = addSeries();
+      for (let attempt = 0; attempt < 60; attempt++) {
+        await paste(path, { ...post, text: '' }).expect(400);
+      }
+      await paste(path, post).expect(429);
+      await paste(path, post, stranger).expect(404);
     });
   });
 

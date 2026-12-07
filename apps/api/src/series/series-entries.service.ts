@@ -3,10 +3,11 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, PipelineStage, Types } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model, PipelineStage, Types } from 'mongoose';
 import { Artifact, ArtifactType } from '../database/schemas/artifact.schema';
 import { ConnectedAccount } from '../database/schemas/connected-account.schema';
 import {
@@ -19,9 +20,13 @@ import { linkedinPostUrl } from '../post/linkedin-post-url';
 import { findFile, uploadFile } from '../s3';
 import { createDocumentObjectStore } from '../storage/document-object-store';
 import { MemoryEntryQueue } from '../workflow/memory-entry.queue';
+import { PasteMemoryEntryDto } from './dto/paste-memory-entry.dto';
 import { UpdateMemoryEntryDto } from './dto/update-memory-entry.dto';
 import { memoryEntryInput, readMemoryEntryText } from './memory-entry-source';
+import { pastedLink, pastedPublishedAt } from './pasted-post';
 import { ownedSeries } from './series-ref';
+import { SeriesPastedLimitReachedException } from './series-pasted-limit-reached.exception';
+import { MAX_PASTED_POSTS_PER_SERIES } from './series.constants';
 
 export interface MemoryEntry {
   id: string;
@@ -90,6 +95,7 @@ const sourceUnavailable = () =>
 
 @Injectable()
 export class SeriesEntriesService {
+  private readonly logger = new Logger(SeriesEntriesService.name);
   private readonly objects = createDocumentObjectStore({
     upload: uploadFile,
     find: findFile,
@@ -104,6 +110,7 @@ export class SeriesEntriesService {
     @InjectModel(ConnectedAccount.name)
     private readonly accounts: Model<ConnectedAccount>,
     private readonly queue: MemoryEntryQueue,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
   async list(
@@ -148,6 +155,74 @@ export class SeriesEntriesService {
     ]);
     if (!entry) throw entryNotFound();
     const [response] = await this.toResponses(scope.user, [entry]);
+    return response;
+  }
+
+  /**
+   * Adds a post published outside Marquill and queues its write. The
+   * transaction first increments the Series' `revision`, so it conflicts with
+   * a Series delete and with another paste at the cap; Mongo retries the loser,
+   * which then sees the Series gone or the cap reached. Every pasted entry
+   * counts toward the cap, whatever its status.
+   */
+  async paste(
+    userId: string,
+    seriesId: string,
+    { text, publishedOn, link }: PasteMemoryEntryDto,
+  ): Promise<MemoryEntry> {
+    const { filter, notFound } = ownedSeries(userId, seriesId);
+    const publishedAt = pastedPublishedAt(publishedOn);
+    const pastedUrl = link ? pastedLink(link) : undefined;
+    // The DTO validated both; this guards a caller that skipped it.
+    if (!publishedAt || (link && !pastedUrl))
+      throw new BadRequestException('Invalid pasted post');
+
+    const writeId = randomUUID();
+    const entry = await this.connection.transaction(async (session) => {
+      const series = await this.series
+        .findOneAndUpdate(
+          filter,
+          { $inc: { revision: 1 } },
+          { session, timestamps: false, projection: { _id: 1 } },
+        )
+        .lean();
+      if (!series) throw notFound();
+      const pasted = await this.entries.countDocuments(
+        { series: filter._id, pasted: { $exists: true } },
+        { session },
+      );
+      if (pasted >= MAX_PASTED_POSTS_PER_SERIES)
+        throw new SeriesPastedLimitReachedException(
+          MAX_PASTED_POSTS_PER_SERIES,
+        );
+      // Built here, not taken from create(), so a replayed callback starts
+      // from a fresh document.
+      const created: StoredMemoryEntry = {
+        _id: new Types.ObjectId(),
+        user: filter.user,
+        series: filter._id,
+        status: MemoryEntryStatus.WRITING,
+        publishedAt,
+        pasted: { text, ...(pastedUrl ? { link: pastedUrl } : {}) },
+        writeId,
+        writeStartedAt: new Date(),
+      };
+      await this.entries.create([created], { session });
+      return created;
+    });
+
+    const job = { entryId: entry._id.toString(), writeId };
+    try {
+      await this.queue.enqueue(job);
+    } catch (error: unknown) {
+      // The entry has committed. The sweep re-queues a stale WRITING entry.
+      this.logger.error({
+        event: 'series.memory_enqueue_failed',
+        ...job,
+        error,
+      });
+    }
+    const [response] = await this.toResponses(filter.user, [entry]);
     return response;
   }
 
