@@ -44,8 +44,8 @@ export type LatestAttempt = {
   runId?: string;
 };
 
-/** The Series an artifact is in. */
-export type SeriesRef = { id: string; name: string };
+/** The Series an artifact is in. `hasEntry` is whether taking it out deletes a memory entry. */
+export type SeriesRef = { id: string; name: string; hasEntry: boolean };
 
 export type CreateArtifactRequest = {
   type: ArtifactType;

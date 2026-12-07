@@ -31,7 +31,28 @@ export type UpcomingArtifact = {
   createdAt: string;
 };
 
-export const SERIES_LIMITS = { perUser: 50, name: 100, brief: 1000 } as const;
+/** What Mark remembers of one published post. Everything but the two texts is read-only. */
+export type MemoryEntry = {
+  id: string;
+  status: "WRITING" | "FAILED" | "WRITTEN" | "DELETED";
+  publishedAt: string;
+  whatItSaid?: string;
+  howItWasTold?: string;
+  /** Whether Mark still has something to read, so trying again can work. */
+  canRetry: boolean;
+  /** Absent for a pasted post. */
+  artifact?: { id: string; type: ArtifactType; title?: string; deleted: boolean };
+  /** Every account it was published to, earliest first. */
+  publications: { postId: string; accountName: string; publishedAt: string; url?: string }[];
+  /** Present only for a pasted post. */
+  pasted?: { link?: string };
+};
+
+/** How many entries Mark couldn't write, in words. */
+export const failedEntriesLabel = (count: number) =>
+  count === 1 ? "1 entry couldn't be written" : `${count} entries couldn't be written`;
+
+export const SERIES_LIMITS = { perUser: 50, name: 100, brief: 1000, entriesRead: 50 } as const;
 
 export const BRIEF_HINT =
   "Say who the Series is for and what it covers. Mark reads this for every post, so a distinctive phrase here tends to turn up in all of them.";
