@@ -4,7 +4,7 @@ Base path: `/api/v1`. All endpoints require authentication and are owner-scoped:
 
 A Series is a named run of Artifacts with an optional brief. An Artifact of any type is in at most one. Put one in with `seriesId` on [`POST /artifacts`](./artifacts.md#post-artifacts), and add, move or take one out later with [`PUT /artifacts/:id/series`](./artifacts.md#put-artifactsidseries).
 
-Publishing an Artifact in a Series adds a Memory Entry. Adding an already published Artifact also adds an entry. A cross-post adds a publication to the same entry.
+Publishing an Artifact in a Series adds a Memory Entry. Adding an already published Artifact also adds an entry. A cross-post adds a publication to the same entry. The user can edit an entry's text or delete it. A deleted entry stays deleted when its Artifact is published again; moving the Artifact to another Series, or taking it out and adding it back, writes a new entry.
 
 | Limit           | Value                              |
 | --------------- | ---------------------------------- |
@@ -133,6 +133,43 @@ Queues a fresh write for a failed entry and returns `202 Accepted` with the `WRI
 - `404` when the Series or entry does not belong to the caller.
 - `409 series.entry_not_failed` when the entry is no longer eligible for retry.
 - `409 series.source_unavailable` when the source can no longer be read, including when its Candidate Source was removed.
+
+## `PATCH /series/:id/entries/:entryId`
+
+Writes the entry's text by hand.
+
+```json
+{ "whatItSaid": "Version 2 shipped with team billing.", "howItWasTold": "" }
+```
+
+| Field          | Rules                                                     |
+| -------------- | --------------------------------------------------------- |
+| `whatItSaid`   | 1 to 600 characters; omit it only if the entry has it     |
+| `howItWasTold` | at most 400 characters; an empty value clears it          |
+
+Text is trimmed before it is measured. `null` is refused for both fields. Send only the fields you are changing.
+
+- Works on `WRITING`, `FAILED` and `WRITTEN` entries, and makes the entry `WRITTEN`. A pasted entry's text is dropped once it is written.
+- Wins over a write in progress: the job saves nothing once the user has written the entry. If the job finishes first, the edit is applied to its result.
+- An empty body changes nothing, the status included, and returns the entry as it is.
+
+`200 OK` with the updated `MemoryEntry` in `data`.
+
+### Errors
+
+- `400` when a field breaks its limit or is `null`.
+- `400 series.what_it_said_required` when the result would have no `whatItSaid`: a `WRITING` or `FAILED` entry written with only `howItWasTold`.
+- `404` when the Series or entry does not belong to the caller, or the entry is a `DELETED` marker.
+
+## `DELETE /series/:id/entries/:entryId`
+
+Deletes the entry, and Mark stops reading it. Its Post and Artifact are untouched.
+
+- An Artifact's entry becomes a `DELETED` marker with no text, so publishing the Artifact again does not bring it back.
+- A pasted entry is removed outright.
+- Wins over a write in progress: the job saves nothing afterwards.
+
+`200 OK` with `{ "id": "<entryId>" }` in `data`. `404` when the Series or entry does not belong to the caller, or the entry is already deleted.
 
 ## `GET /series/:id/upcoming`
 
