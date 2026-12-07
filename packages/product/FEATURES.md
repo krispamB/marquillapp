@@ -126,7 +126,8 @@ Every feature Marquill has, is building, or has discussed. `live` means deployed
 
 | Id | Feature | Status | Date | What it does | Landing; plans | Links |
 | --- | --- | --- | --- | --- | --- | --- |
-| `series` | Series | idea | 2026-12-05 | Group posts into a named Series with a short brief. Each published post leaves a memory entry, and Mark reads the brief and every earlier entry when writing the next post, so a run such as weekly feature announcements builds on itself instead of repeating.<br>_Discussed: Agreed to spec a first version: explicit, user-scoped memory built from published posts, visible and editable, with no retrieval. Charted as wayfinder map #293._ |  | #293 |
+| `series` | Series | idea | 2026-12-05 | Group posts into a named Series with a short brief. Each published post leaves a memory entry, and Mark reads the brief and the newest 50 entries when writing the next post, so a run such as weekly feature announcements builds on itself instead of repeating.<br>_Discussed: Agreed to spec a first version: explicit, user-scoped memory built from published posts, visible and editable, with no retrieval. Charted as wayfinder map #293._ |  | #293 |
+| `series-linkedin-link-import` | Add a post to a Series from its LinkedIn link | idea | 2026-12-07 | Paste the link of a live LinkedIn post and Marquill fetches its text and date to write a Memory Entry, instead of the user pasting the text.<br>_Discussed: Wanted as an upgrade after the first version of Series, which takes pasted text. The LinkedIn permissions Marquill requests can read company page posts but not personal profile posts, so profiles need another permitted way to read them._ |  | #298 |
 | `comment-generator` | Comment generator | idea | 2026-04-09 | Paste a LinkedIn post and Mark drafts a comment for it, posted from the app.<br>_Discussed: Filed through in-app feedback._ |  | #146 |
 
 ### Research
