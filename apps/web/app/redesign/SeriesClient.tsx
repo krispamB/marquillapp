@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PenLine, Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -12,14 +12,13 @@ import ArtifactComposer from "./ArtifactComposer";
 import ConfirmDialog from "./ConfirmDialog";
 import { InPlaceForm, PageTextField } from "./InPlaceEdit";
 import PostArtifactPicker from "./PostArtifactPicker";
-import { entryTitle } from "./SeriesEntry";
+import { entryElementId, entryTitle } from "./SeriesEntry";
 import SeriesTimeline, { RECENT_POSTS } from "./SeriesTimeline";
 import SeriesUpcoming from "./SeriesUpcoming";
 import RedesignShell from "./Shell";
 import StorageQuotaBanner from "./StorageQuotaBanner";
-import { ApiRequestError } from "./api";
 import { artifactDisplayTitle } from "./artifactPresentation";
-import { deleteSeries, fetchEntries, fetchSeries, fetchSeriesList, fetchUpcoming, updateSeries } from "./seriesRequests";
+import { deleteSeries, fetchEntries, fetchSeries, fetchSeriesList, fetchUpcoming, isNotFound, updateSeries } from "./seriesRequests";
 import { BRIEF_HINT, SERIES_LIMITS, studioHref, type MemoryEntry, type SeriesDetail, type SeriesSummary } from "./seriesTypes";
 import { canUseResearch } from "./tier-access";
 import useArtifactComposer from "./useArtifactComposer";
@@ -29,8 +28,6 @@ import useAuthedLoad from "./useAuthedLoad";
 const NEW_SERIES = "new";
 /** The API's page size. */
 const ENTRIES_PER_PAGE = 20;
-
-const isNotFound = (reason: unknown) => reason instanceof ApiRequestError && reason.status === 404;
 
 /** What deleting the Series takes with it. */
 function deleteConsequence({ brief, entryCount }: SeriesDetail) {
@@ -214,8 +211,11 @@ function SeriesPosts({
   const [shown, setShown] = useState(RECENT_POSTS);
   const [upcomingPages, setUpcomingPages] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
+  const lineRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const hasOpened = useRef(false);
+  /** Takes focus to its new place once the timeline has changed. */
+  const moveFocus = useRef<(() => void) | null>(null);
   const entryPages = Math.ceil(shown / ENTRIES_PER_PAGE);
   const loadEntries = useCallback((signal: AbortSignal) => fetchEntries(id, entryPages, signal), [entryPages, id]);
   const loadUpcoming = useCallback((signal: AbortSignal) => fetchUpcoming(id, upcomingPages, signal), [id, upcomingPages]);
@@ -246,6 +246,24 @@ function SeriesPosts({
     onCountsChange();
   }
 
+  function handleEntryRemoved(entryId: string) {
+    const items = published?.items ?? [];
+    const index = items.findIndex((item) => item.id === entryId);
+    // Focus goes to the next post down, or else the one above.
+    const neighbour = items[index - 1] ?? items[index + 1];
+    setPublished((current) => current && { ...current, items: current.items.filter((item) => item.id !== entryId) });
+    moveFocus.current = () => {
+      const passage = neighbour && document.getElementById(entryElementId(neighbour.id));
+      (passage ?? lineRef.current)?.focus({ preventScroll: true });
+    };
+    reloadPublished();
+    onCountsChange();
+  }
+  useLayoutEffect(() => {
+    moveFocus.current?.();
+    moveFocus.current = null;
+  }, [published]);
+
   // The page opens at the end, where the next post goes, once it has its length.
   const isPublishedSettled = Boolean(published || publishedError);
   const isSettled = isPublishedSettled && Boolean(upcoming || upcomingError);
@@ -258,7 +276,7 @@ function SeriesPosts({
   return (
     <>
       {membership.ui}
-      <div className="mq-series-line">
+      <div ref={lineRef} tabIndex={-1} className="mq-series-line">
         {publishedError ? <LoadError text="We couldn't load what's published." onRetry={reloadPublished} /> : null}
         {published?.items.length ? (
           <SeriesTimeline
@@ -269,6 +287,7 @@ function SeriesPosts({
             canUnfold={!publishedError}
             onShow={setShown}
             onChange={handleEntryChange}
+            onRemove={handleEntryRemoved}
             actionsFor={(entry) => (entry.artifact && !entry.artifact.deleted
               ? membership.actions({
                 id: entry.artifact.id,
@@ -293,7 +312,7 @@ function SeriesPosts({
             actionsFor={(artifact) => membership.actions({
               id: artifact.id,
               title: artifactDisplayTitle(artifact),
-              // Nothing is published, so there is no entry to lose.
+              // As far as the page knows. Taking it out checks first.
               series: { id, name, hasEntry: false },
             })}
           />

@@ -1,9 +1,9 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { ChevronsUpDown } from "lucide-react";
 import type { ActionMenuItem } from "./ActionMenu";
-import SeriesEntry from "./SeriesEntry";
+import SeriesEntry, { type EntryDraft } from "./SeriesEntry";
 import { failedEntriesLabel, SERIES_LIMITS, type MemoryEntry, type SeriesSummary } from "./seriesTypes";
 
 /** Posts shown when a Series opens, and how many each unfold adds. */
@@ -23,6 +23,7 @@ export default function SeriesTimeline({
   onShow,
   actionsFor,
   onChange,
+  onRemove,
 }: {
   seriesId: string;
   /** Newest first, as the API lists them. */
@@ -38,7 +39,10 @@ export default function SeriesTimeline({
   onShow: (shown: number) => void;
   actionsFor: (entry: MemoryEntry) => ActionMenuItem[];
   onChange: (entryId: string, entry: MemoryEntry | null) => void;
+  onRemove: (entryId: string) => void;
 }) {
+  /** Text being written, by entry. Kept here, so folding an entry away doesn't lose it. */
+  const [drafts, setDrafts] = useState<Record<string, EntryDraft | undefined>>({});
   const isFolded = hasMore || items.length - shown >= MIN_FOLDED;
   const isLoading = hasMore && shown > items.length;
   const visible = isFolded ? items.slice(0, shown) : items;
@@ -80,8 +84,11 @@ export default function SeriesTimeline({
             <SeriesEntry
               seriesId={seriesId}
               entry={entry}
+              draft={drafts[entry.id]}
               actions={actionsFor(entry)}
+              onDraft={(draft) => setDrafts((current) => ({ ...current, [entry.id]: draft }))}
               onChange={(changed) => onChange(entry.id, changed)}
+              onRemove={() => onRemove(entry.id)}
             />
           </Fragment>
         ))}

@@ -6,6 +6,7 @@ import ActionMenu, { type ActionMenuItem } from "./ActionMenu";
 
 /** One post in the story, published or not: its facts, its menu and its title, then whatever follows. */
 export default function SeriesPassage({
+  id,
   title,
   artifactId,
   facts,
@@ -14,6 +15,7 @@ export default function SeriesPassage({
   passageRef,
   children,
 }: {
+  id?: string;
   title: string;
   /** What the title opens. Without it, the title is only text. */
   artifactId?: string;
@@ -24,7 +26,7 @@ export default function SeriesPassage({
   children?: ReactNode;
 }) {
   return (
-    <li ref={passageRef} tabIndex={passageRef ? -1 : undefined} className={`mq-series-passage ${className}`}>
+    <li id={id} ref={passageRef} tabIndex={passageRef ? -1 : undefined} className={`mq-series-passage ${className}`}>
       <div className="mq-series-passage-head">
         <p className="mq-series-meta">{facts}</p>
         {actions.length ? <ActionMenu label={`Actions for ${title}`} items={actions} /> : null}

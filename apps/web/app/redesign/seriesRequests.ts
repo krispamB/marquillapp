@@ -1,8 +1,21 @@
-import { API_BASE, jsonRequest, readApi } from "./api";
+import { API_BASE, ApiRequestError, jsonRequest, readApi } from "./api";
 import type { SeriesRef } from "./artifactTypes";
 import type { MemoryEntry, SeriesDetail, SeriesSummary, UpcomingArtifact } from "./seriesTypes";
 
 type Envelope<T> = { data: T };
+
+export const isNotFound = (reason: unknown) => reason instanceof ApiRequestError && reason.status === 404;
+
+/** Why a request failed, in the user's terms. `known` has the caller's own words, by API error code or status. */
+export function problemText(reason: unknown, known: Record<string, string> = {}) {
+  if (reason instanceof ApiRequestError) {
+    const { code = "", status } = reason;
+    const text = known[code] ?? known[status];
+    if (text) return text;
+    if (status === 429) return "That's too many tries for now. Wait a while, then try again.";
+  }
+  return "That didn't work. Try again in a moment.";
+}
 
 const seriesUrl = (id: string) => `${API_BASE}/series/${encodeURIComponent(id)}`;
 
@@ -57,6 +70,20 @@ export async function fetchEntry(seriesId: string, entryId: string, signal?: Abo
 /** Has Mark write a failed entry again. Returns it as `WRITING`. */
 export async function retryEntry(seriesId: string, entryId: string) {
   return (await readApi<Envelope<MemoryEntry>>(`${entryUrl(seriesId, entryId)}/retry`, { method: "POST" })).data;
+}
+
+/** Writes an entry by hand, whatever Mark has or is still writing. */
+export async function updateEntry(seriesId: string, entryId: string, body: { whatItSaid: string; howItWasTold: string }) {
+  return (await readApi<Envelope<MemoryEntry>>(entryUrl(seriesId, entryId), jsonRequest(body, { method: "PATCH" }))).data;
+}
+
+export async function deleteEntry(seriesId: string, entryId: string) {
+  await readApi(entryUrl(seriesId, entryId), { method: "DELETE" });
+}
+
+/** The Series an artifact is in right now, if any. */
+export async function fetchArtifactSeries(artifactId: string) {
+  return (await readApi<Envelope<{ series?: SeriesRef }>>(`${API_BASE}/artifacts/${encodeURIComponent(artifactId)}`)).data.series;
 }
 
 /** Puts an artifact in a Series, moves it there, or takes it out with `null`. */

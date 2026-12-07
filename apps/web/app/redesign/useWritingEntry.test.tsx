@@ -39,7 +39,8 @@ afterAll(async () => {
 });
 
 const watch = (entry: MemoryEntry) =>
-  renderHook((props: MemoryEntry) => useWritingEntry("s1", props, (result) => { settled.push(result); }), { initialProps: entry });
+  renderHook(({ isPaused, ...props }: MemoryEntry & { isPaused?: boolean }) =>
+    useWritingEntry("s1", props, (result) => { settled.push(result); }, isPaused), { initialProps: entry as MemoryEntry & { isPaused?: boolean } });
 
 /** Lets a request that has been sent finish. */
 async function finishRequest() {
@@ -104,6 +105,19 @@ describe("useWritingEntry", () => {
     expect(reads).toBe(2);
     await pass(15);
     expect(reads).toBe(3);
+  });
+
+  test("waits while the user has the entry open, then carries on", async () => {
+    const view = watch(writing);
+    await pass(3);
+    view.rerender({ ...writing, isPaused: true });
+    reply.body = { data: written };
+    await pass(60);
+    expect(settled).toEqual([]);
+
+    view.rerender(writing);
+    await pass(3);
+    expect(settled).toEqual([written]);
   });
 
   test("stops on unmount", async () => {

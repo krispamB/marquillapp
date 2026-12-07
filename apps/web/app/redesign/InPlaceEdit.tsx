@@ -89,8 +89,9 @@ export function PageTextField({
 
 /**
  * Wraps fields edited where they stand: Escape cancels, Ctrl or Cmd + Enter
- * saves. It stays open with the text intact when `onSave` fails; the caller
- * unmounts it when it succeeds.
+ * saves. It stays open with the text intact when `onSave` fails, and shows the
+ * error; the caller unmounts it when it succeeds. While saving, the buttons keep
+ * focus, so it isn't lost if that fails.
  */
 export function InPlaceForm({
   saveLabel = "Save",
@@ -141,10 +142,10 @@ export function InPlaceForm({
       {hint ? <p className="mq-in-place-hint">{hint}</p> : null}
       {error ? <p className="mq-in-place-error" role="alert">{error}</p> : null}
       <div className="mq-in-place-actions">
-        <button type="submit" className="mq-primary-button" disabled={!canSave || isSaving}>
+        <button type="submit" className="mq-primary-button" disabled={!canSave} aria-disabled={isSaving}>
           {isSaving ? busyLabel : saveLabel}
         </button>
-        <button type="button" className="mq-quiet-button" disabled={isSaving} onClick={onCancel}>Cancel</button>
+        <button type="button" className="mq-quiet-button" aria-disabled={isSaving} onClick={() => { if (!isSaving) onCancel(); }}>Cancel</button>
       </div>
     </form>
   );

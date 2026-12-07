@@ -13,13 +13,15 @@ const FAST_FOR_MS = 60_000;
  * While Mark is writing an entry, reads it again until he's done: every 3
  * seconds for the first minute, then every 15, and not while the tab is hidden.
  * `onSettled` gets the finished entry, or `null` when it's no longer there.
+ * It waits while `isPaused`, when the user is doing something with the entry.
  */
 export default function useWritingEntry(
   seriesId: string,
   { id, status }: MemoryEntry,
   onSettled: (entry: MemoryEntry | null) => void,
+  isPaused = false,
 ) {
-  const isWriting = status === "WRITING";
+  const isWriting = status === "WRITING" && !isPaused;
   const latestOnSettled = useRef(onSettled);
   useEffect(() => { latestOnSettled.current = onSettled; });
 
