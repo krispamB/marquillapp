@@ -92,13 +92,16 @@ function makeProcessor(env: Record<string, string> = {}) {
         _id: Types.ObjectId;
         writeId: string;
         status: MemoryEntryStatus;
+        'source.post'?: Types.ObjectId;
       },
       update: { $set: Partial<StoredMemoryEntry> },
     ) => {
       if (
         entry?._id.equals(filter._id) &&
         entry.writeId === filter.writeId &&
-        entry.status === filter.status
+        entry.status === filter.status &&
+        (!filter['source.post'] ||
+          entry.source?.post.equals(filter['source.post']))
       ) {
         Object.assign(entry, update.$set);
         return Promise.resolve({ matchedCount: 1 });
@@ -108,7 +111,9 @@ function makeProcessor(env: Record<string, string> = {}) {
   );
   const processor = new MemoryEntryProcessor({
     entries: {
-      findOne: () => ({ lean: () => Promise.resolve(entry) }),
+      findOne: () => ({ lean: () => Promise.resolve(entry && { ...entry }) }),
+      exists: () =>
+        Promise.resolve(entry?.status === MemoryEntryStatus.WRITING),
       updateOne,
     } as never,
     artifacts: {
@@ -260,6 +265,17 @@ describe('MemoryEntryProcessor', () => {
       });
       await processor.process({ data });
       expect(readEntry()?.whatItSaid).toBe('User text');
+    });
+
+    it('should try again when the entry gets a new source during the call', async () => {
+      const { processor, data, complete, readEntry } = makeProcessor();
+      complete.mockImplementationOnce(() => {
+        readEntry()!.source = { post: new Types.ObjectId(), version: 2 };
+        return Promise.resolve({ text: JSON.stringify(text), usage });
+      });
+      await expect(processor.process({ data })).rejects.toThrow('new source');
+      expect(readEntry()?.status).toBe(MemoryEntryStatus.WRITING);
+      expect(readEntry()?.whatItSaid).toBeUndefined();
     });
 
     it('should leave the entry gone when the Series is deleted during the call', async () => {

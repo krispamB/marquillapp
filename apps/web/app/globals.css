@@ -1890,16 +1890,19 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-page-text-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--ink-500); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
 .mq-page-text-head label { font-weight: 500; }
 .mq-page-text-head .is-over { color: var(--neg); font-weight: 500; }
-.mq-page-text textarea { display: block; width: 100%; padding: 6px 8px; overflow: hidden; resize: none; border: 1px solid var(--line-strong); border-radius: var(--r-md); outline: 0; background: var(--surface); color: var(--ink-900); font: 400 var(--fs-md)/1.6 var(--font-inter); }
+.mq-page-text textarea { display: block; width: 100%; padding: 8px; overflow: hidden; resize: none; border: 1px solid var(--line-strong); border-radius: var(--r-md); outline: 0; background: var(--surface); color: var(--ink-900); font: 400 var(--fs-md)/1.6 var(--font-inter); }
 .mq-page-text textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
 .mq-page-text textarea::placeholder { color: var(--ink-400); }
 .mq-page-text .mq-series-title-field { font-size: var(--fs-xl); font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
 .mq-in-place-hint { margin: 0; color: var(--ink-500); font-size: var(--fs-xs); line-height: 1.5; }
 .mq-in-place-error { margin: 0; color: var(--neg); font-size: var(--fs-xs); line-height: 1.5; }
 .mq-in-place-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.mq-quiet-button { display: inline-flex; min-height: var(--ctl-md); align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-600); font: 500 var(--fs-sm) var(--font-inter); cursor: pointer; }
-.mq-quiet-button:hover:not(:disabled), .mq-quiet-button[aria-expanded="true"] { background: var(--canvas-sub); color: var(--ink-900); }
+.mq-quiet-button { display: inline-flex; min-height: var(--ctl-md); align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-600); font: 500 var(--fs-sm) var(--font-inter); cursor: pointer; }
+.mq-quiet-button:hover:not(:disabled, [aria-disabled="true"]), .mq-quiet-button[aria-expanded="true"] { background: var(--canvas-sub); color: var(--ink-900); }
 .mq-quiet-button:disabled { color: var(--ink-500); cursor: not-allowed; }
+/* Busy, but still focusable, so the keyboard keeps its place. */
+:is(.mq-primary-button, .mq-secondary-button)[aria-disabled="true"] { border-color: var(--line-strong); background: var(--surface-2); color: var(--ink-500); cursor: not-allowed; }
+:is(.mq-quiet-button, .mq-series-fold)[aria-disabled="true"] { background: transparent; color: var(--ink-500); cursor: not-allowed; }
 /* A new Series is a blank page, so its fields have no boxes. */
 .mq-series-blank .mq-page-text textarea { padding: 0; border-color: transparent; border-radius: 0; background: transparent; box-shadow: none; }
 
@@ -1912,7 +1915,7 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-series-past::before { position: absolute; top: 12px; bottom: 24px; left: calc(4px - var(--rail)); border-left: 1px solid var(--line-strong); content: ""; }
 .mq-series-ahead::before { position: absolute; top: 12px; bottom: 0; left: calc(4px - var(--rail)); border-left: 1px dashed var(--ink-400); content: ""; }
 .mq-series-past > ul, .mq-series-ahead > ul { margin: 0; padding: 0; list-style: none; }
-.mq-series-ahead > .mq-quiet-button { margin: -4px 0 16px -10px; }
+.mq-series-ahead > .mq-quiet-button { margin: -4px 0 16px -12px; }
 .mq-series-passage { position: relative; padding-bottom: 12px; }
 .mq-series-passage.is-published, .mq-series-passage:last-child { padding-bottom: 20px; }
 .mq-series-passage:focus { outline: 0; }
@@ -1937,7 +1940,7 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-series-entry-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 0; color: var(--ink-500); font-size: var(--fs-sm); line-height: 1.6; }
 .mq-series-entry-note.is-warning { color: var(--warn-ink); }
 .mq-series-fold { display: flex; width: calc(100% + 8px); min-height: var(--ctl-md); align-items: center; gap: 8px; margin: 0 0 12px -8px; padding: 4px 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-500); font: 400 var(--fs-xs)/1.5 var(--font-inter); text-align: left; cursor: pointer; }
-.mq-series-fold:hover { background: var(--canvas-sub); }
+.mq-series-fold:hover:not([aria-disabled="true"]) { background: var(--canvas-sub); }
 .mq-series-fold > svg { flex: none; }
 .mq-series-fold strong { color: var(--ink-800); font-weight: 600; }
 .mq-series-fold em { color: var(--warn-ink); font-style: normal; font-weight: 500; }
@@ -1946,7 +1949,7 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-series-none { margin: 0 0 20px; color: var(--ink-500); font-size: var(--fs-md); line-height: 1.6; }
 .mq-series-next { position: relative; padding-left: var(--rail); }
 .mq-series-next-mark { position: absolute; top: 12px; left: -5px; }
-.mq-series-add { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0 -10px; }
+.mq-series-add { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0 -12px; }
 .mq-series-paste { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .mq-series-paste > .mq-alert { margin: 0; }
 /* The whole post fits without pushing the rest of the form away. */
@@ -1973,7 +1976,7 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-choose-series > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 12px 8px var(--card-pad); }
 .mq-choose-series h2 { margin: 4px 0 0; color: var(--ink-900); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; }
 .mq-choose-series > ul { max-height: min(50vh, 360px); margin: 0; padding: 0 8px; overflow-y: auto; list-style: none; }
-.mq-choose-series li > button { display: flex; width: 100%; min-height: var(--ctl-lg); align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-800); font: 500 var(--fs-sm)/1.4 var(--font-inter); text-align: left; cursor: pointer; }
+.mq-choose-series li > button { display: flex; width: 100%; min-height: var(--ctl-lg); align-items: center; gap: 8px; padding: 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-800); font: 500 var(--fs-sm)/1.4 var(--font-inter); text-align: left; cursor: pointer; }
 .mq-choose-series li > button > svg { flex: none; color: var(--ink-500); }
 .mq-choose-series li > button > span { min-width: 0; overflow-wrap: anywhere; }
 .mq-choose-series li > button:is(:hover, :focus-visible) { background: var(--canvas-sub); outline: 0; }
@@ -1981,7 +1984,7 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-choose-series > footer { margin-top: 8px; padding: 8px; border-top: 1px solid var(--line); }
 .mq-choose-series > footer > a { text-decoration: none; }
 
-.mq-artifact-card-series { position: relative; z-index: 1; display: flex; width: fit-content; max-width: calc(100% - 24px); align-items: center; gap: 6px; margin: -4px 12px 10px; color: var(--ink-500); font-size: var(--fs-2xs); text-decoration: none; }
+.mq-artifact-card-series { position: relative; z-index: 1; display: flex; width: fit-content; max-width: calc(100% - 24px); align-items: center; gap: 6px; margin: -4px 12px 12px; color: var(--ink-500); font-size: var(--fs-2xs); text-decoration: none; }
 .mq-artifact-card-series > svg { flex: none; }
 .mq-artifact-card-series > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mq-artifact-card-series:hover { color: var(--ink-900); text-decoration: underline; text-underline-offset: 2px; }

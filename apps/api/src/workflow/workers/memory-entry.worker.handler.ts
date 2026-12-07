@@ -93,26 +93,26 @@ export class MemoryEntryProcessor {
       memoryEntryInput(entry, artifact, post),
       objects,
     );
-    if (!text) {
-      const { matchedCount } = await entries.updateOne(
-        {
-          ...filter,
-          ...(entry.source ? { 'source.post': entry.source.post } : {}),
-        },
-        { $set: { status: MemoryEntryStatus.FAILED, sourceUnavailable: true } },
-      );
-      // Its source Post was deleted while this job was reading, and `sync`
-      // pointed the entry at another. The next attempt reads that one.
-      if (!matchedCount && (await entries.exists(filter)))
-        throw new Error('The Memory Entry has a new source');
-      return;
-    }
-
-    const written = await this.write(text, data);
-    await entries.updateOne(filter, {
-      $set: { ...written, status: MemoryEntryStatus.WRITTEN },
-      $unset: { 'pasted.text': '', sourceUnavailable: '' },
-    });
+    const update = text
+      ? {
+          $set: {
+            ...(await this.write(text, data)),
+            status: MemoryEntryStatus.WRITTEN,
+          },
+          $unset: { 'pasted.text': '', sourceUnavailable: '' },
+        }
+      : { $set: { status: MemoryEntryStatus.FAILED, sourceUnavailable: true } };
+    const { matchedCount } = await entries.updateOne(
+      {
+        ...filter,
+        ...(entry.source ? { 'source.post': entry.source.post } : {}),
+      },
+      update,
+    );
+    // Its source Post was deleted during this attempt, and `sync` pointed the
+    // entry at another. The next attempt reads that one.
+    if (!matchedCount && (await entries.exists(filter)))
+      throw new Error('The Memory Entry has a new source');
   }
 
   /** BullMQ also calls this on the worker that receives a terminal stalled job. */

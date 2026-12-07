@@ -55,9 +55,18 @@ test("reads the post before confirming, and names the Series that loses its entr
   expect(confirm).toHaveBeenCalledTimes(1);
 });
 
-test("shows the ordinary confirmation when no entry goes, or the read fails", async () => {
+test("shows the ordinary confirmation when no entry goes", async () => {
+  const view = await open();
+  requests[0].answer(Response.json({ data: {} }));
+  await flush();
+  expect(view.queryByText(/memory entry/)).toBeNull();
+  expect(view.getByText("This published post will also be removed from LinkedIn.")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Delete post" }));
+  expect(confirm).toHaveBeenCalledTimes(1);
+});
+
+test("warns that an entry may go when the read fails, and still lets the post be deleted", async () => {
   for (const settle of [
-    () => requests[0].answer(Response.json({ data: {} })),
     () => requests[0].answer(Response.json({ message: "Source artifact version not found" }, { status: 404 })),
     () => requests[0].fail(),
   ]) {
@@ -66,8 +75,7 @@ test("shows the ordinary confirmation when no entry goes, or the read fails", as
     const view = await open();
     settle();
     await flush();
-    expect(view.queryByText(/memory entry/)).toBeNull();
-    expect(view.getByText("This published post will also be removed from LinkedIn.")).toBeTruthy();
+    expect(view.getByText(/couldn’t check whether this post has a memory entry/)).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Delete post" }));
     expect(confirm).toHaveBeenCalledTimes(1);
     view.unmount();

@@ -24,24 +24,27 @@ export default function DeleteConfirmModal({ postId, ...props }: DialogProps & {
 
 /**
  * The Series that loses this post's memory entry, read each time the dialog
- * opens. If the read fails or is slow, the post can still be deleted.
+ * opens. If the read fails or is slow, the post can still be deleted, with a
+ * warning that an entry may go too.
  */
 function useSeriesLosingEntry(postId: string) {
   const [seriesName, setSeriesName] = useState<string>();
   const [checking, setChecking] = useState(isSeriesEnabled);
+  const [checkFailed, setCheckFailed] = useState(false);
 
   useEffect(() => {
     if (!isSeriesEnabled()) return;
     const controller = new AbortController();
     const giveUp = window.setTimeout(() => {
       controller.abort();
+      setCheckFailed(true);
       setChecking(false);
     }, CHECK_TIMEOUT_MS);
     readApi<PostDetailResponse>(`${API_BASE}/posts/${encodeURIComponent(postId)}`, { signal: controller.signal })
       .then((response) => {
         if (!controller.signal.aborted) setSeriesName(response?.data?.memoryEntryDeletedWithPost?.seriesName);
       })
-      .catch(() => {})
+      .catch(() => { if (!controller.signal.aborted) setCheckFailed(true); })
       .finally(() => {
         window.clearTimeout(giveUp);
         if (!controller.signal.aborted) setChecking(false);
@@ -52,12 +55,12 @@ function useSeriesLosingEntry(postId: string) {
     };
   }, [postId]);
 
-  return { seriesName, checking };
+  return { seriesName, checking, checkFailed };
 }
 
 function DeletePostDialog({ postId, isPublished, isDeleting, onClose, onConfirm }: DialogProps & { postId: string }) {
   useBodyScrollLock(true);
-  const { seriesName, checking } = useSeriesLosingEntry(postId);
+  const { seriesName, checking, checkFailed } = useSeriesLosingEntry(postId);
 
   return (
     <div className="mq-feedback-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
@@ -70,6 +73,7 @@ function DeletePostDialog({ postId, isPublished, isDeleting, onClose, onConfirm 
           <p>This cannot be undone.</p>
           {isPublished ? <p className="mq-delete-warning">This published post will also be removed from LinkedIn.</p> : null}
           {seriesName ? <p className="mq-delete-warning">Its memory entry in the Series “{seriesName}” will be deleted too, including anything you edited.</p> : null}
+          {isPublished && checkFailed ? <p className="mq-delete-warning">We couldn’t check whether this post has a memory entry in a Series. If it does, the entry may be deleted too, including anything you edited.</p> : null}
           <div className="mq-delete-actions">
             <button type="button" className="mq-secondary-button" onClick={onClose} disabled={isDeleting}>Keep post</button>
             <button type="button" className="mq-delete-button" onClick={onConfirm} disabled={isDeleting || checking}>{isDeleting ? "Deleting…" : checking ? "Checking…" : "Delete post"}</button>
