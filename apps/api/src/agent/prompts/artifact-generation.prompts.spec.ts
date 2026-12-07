@@ -70,13 +70,16 @@ describe('artifact-generation prompts', () => {
         expect(prompt).toContain(`
 - Choose the structure yourself: whatever makes this particular post easiest to
   read and most likely to hold someone who is scrolling.
+- If you use a list, mark its items with plain "-" or "1.", not emojis.
 `);
         expect(prompt).toContain(`
 - Make it worth the reader's time. Leave them with something concrete they did
   not have before.
 `);
+        // The marker rule is the only mention of a list, and it asks for none.
+        expect(prompt.match(/\blists?\b/gi)).toHaveLength(1);
         expect(prompt).not.toMatch(
-          /\blists?\b|checklist|numbered|bulleted|framework|template|worth saving/i,
+          /checklist|numbered|bulleted|framework|template|worth saving/i,
         );
       },
     );

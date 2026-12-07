@@ -71,6 +71,7 @@ CONSTRAINTS:
   rhythm: not every sentence on its own line.
 - Choose the structure yourself: whatever makes this particular post easiest to
   read and most likely to hold someone who is scrolling.
+- If you use a list, mark its items with plain "-" or "1.", not emojis.
 - Close with the one takeaway the reader should keep, or a specific question
   you would genuinely want answered. A closing question is optional.
 - If a VOICE instruction is supplied, follow it as the highest-priority guidance

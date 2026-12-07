@@ -65,7 +65,7 @@ The three prompts share a `FEED RULES` block, and each prompt has its own format
 
 - **Hook above the fold.** The first two lines must state a specific claim, number, result or situation. No throat-clearing and no rhetorical question. (Finding 5.)
 - **Scannable layout.** Paragraphs of one to three sentences with blank lines between them. A single-sentence line can land a key point, but not every line: post-wide one-line-per-sentence "broetry" is itself a known tell. This is how the prompt reconciles scannability with finding 1.
-- **Mark chooses the structure.** Whatever makes this particular post easiest to read and most likely to hold someone who is scrolling. A list is still allowed. This replaced a rule that put the useful part of every post in a list; the next section says why.
+- **Mark chooses the structure.** Whatever makes this particular post easiest to read and most likely to hold someone who is scrolling. A list is still allowed, and if Mark uses one its items get plain "-" or "1." markers, not emojis. This replaced a rule that put the useful part of every post in a list; the next section says why.
 - **Length 150-300 words.** Long enough to hold attention, with no padding. Speculative target.
 - **Closing.** One takeaway, or a specific question the author would really want answered. The old "close with a takeaway" rule invited the tidy moral, so the question is now optional and the generic one is banned.
 - **No links** unless the brief asks for one (finding 2, speculative).
@@ -74,7 +74,7 @@ The three prompts share a `FEED RULES` block, and each prompt has its own format
 
 The first version of these rules told Mark to carry the useful part of every post in a list of numbered steps, a checklist or a 3-7 item framework, and the shared save rule named the same formats. The reasoning was that a list makes a post worth saving. That was an inference from the third-party save figures in finding 5, not something LinkedIn has said.
 
-The Series prototype ([#299](https://github.com/krispamB/marquillapp/issues/299)) showed what the two rules did in practice. In its first round, all 72 posts written with them contained a list, and none of the 72 written with the wording above did. The rules fixed the structure of every post, whatever it was about. The owner wants Mark to choose the structure for readability and for holding a scrolling reader, so #306 replaced both rules for POST with the wording the prototype tested.
+The Series prototype ([#299](https://github.com/krispamB/marquillapp/issues/299)) showed what the two rules did in practice. In its first round, all 72 posts written with them contained a list, and none of the 72 written with the wording above did. The rules fixed the structure of every post, whatever it was about. The owner wants Mark to choose the structure for readability and for holding a scrolling reader, so #306 replaced both rules for POST with the wording the prototype tested. It then added the line about list markers, because a sample post written without it had a list with no markers.
 
 What the prototype does not show:
 
