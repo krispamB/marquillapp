@@ -72,6 +72,7 @@ describe('What a run reads of its Series, against Mongo', () => {
       posts,
       undefined as never,
       undefined as never,
+      connection,
     );
   });
 
