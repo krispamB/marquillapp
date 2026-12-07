@@ -1,27 +1,15 @@
 import { HttpStatus } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 
-jest.mock(
-  '../auth/clerk',
-  () => ({
-    ClerkAuthGuard: class ClerkAuthGuard {},
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../common/decorators',
-  () => ({
-    GetUser: () => () => undefined,
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../database/schemas',
-  () => ({
-    User: class User {},
-  }),
-  { virtual: true },
-);
+jest.mock('../auth/clerk', () => ({
+  ClerkAuthGuard: class ClerkAuthGuard {},
+}));
+jest.mock('../common/decorators', () => ({
+  GetUser: () => () => undefined,
+}));
+jest.mock('../database/schemas', () => ({
+  User: class User {},
+}));
 
 import { ClerkAuthGuard } from '../auth/clerk';
 import { FeedbackController } from './feedback.controller';

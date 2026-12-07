@@ -1,12 +1,8 @@
 import { ConflictException } from '@nestjs/common';
 
-jest.mock(
-  '../../database/schemas',
-  () => ({
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-  }),
-  { virtual: true },
-);
+jest.mock('../../database/schemas', () => ({
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+}));
 
 import { ArtifactDeletedError } from '../../artifact/artifact-deleted.error';
 import { WorkflowError, toWorkflowError } from '../engine/workflow.error';

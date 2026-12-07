@@ -15,15 +15,11 @@ jest.mock(
   }),
   { virtual: true },
 );
-jest.mock('../s3', () => ({ getSignedUrl: jest.fn() }), { virtual: true });
-jest.mock(
-  '../design-system/design-systems.service',
-  () => ({ DesignSystemsService: class {} }),
-  { virtual: true },
-);
-jest.mock('../storage/storage.service', () => ({ StorageService: class {} }), {
-  virtual: true,
-});
+jest.mock('../s3', () => ({ getSignedUrl: jest.fn() }));
+jest.mock('../design-system/design-systems.service', () => ({
+  DesignSystemsService: class {},
+}));
+jest.mock('../storage/storage.service', () => ({ StorageService: class {} }));
 jest.mock(
   'src/workflow/workflow-run.service',
   () => ({ WorkflowRunService: class {} }),

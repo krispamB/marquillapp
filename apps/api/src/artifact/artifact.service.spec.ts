@@ -13,28 +13,18 @@ jest.mock(
   }),
   { virtual: true },
 );
-jest.mock(
-  '../s3',
-  () => ({
-    getSignedUrl: jest
-      .fn()
-      .mockResolvedValue('https://signed.example/document.pdf'),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../design-system/design-systems.service',
-  () => ({ DesignSystemsService: class {} }),
-  { virtual: true },
-);
-jest.mock('../storage/storage.service', () => ({ StorageService: class {} }), {
-  virtual: true,
-});
-jest.mock(
-  '../storage/artifact-objects.service',
-  () => ({ ArtifactObjectsService: class {} }),
-  { virtual: true },
-);
+jest.mock('../s3', () => ({
+  getSignedUrl: jest
+    .fn()
+    .mockResolvedValue('https://signed.example/document.pdf'),
+}));
+jest.mock('../design-system/design-systems.service', () => ({
+  DesignSystemsService: class {},
+}));
+jest.mock('../storage/storage.service', () => ({ StorageService: class {} }));
+jest.mock('../storage/artifact-objects.service', () => ({
+  ArtifactObjectsService: class {},
+}));
 jest.mock(
   'src/workflow/workflow-run.service',
   () => ({ WorkflowRunService: class {} }),

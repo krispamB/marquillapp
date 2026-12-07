@@ -9,13 +9,9 @@ const OpenRouterClient = jest.fn<{ chat: { send: jest.Mock } }, [unknown]>(
   () => ({ chat: { send } }),
 );
 
-jest.mock(
-  '@openrouter/sdk',
-  () => ({
-    OpenRouter: jest.fn((options: unknown) => OpenRouterClient(options)),
-  }),
-  { virtual: true },
-);
+jest.mock('@openrouter/sdk', () => ({
+  OpenRouter: jest.fn((options: unknown) => OpenRouterClient(options)),
+}));
 
 import { OpenRouterStrategy } from './openrouter.strategy';
 

@@ -1,18 +1,14 @@
 import { NotFoundException } from '@nestjs/common';
 
-jest.mock(
-  '../../database/schemas',
-  () => ({
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-    RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
-    VersionStatus: {
-      GENERATING: 'GENERATING',
-      READY: 'READY',
-      FAILED: 'FAILED',
-    },
-  }),
-  { virtual: true },
-);
+jest.mock('../../database/schemas', () => ({
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+  RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
+  VersionStatus: {
+    GENERATING: 'GENERATING',
+    READY: 'READY',
+    FAILED: 'FAILED',
+  },
+}));
 
 jest.mock('../../design-system/prompt-fragment', () => ({
   renderPromptFragment: jest.fn(() => 'FRAGMENT'),

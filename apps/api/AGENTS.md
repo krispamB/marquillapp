@@ -233,14 +233,19 @@ beforeEach(() => {
 
 ### Mocking modules
 
-Use `jest.mock` with `{ virtual: true }` for all module-path mocks (required for Bun compatibility):
+Mock relative paths and installed packages with a plain `jest.mock`. Pass `{ virtual: true }` only for `src/...` paths, which Jest cannot resolve (it does not read tsconfig's `baseUrl`):
 
 ```typescript
+jest.mock('@clerk/backend', () => ({ verifyToken: jest.fn() }));
+jest.mock('../common/HelperFn', () => ({ apiFetch: jest.fn() }));
+
 jest.mock('src/database/schemas', () => ({
   PostStatus: { SCHEDULED: 'SCHEDULED', PUBLISHED: 'PUBLISHED', FAILED: 'FAILED' },
   AccountProvider: { LINKEDIN: 'LINKEDIN' },
 }), { virtual: true });
 ```
+
+Never make a mock virtual when Jest can resolve the module. A virtual mock gets a different module ID from the real file, and Jest caches IDs per importing file for the life of a worker. If an earlier suite in that worker loaded the same importer without the mock, the importer silently gets the real module, so the suite fails only in some full runs and can make real network calls. ESLint enforces this in spec files.
 
 ### Mongoose query chains
 

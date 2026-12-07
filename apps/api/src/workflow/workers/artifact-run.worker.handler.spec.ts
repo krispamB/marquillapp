@@ -2,25 +2,21 @@ import { Logger } from '@nestjs/common';
 import { Job, UnrecoverableError } from 'bullmq';
 
 // The builder reads these enums at load; the real barrel drags in Mongoose.
-jest.mock(
-  '../../database/schemas',
-  () => ({
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-    RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
-    VersionStatus: {
-      GENERATING: 'GENERATING',
-      READY: 'READY',
-      FAILED: 'FAILED',
-    },
-    // For the real gate in the gating-read count.
-    SubscriptionStatus: { ACTIVE: 'ACTIVE', PAST_DUE: 'PAST_DUE' },
-    Subscription: class Subscription {},
-    Tier: class Tier {},
-    Usage: class Usage {},
-    Artifact: class Artifact {},
-  }),
-  { virtual: true },
-);
+jest.mock('../../database/schemas', () => ({
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+  RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
+  VersionStatus: {
+    GENERATING: 'GENERATING',
+    READY: 'READY',
+    FAILED: 'FAILED',
+  },
+  // For the real gate in the gating-read count.
+  SubscriptionStatus: { ACTIVE: 'ACTIVE', PAST_DUE: 'PAST_DUE' },
+  Subscription: class Subscription {},
+  Tier: class Tier {},
+  Usage: class Usage {},
+  Artifact: class Artifact {},
+}));
 
 import { ContentValidationError } from '../../agent/agent-runner.error';
 import { Types } from 'mongoose';

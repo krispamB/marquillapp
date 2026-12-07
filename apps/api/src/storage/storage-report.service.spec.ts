@@ -1,13 +1,9 @@
-jest.mock(
-  '../feature-gating/feature-gating.service',
-  () => ({ FeatureGatingService: class FeatureGatingService {} }),
-  { virtual: true },
-);
-jest.mock(
-  './storage.service',
-  () => ({ StorageService: class StorageService {} }),
-  { virtual: true },
-);
+jest.mock('../feature-gating/feature-gating.service', () => ({
+  FeatureGatingService: class FeatureGatingService {},
+}));
+jest.mock('./storage.service', () => ({
+  StorageService: class StorageService {},
+}));
 
 import { Types } from 'mongoose';
 import { ArtifactType } from '../database/schemas/artifact.schema';

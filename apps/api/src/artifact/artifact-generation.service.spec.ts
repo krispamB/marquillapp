@@ -12,9 +12,7 @@ jest.mock(
   { virtual: true },
 );
 
-jest.mock('./artifact.service', () => ({ ArtifactService: class {} }), {
-  virtual: true,
-});
+jest.mock('./artifact.service', () => ({ ArtifactService: class {} }));
 jest.mock(
   'src/feature-gating/feature-gating.service',
   () => ({ FeatureGatingService: class {} }),
@@ -25,29 +23,23 @@ jest.mock(
   () => ({ WorkflowRunService: class {} }),
   { virtual: true },
 );
-jest.mock(
-  '../design-system/design-systems.service',
-  () => ({ DesignSystemsService: class {} }),
-  { virtual: true },
-);
+jest.mock('../design-system/design-systems.service', () => ({
+  DesignSystemsService: class {},
+}));
 jest.mock('src/workflow/workflow.queue', () => ({ WorkflowQueue: class {} }), {
   virtual: true,
 });
 
 // The real gate, for counting its reads: its own relative import of the
 // schema barrel, which would otherwise drag in Mongoose.
-jest.mock(
-  '../database/schemas',
-  () => ({
-    SubscriptionStatus: { ACTIVE: 'ACTIVE', PAST_DUE: 'PAST_DUE' },
-    Subscription: class Subscription {},
-    Tier: class Tier {},
-    Usage: class Usage {},
-    Artifact: class Artifact {},
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-  }),
-  { virtual: true },
-);
+jest.mock('../database/schemas', () => ({
+  SubscriptionStatus: { ACTIVE: 'ACTIVE', PAST_DUE: 'PAST_DUE' },
+  Subscription: class Subscription {},
+  Tier: class Tier {},
+  Usage: class Usage {},
+  Artifact: class Artifact {},
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+}));
 
 import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';

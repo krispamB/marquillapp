@@ -28,6 +28,15 @@ export default tseslint.config(
     files: ['**/*.spec.ts', '**/*.test.ts'],
     rules: {
       '@typescript-eslint/unbound-method': 'off', // disable this rule for tests
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.object.name='jest'][callee.property.name=/^(mock|doMock|setMock)$/]:not([arguments.0.value=/^src\\u002F/]) > ObjectExpression.arguments > Property[key.name='virtual'][value.value=true]",
+          message:
+            'Only src/... paths may be virtual mocks; for modules Jest can resolve, a virtual mock is bypassed depending on suite order. See "Mocking modules" in AGENTS.md.',
+        },
+      ],
     },
   },
   {

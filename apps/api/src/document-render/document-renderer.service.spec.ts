@@ -1,11 +1,10 @@
 // Loading the real puppeteer-core leaves process-wide state behind that breaks
 // `render-session.spec.ts` when both run in one worker, so it is never loaded
 // here: the session itself is stubbed per test.
-jest.mock(
-  'puppeteer-core',
-  () => ({ __esModule: true, default: { connect: jest.fn() } }),
-  { virtual: true },
-);
+jest.mock('puppeteer-core', () => ({
+  __esModule: true,
+  default: { connect: jest.fn() },
+}));
 
 import * as judgeModule from './judge';
 import { DocumentRendererService } from './document-renderer.service';
