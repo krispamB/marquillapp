@@ -8,6 +8,7 @@ import {
   MEMORY_ENTRY_QUEUE_NAME,
   QUEUE_NAME,
   SCHEDULE_QUEUE_NAME,
+  SERIES_MAINTENANCE_QUEUE_NAME,
   STORAGE_MAINTENANCE_QUEUE_NAME,
 } from '../workflow.constants';
 import 'dotenv/config';
@@ -59,6 +60,9 @@ import { StorageMaintenanceQueue } from '../storage-maintenance.queue';
 import { processStorageMaintenanceJob } from './storage-maintenance.worker.handler';
 import { BillingMaintenanceQueue } from '../billing-maintenance.queue';
 import { processBillingMaintenanceJob } from './billing-maintenance.worker.handler';
+import { SeriesMaintenanceQueue } from '../series-maintenance.queue';
+import { processSeriesMaintenanceJob } from './series-maintenance.worker.handler';
+import { SeriesMemorySweepService } from '../../series/series-memory-sweep.service';
 import { PaymentService } from '../../payment/payment.service';
 import { ConfigService } from '@nestjs/config';
 import { Artifact } from '../../database/schemas/artifact.schema';
@@ -361,6 +365,27 @@ async function bootstrapWorker() {
     .upsertSchedules()
     .catch((error) => logger.error(error));
 
+  const seriesMaintenanceWorker = new Worker(
+    SERIES_MAINTENANCE_QUEUE_NAME,
+    async (job: Job) => {
+      try {
+        await processSeriesMaintenanceJob(job, {
+          sweep: app.get(SeriesMemorySweepService),
+          logger,
+        });
+      } catch (error) {
+        logger.error(error);
+        throw error;
+      }
+    },
+    { connection: runConnection },
+  );
+  seriesMaintenanceWorker.on('error', (error) => logger.error(error));
+  app
+    .get(SeriesMaintenanceQueue)
+    .upsertSchedules()
+    .catch((error) => logger.error(error));
+
   installWorkerShutdown({
     signals: process,
     closables: [
@@ -372,6 +397,7 @@ async function bootstrapWorker() {
       mediaUploadWorker,
       storageMaintenanceWorker,
       billingMaintenanceWorker,
+      seriesMaintenanceWorker,
     ],
     listeners: runEvents,
     idle: async () => {

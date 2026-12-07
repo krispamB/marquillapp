@@ -94,9 +94,17 @@ export class MemoryEntryProcessor {
       objects,
     );
     if (!text) {
-      await entries.updateOne(filter, {
-        $set: { status: MemoryEntryStatus.FAILED, sourceUnavailable: true },
-      });
+      const { matchedCount } = await entries.updateOne(
+        {
+          ...filter,
+          ...(entry.source ? { 'source.post': entry.source.post } : {}),
+        },
+        { $set: { status: MemoryEntryStatus.FAILED, sourceUnavailable: true } },
+      );
+      // Its source Post was deleted while this job was reading, and `sync`
+      // pointed the entry at another. The next attempt reads that one.
+      if (!matchedCount && (await entries.exists(filter)))
+        throw new Error('The Memory Entry has a new source');
       return;
     }
 

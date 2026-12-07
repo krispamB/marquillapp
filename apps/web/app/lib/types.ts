@@ -267,6 +267,8 @@ export type PostDetailData = {
       editedAt?: string;
     };
   }>;
+  /** Present when deleting this post also deletes its memory entry in that Series. */
+  memoryEntryDeletedWithPost?: { seriesId: string; seriesName: string };
 };
 
 export type PostDetailResponse = {

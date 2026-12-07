@@ -7,6 +7,7 @@ import { EmailQueue } from './email.queue';
 import { MediaUploadQueue } from './media-upload.queue';
 import { StorageMaintenanceQueue } from './storage-maintenance.queue';
 import { BillingMaintenanceQueue } from './billing-maintenance.queue';
+import { SeriesMaintenanceQueue } from './series-maintenance.queue';
 import { InflightRunLimiter } from './inflight-run-limiter';
 
 // Queue producers only. Run persistence lives in `WorkflowRunModule`: this
@@ -22,6 +23,7 @@ import { InflightRunLimiter } from './inflight-run-limiter';
     MediaUploadQueue,
     StorageMaintenanceQueue,
     BillingMaintenanceQueue,
+    SeriesMaintenanceQueue,
     InflightRunLimiter,
   ],
   exports: [
@@ -33,6 +35,7 @@ import { InflightRunLimiter } from './inflight-run-limiter';
     MediaUploadQueue,
     StorageMaintenanceQueue,
     BillingMaintenanceQueue,
+    SeriesMaintenanceQueue,
     InflightRunLimiter,
   ],
 })

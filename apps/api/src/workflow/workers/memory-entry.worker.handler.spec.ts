@@ -101,8 +101,9 @@ function makeProcessor(env: Record<string, string> = {}) {
         entry.status === filter.status
       ) {
         Object.assign(entry, update.$set);
+        return Promise.resolve({ matchedCount: 1 });
       }
-      return Promise.resolve();
+      return Promise.resolve({ matchedCount: 0 });
     },
   );
   const processor = new MemoryEntryProcessor({

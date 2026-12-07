@@ -9,6 +9,11 @@ export interface AccountArtifact {
   bytes: number;
 }
 
+export interface AccountSeriesCounts {
+  series: number;
+  memoryEntries: number;
+}
+
 /** What the account purge needs, narrowed so it runs without Nest. */
 export interface AccountPurgeStore {
   /** The user with this id or email, if there is one. */
@@ -23,9 +28,12 @@ export interface AccountPurgeStore {
   deleteObjects(artifactId: string): Promise<void>;
   usedBytes(userId: string): Promise<number>;
   resetCounter(userId: string): Promise<void>;
+  countSeries(userId: string): Promise<AccountSeriesCounts>;
+  /** Deletes the user's Series and Memory Entries. */
+  deleteSeries(userId: string): Promise<void>;
 }
 
-export interface AccountPurgeResult {
+export interface AccountPurgeResult extends AccountSeriesCounts {
   applied: boolean;
   artifacts: number;
   objects: number;
@@ -68,8 +76,9 @@ export function parseAccountPurgeArgs(args: string[]): AccountPurgeArgs {
 /**
  * For a manual account-deletion request (docs/storage-quotas.md): permanently
  * deletes the stored objects of every Artifact of one user, with no Trash
- * window, tombstones their versions, and zeroes the storage counter. Without
- * `apply` it only reports. Safe to repeat.
+ * window, tombstones their versions, and zeroes the storage counter. It also
+ * deletes the user's Series and Memory Entries. Without `apply` it only
+ * reports. Safe to repeat.
  *
  * It does not delete the user or any other record.
  */
@@ -88,6 +97,7 @@ export async function purgeAccountStorage(
     artifacts: artifacts.length,
     objects: 0,
     failedArtifactIds: [],
+    ...(await store.countSeries(userId)),
   };
   log(`Mode: ${args.apply ? 'APPLY' : 'DRY RUN'}`);
   log(
@@ -124,6 +134,12 @@ export async function purgeAccountStorage(
     await store.resetCounter(userId);
     log('Storage counter set to 0');
   }
+  // Whether or not every Artifact was purged: the two do not depend on each
+  // other.
+  if (args.apply) await store.deleteSeries(userId);
+  log(
+    `${result.series} Series, ${result.memoryEntries} Memory Entries ${args.apply ? 'deleted' : 'to delete'}`,
+  );
   log(
     `${result.artifacts} artifact(s), ${result.objects} object(s) ${args.apply ? 'processed' : 'to delete'}, ${result.failedArtifactIds.length} failed`,
   );
