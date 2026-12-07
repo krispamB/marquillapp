@@ -25,7 +25,7 @@ Tests are `*.test.ts(x)` files beside their source, run by `bun test` using `bun
 **Stack:** Next.js 16 App Router, TypeScript, Tailwind CSS v4.
 
 ### Auth & Routing
-Authentication is managed by Clerk. `app/layout.tsx` installs `ClerkProvider`, and `proxy.ts` protects `/dashboard`, `/posts`, `/billing`, `/calendar`, `/settings`, and `/onboarding`. Server components use `auth()` from `@clerk/nextjs/server`; unauthenticated users are redirected to `/sign-in`. Workspace routes read the backend onboarding profile and redirect incomplete users to `/onboarding`; completed users who visit onboarding are redirected to `/dashboard`.
+Authentication is managed by Clerk. `app/layout.tsx` installs `ClerkProvider`, and `proxy.ts` protects `/dashboard`, `/artifacts`, `/series`, `/posts`, `/billing`, `/calendar`, `/settings`, and `/onboarding`. Server components use `auth()` from `@clerk/nextjs/server`; unauthenticated users are redirected to `/sign-in`. Workspace routes read the backend onboarding profile and redirect incomplete users to `/onboarding`; completed users who visit onboarding are redirected to `/dashboard`.
 
 ### API Pattern
 Authenticated browser-to-backend requests must use `apiFetch` from `app/lib/api.ts`. It asks the active Clerk session for a fresh token, sends it as a Bearer token, and keeps `credentials: "include"` for backend compatibility. Use plain `fetch()` only for external resources such as stock images, presigned uploads, and raw image downloads.
@@ -77,6 +77,7 @@ Server components use the helpers in `app/lib/session.ts` to mint fresh Clerk cr
 - `NEXT_PUBLIC_API_BASE_URL` — backend root (defaults to `http://localhost:3500/api/v1`)
 - `BACKEND_API_URL` — absolute backend root for server-side requests (defaults to `http://localhost:3500/api/v1`)
 - `NEXT_PUBLIC_UNSPLASH_ACCESS_KEY`, `NEXT_PUBLIC_PEXELS_ACCESS_KEY` — stock images in post creation
+- `NEXT_PUBLIC_SERIES_ENABLED` — `true` turns on the Series UI (`isSeriesEnabled` in `app/lib/flags.ts`); anything else, or unset, leaves out every link to it and makes `/series` a 404. Put every new Series entry point behind it. Next inlines it, so changing it needs a rebuild or a dev server restart
 
 <!-- BEGIN:nextjs-agent-rules -->
 
