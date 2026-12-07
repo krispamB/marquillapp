@@ -256,7 +256,7 @@ export default function PostsRedesignClient({
         <div className="mq-list-footer"><span>Showing {visiblePosts.length} of {posts.length}</span><span className="mq-pagination"><button type="button" disabled><ChevronLeft size={14} /></button><b>1</b><button type="button" disabled><ChevronRight size={14} /></button></span></div>
       </div>
       <DeleteConfirmModal
-        isOpen={Boolean(deletePostId)}
+        postId={deletePostId}
         isPublished={normalizeStatus(posts.find((post) => post._id === deletePostId)?.status) === "PUBLISHED"}
         isDeleting={actionId === deletePostId}
         onClose={() => { if (!actionId) setDeletePostId(null); }}

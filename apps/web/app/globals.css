@@ -527,7 +527,7 @@ html[data-theme="dark"] .mq-schedule-theme { --surface:#161614;--surface-2:#1e1e
 .mq-feedback-result .mq-ghost-button { min-height: var(--ctl-sm); }
 .mq-feedback-error { padding: 10px 12px; border: 1px solid rgba(229,72,77,.2); border-radius: var(--r-md); background: #fff7f7; color: #a62f34 !important; }
 .mq-delete-modal { max-width: 430px; }
-.mq-delete-warning { width: 100%; padding: 10px 12px; border: 1px solid rgba(230,178,62,.3); border-radius: var(--r-md); background: rgba(230,178,62,.12); color: #765b10 !important; }
+.mq-delete-warning { width: 100%; padding: 10px 12px; border: 1px solid rgba(230,178,62,.3); border-radius: var(--r-md); background: rgba(230,178,62,.12); color: #765b10 !important; overflow-wrap: anywhere; }
 .mq-delete-actions { display: flex; justify-content: center; gap: 9px; margin-top: 5px; }
 .mq-delete-button { min-height: var(--ctl-md); padding: 0 12px; border: 1px solid #b3353a; border-radius: var(--r-md); background: #b3353a; color: #fff; font-weight: 500; font-size: var(--fs-sm); cursor: pointer; }
 .mq-delete-button:hover:not(:disabled) { background: #942d32; }
