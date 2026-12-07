@@ -1,0 +1,7 @@
+/**
+ * Series limits (docs/series-spec.md, section 1). The same on every plan, so
+ * they are constants and not `Tier` features.
+ */
+export const MAX_SERIES_PER_USER = 50;
+export const SERIES_NAME_MAX_LENGTH = 100;
+export const SERIES_BRIEF_MAX_LENGTH = 1000;

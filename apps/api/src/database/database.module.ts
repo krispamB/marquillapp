@@ -35,6 +35,8 @@ import {
   DesignSystemSchema,
   StorageUsage,
   StorageUsageSchema,
+  Series,
+  SeriesSchema,
 } from './schemas';
 import { mongoOptionsFrom } from './mongo-options';
 
@@ -61,6 +63,7 @@ import { mongoOptionsFrom } from './mongo-options';
       { name: RunCandidateSource.name, schema: RunCandidateSourceSchema },
       { name: DesignSystem.name, schema: DesignSystemSchema },
       { name: StorageUsage.name, schema: StorageUsageSchema },
+      { name: Series.name, schema: SeriesSchema },
     ]),
   ],
   exports: [MongooseModule],
