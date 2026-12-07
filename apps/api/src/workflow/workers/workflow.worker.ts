@@ -8,6 +8,7 @@ import {
   MEMORY_ENTRY_QUEUE_NAME,
   QUEUE_NAME,
   SCHEDULE_QUEUE_NAME,
+  SERIES_MAINTENANCE_QUEUE_NAME,
   STORAGE_MAINTENANCE_QUEUE_NAME,
 } from '../workflow.constants';
 import 'dotenv/config';
@@ -27,6 +28,7 @@ import { processEmailJob } from './email.worker.handler';
 import { ArtifactRunProcessor } from './artifact-run.worker.handler';
 import { AgentRunnerService } from '../../agent/agent-runner.service';
 import { ArtifactService } from '../../artifact/artifact.service';
+import { SeriesContextService } from '../../series/series-context.service';
 import { DocumentRendererService } from '../../document-render/document-renderer.service';
 import { FontInlinerService } from '../../document-render/font-inliner.service';
 import { DesignSystemsService } from '../../design-system/design-systems.service';
@@ -58,6 +60,9 @@ import { StorageMaintenanceQueue } from '../storage-maintenance.queue';
 import { processStorageMaintenanceJob } from './storage-maintenance.worker.handler';
 import { BillingMaintenanceQueue } from '../billing-maintenance.queue';
 import { processBillingMaintenanceJob } from './billing-maintenance.worker.handler';
+import { SeriesMaintenanceQueue } from '../series-maintenance.queue';
+import { processSeriesMaintenanceJob } from './series-maintenance.worker.handler';
+import { SeriesMemorySweepService } from '../../series/series-memory-sweep.service';
 import { PaymentService } from '../../payment/payment.service';
 import { ConfigService } from '@nestjs/config';
 import { Artifact } from '../../database/schemas/artifact.schema';
@@ -95,6 +100,7 @@ async function bootstrapWorker() {
   const artifactRuns = new ArtifactRunProcessor({
     agent: app.get(AgentRunnerService),
     artifacts: app.get(ArtifactService),
+    series: app.get(SeriesContextService),
     designSystems: app.get(DesignSystemsService),
     renderer: app.get(DocumentRendererService),
     fonts: app.get(FontInlinerService),
@@ -359,6 +365,27 @@ async function bootstrapWorker() {
     .upsertSchedules()
     .catch((error) => logger.error(error));
 
+  const seriesMaintenanceWorker = new Worker(
+    SERIES_MAINTENANCE_QUEUE_NAME,
+    async (job: Job) => {
+      try {
+        await processSeriesMaintenanceJob(job, {
+          sweep: app.get(SeriesMemorySweepService),
+          logger,
+        });
+      } catch (error) {
+        logger.error(error);
+        throw error;
+      }
+    },
+    { connection: runConnection },
+  );
+  seriesMaintenanceWorker.on('error', (error) => logger.error(error));
+  app
+    .get(SeriesMaintenanceQueue)
+    .upsertSchedules()
+    .catch((error) => logger.error(error));
+
   installWorkerShutdown({
     signals: process,
     closables: [
@@ -370,6 +397,7 @@ async function bootstrapWorker() {
       mediaUploadWorker,
       storageMaintenanceWorker,
       billingMaintenanceWorker,
+      seriesMaintenanceWorker,
     ],
     listeners: runEvents,
     idle: async () => {

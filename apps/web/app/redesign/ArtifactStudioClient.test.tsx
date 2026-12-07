@@ -20,6 +20,7 @@ GlobalRegistrator.register();
 const realFetch = globalThis.fetch;
 const realFlag = process.env.NEXT_PUBLIC_SERIES_ENABLED;
 let series: { id: string; name: string }[];
+let reads: Record<string, object>;
 let created: { path: string; body: Record<string, unknown> }[];
 let createReply: { status: number; body: object };
 
@@ -29,6 +30,10 @@ beforeEach(() => {
   navigations.length = 0;
   created = [];
   series = [{ id: "s1", name: "Weekly releases" }, { id: "s2", name: "Customer calls" }];
+  reads = {
+    s1: { brief: "For founders", entryCount: 14, reads: { read: 12, skipped: 2, scheduled: 1 } },
+    s2: { entryCount: 0, reads: { read: 0, skipped: 0, scheduled: 0 } },
+  };
   createReply = { status: 202, body: { artifactId: "a1", runId: "r1" } };
   globalThis.fetch = (async (input: string, init: RequestInit = {}) => {
     const path = String(input).replace(/^.*\/api\/v1/, "");
@@ -40,6 +45,9 @@ beforeEach(() => {
       return answer({ data: { id: "s3", name: "Hiring" } }, 201);
     }
     if (path === "/series") return answer({ data: series });
+    const detail = reads[path.replace("/series/", "")];
+    if (detail) return answer({ data: detail });
+    if (path.startsWith("/series/")) return answer({ message: "Series not found" }, 404);
     if (path === "/storage") return answer({ data: { usedBytes: 0, limitBytes: -1, overQuota: false } });
     return answer({ data: [] });
   }) as typeof fetch;
@@ -152,6 +160,31 @@ describe("ArtifactStudio with Series", () => {
     const back = render(<ArtifactStudio researchAvailable />);
     expect(await back.findByRole("button", { name: "Series: Customer calls" })).toBeTruthy();
     expect(promptField(back).value).toBe("What we heard");
+  });
+
+  test("says what Mark will read of the chosen Series, and of no other", async () => {
+    const view = render(<ArtifactStudio researchAvailable initialType="POST" initialSeriesId="s1" />);
+    await view.findByText(
+      "Mark will read the brief and 12 memory entries. He'll skip 2 entries with no text. 1 scheduled post isn't included yet.",
+    );
+
+    await pick(view, /^Series/, "Customer calls");
+    await view.findByText("Mark has nothing to read in this Series yet.");
+    expect(view.queryByText(/12 memory entries/)).toBeNull();
+
+    await pick(view, /^Series/, "No Series");
+    expect(view.queryByText(/^Mark (will read|has nothing)/)).toBeNull();
+  });
+
+  test("creating still works when what Mark reads can't be loaded", async () => {
+    reads = {};
+    const view = render(<ArtifactStudio researchAvailable initialType="POLL" initialSeriesId="s1" />);
+    await view.findByRole("button", { name: "Series: Weekly releases" });
+    type(promptField(view), "We shipped search");
+    submit(view);
+
+    await waitFor(() => expect(created[0]?.body.seriesId).toBe("s1"));
+    expect(view.queryByRole("alert")).toBeNull();
   });
 
   test("off: there is no picker, and a link's Series is ignored", async () => {

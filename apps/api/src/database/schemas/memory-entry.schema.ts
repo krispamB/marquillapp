@@ -64,8 +64,13 @@ export class StoredMemoryEntry {
   @Prop({ required: true })
   writeId: string;
 
+  /** When the write was last queued. The sweep moves it when it queues again. */
   @Prop({ required: true })
   writeStartedAt: Date;
+
+  /** How often the sweep has queued this write again. Cleared by a new write. */
+  @Prop()
+  writeRequeues?: number;
 
   @Prop()
   editedAt?: Date;
@@ -86,3 +91,11 @@ MemoryEntrySchema.index(
   },
 );
 MemoryEntrySchema.index({ series: 1, publishedAt: -1, _id: -1 });
+/** Finds writes that never finished. Partial, because few are in progress. */
+MemoryEntrySchema.index(
+  { writeStartedAt: 1 },
+  {
+    name: 'memory_entry_writing',
+    partialFilterExpression: { status: MemoryEntryStatus.WRITING },
+  },
+);

@@ -10,12 +10,17 @@ export interface MemoryPublication {
   publishedAt: Date;
 }
 
-type ExistingEntry = Pick<StoredMemoryEntry, 'series' | 'status'>;
+type ExistingEntry = Pick<
+  StoredMemoryEntry,
+  'series' | 'status' | 'whatItSaid' | 'source' | 'publishedAt'
+>;
 
-type MemorySyncAction =
+export type MemorySyncAction =
   | { kind: 'remove' }
-  | { kind: 'keep'; publishedAt?: Date }
-  | { kind: 'move'; publishedAt: Date }
+  // `source` is set when an entry without text must read another Post,
+  // because the one it was to be written from is no longer published.
+  | { kind: 'keep'; publishedAt?: Date; source?: MemoryPublication }
+  | { kind: 'move'; publishedAt: Date; source?: MemoryPublication }
   | { kind: 'create'; first: MemoryPublication };
 
 /** Series spec §3. The caller supplies publications in Post id order for ties. */
@@ -36,8 +41,35 @@ export function decideMemorySync(
   if (!first) {
     return sameSeries && deleted ? { kind: 'keep' } : { kind: 'remove' };
   }
-  if (sameSeries) return { kind: 'keep', publishedAt: first.publishedAt };
-  if (entry && !deleted)
-    return { kind: 'move', publishedAt: first.publishedAt };
+  if (entry && (sameSeries || !deleted)) {
+    const { source } = entry;
+    const lostSource =
+      !deleted &&
+      entry.whatItSaid === undefined &&
+      !posts.some(({ post }) => source?.post.equals(post));
+    return {
+      kind: sameSeries ? 'keep' : 'move',
+      publishedAt: first.publishedAt,
+      ...(lostSource ? { source: first } : {}),
+    };
+  }
   return { kind: 'create', first };
+}
+
+/** Whether the action would write anything. False means it is in step. */
+export function changesMemory(
+  action: MemorySyncAction,
+  entry: ExistingEntry | null,
+): boolean {
+  switch (action.kind) {
+    case 'remove':
+      return entry !== null;
+    case 'keep':
+      return (
+        action.source !== undefined ||
+        entry?.publishedAt?.getTime() !== action.publishedAt?.getTime()
+      );
+    default:
+      return true;
+  }
 }

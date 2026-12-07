@@ -26,7 +26,7 @@ Starts asynchronous initial generation. The server creates version `1` with stat
 | `withResearch` | boolean | yes | Enables research for an initial run; research is tier-gated. |
 | `stylePreset` | string | no | `professional`, `storytelling`, `educational`, `bold`, `contrarian`, or `founder`. |
 | `designSystemId` | string | no | `DOCUMENT` only: the Design System slug, from `GET /design-systems`. Omitted means `margin`. |
-| `seriesId` | string | no | The [Series](./series.md) to put the artifact in, any type. Omitted means none. |
+| `seriesId` | string | no | The [Series](./series.md) to put the artifact in, any type. Mark reads its brief and Memory Entries for this run and for refinements. Omitted means none. |
 
 `designSystemId` controls a document's look; `stylePreset` controls the writing voice. The document is pinned to the slug's current `ACTIVE` version when the run starts, and that pin is reported on every version (`document.designSystemId`, `designSystemVersion`, `designSystemName`).
 
@@ -65,7 +65,7 @@ At most one Attempt is in flight per artifact.
 }
 ```
 
-`feedback` is required, non-empty, and maximum 2,000 characters. Refinement does not run a new research pass; it can reuse completed research from the artifact's prior run. A refinement carries the original brief, the reused research, the Current Version, and the artifact's earlier refinement requests (those already applied to the Current Version); the request body is unchanged.
+`feedback` is required, non-empty, and maximum 2,000 characters. Refinement does not run a new research pass; it can reuse completed research from the artifact's prior run. A refinement carries the original brief, the reused research, the Current Version, the artifact's earlier refinement requests (those already applied to the Current Version), and the brief and Memory Entries of the [Series](./series.md) it is in now; the request body is unchanged.
 
 `designSystemId` is optional and applies only to a `DOCUMENT`. A document refinement rewrites the Current Version's document, and by default keeps the Current Version's Design System pin (`content.document.designSystemId` and `designSystemVersion`) exactly, even if that version has since been superseded or retired. Send `designSystemId` to switch: the refinement is pinned to that system's current version, as listed by `GET /design-systems`. Use it to change the look, to move to a newer version, or to answer a `409 design_system.unavailable`.
 

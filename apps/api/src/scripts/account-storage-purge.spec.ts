@@ -14,6 +14,8 @@ const makeStore = () => ({
   deleteObjects: jest.fn().mockResolvedValue(undefined),
   usedBytes: jest.fn().mockResolvedValue(10),
   resetCounter: jest.fn().mockResolvedValue(undefined),
+  countSeries: jest.fn().mockResolvedValue({ series: 2, memoryEntries: 5 }),
+  deleteSeries: jest.fn().mockResolvedValue(undefined),
 });
 
 describe('parseAccountPurgeArgs', () => {
@@ -33,12 +35,21 @@ describe('parseAccountPurgeArgs', () => {
 });
 
 describe('purgeAccountStorage', () => {
-  it('should delete nothing on a dry run', async () => {
+  it('should count everything and delete nothing on a dry run', async () => {
     const store = makeStore();
+    const log = jest.fn();
 
     await expect(
-      purgeAccountStorage(store, { user: 'user-1', apply: false }),
-    ).resolves.toMatchObject({ artifacts: 2, objects: 6 });
+      purgeAccountStorage(store, { user: 'user-1', apply: false }, log),
+    ).resolves.toMatchObject({
+      artifacts: 2,
+      objects: 6,
+      series: 2,
+      memoryEntries: 5,
+    });
+
+    expect(log).toHaveBeenCalledWith('2 Series, 5 Memory Entries to delete');
+    expect(store.deleteSeries).not.toHaveBeenCalled();
 
     expect(store.purge).not.toHaveBeenCalled();
     expect(store.deleteObjects).not.toHaveBeenCalled();
@@ -53,6 +64,7 @@ describe('purgeAccountStorage', () => {
     expect(store.purge.mock.calls).toEqual([['user-1', 'live']]);
     expect(store.deleteObjects.mock.calls).toEqual([['live'], ['gone']]);
     expect(store.resetCounter).toHaveBeenCalledWith('user-1');
+    expect(store.deleteSeries).toHaveBeenCalledWith('user-1');
   });
 
   it('should keep the counter when an Artifact could not be purged', async () => {
@@ -64,5 +76,6 @@ describe('purgeAccountStorage', () => {
     ).resolves.toMatchObject({ failedArtifactIds: ['live'] });
 
     expect(store.resetCounter).not.toHaveBeenCalled();
+    expect(store.deleteSeries).toHaveBeenCalledWith('user-1');
   });
 });

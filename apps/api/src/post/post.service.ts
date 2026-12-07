@@ -105,6 +105,8 @@ export interface PostDetail extends Record<string, unknown> {
     artifact: PostArtifactMetadata;
     version: Artifact['versions'][number];
   }>;
+  /** The Series whose Memory Entry would go if this Post were deleted. */
+  memoryEntryDeletedWithPost?: { seriesId: string; seriesName: string };
 }
 
 export interface GetPostsResult {
@@ -224,19 +226,27 @@ export class PostService {
       (fence) => this.publishPinnedPost(post, connectedAccount, fence),
       { onVersionDeleted: () => this.failPost(post, VERSION_DELETED_MESSAGE) },
     );
-    for (const { artifact } of published.artifacts) {
+    await this.syncSeriesMemory(published);
+    return published;
+  }
+
+  /**
+   * After a Post became published, or a published one was deleted. Memory never
+   * fails either: LinkedIn has already changed. The hourly sweep repairs it.
+   */
+  private async syncSeriesMemory(post: Post): Promise<void> {
+    for (const { artifact } of post.artifacts) {
       try {
         await this.seriesMemory.sync(artifact);
       } catch (error: unknown) {
         this.logger.error({
           event: 'series.memory_sync_failed',
-          postId,
+          postId: String(post._id),
           artifactId: artifact.toString(),
           error,
         });
       }
     }
-    return published;
   }
 
   private async publishPinnedPost(
@@ -889,7 +899,11 @@ export class PostService {
       });
     }
 
-    return this.postModel.deleteOne({ _id: new Types.ObjectId(postId) }).exec();
+    const result = await this.postModel
+      .deleteOne({ _id: new Types.ObjectId(postId) })
+      .exec();
+    if (post.status === PostStatus.PUBLISHED) await this.syncSeriesMemory(post);
+    return result;
   }
 
   async getPost(user: User, postId: string): Promise<PostDetail> {
@@ -936,9 +950,23 @@ export class PostService {
       }),
     );
 
+    const series = await this.seriesMemory.seriesLosingEntryWith({
+      _id: post._id,
+      user: user._id,
+      status: post.status,
+      artifacts: post.artifacts,
+    });
     return {
       ...(post.toObject() as unknown as Record<string, unknown>),
       artifacts,
+      ...(series
+        ? {
+            memoryEntryDeletedWithPost: {
+              seriesId: series.id,
+              seriesName: series.name,
+            },
+          }
+        : {}),
     };
   }
 

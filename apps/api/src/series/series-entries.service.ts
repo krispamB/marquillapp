@@ -264,7 +264,7 @@ export class SeriesEntriesService {
             writeId,
             writeStartedAt: new Date(),
           },
-          $unset: { sourceUnavailable: '' },
+          $unset: { sourceUnavailable: '', writeRequeues: '' },
         },
         { returnDocument: 'after' },
       )
