@@ -1,0 +1,123 @@
+/* PROTOTYPE (#302), variant C: one reading column with a time line down its left edge. */
+.story { --rail: 24px; width: 100%; max-width: 640px; margin: 0 auto; overflow-wrap: anywhere; }
+.wrap { overflow-wrap: anywhere; }
+
+.topTitle { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.topTitle .topSwitch { max-width: 100%; border-color: transparent; background: transparent; font-size: var(--fs-md); font-weight: 600; }
+
+/* Opening: the title switches Series, the brief is the first paragraph. */
+.opening { margin-bottom: 24px; }
+.titleRow { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.titleRow h1 { min-width: 0; flex: 1; margin: 0; }
+.titleRow .title { max-width: calc(100% + 8px); margin-left: -8px; padding: 0 8px; border-color: transparent; background: transparent; color: var(--ink-900); font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; }
+.titleRow .title:hover { background: var(--canvas-sub); }
+.titleRow .title :global(.mq-select-value) { flex: 0 1 auto; overflow: visible; overflow-wrap: break-word; white-space: normal; }
+
+/* Text you read, and click to edit where it stands. */
+.text { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-800); font: 400 var(--fs-md)/1.6 var(--font-inter); text-align: left; white-space: pre-wrap; cursor: text; }
+.text:hover { background: var(--canvas-sub); }
+.told { margin: 0; color: var(--ink-500); font-size: var(--fs-xs); line-height: 1.6; }
+button.told { margin: 0 -8px; }
+.brief { margin-top: 4px; }
+.blank { color: var(--ink-500); }
+
+.editForm { display: flex; flex-direction: column; gap: 12px; }
+.opening .editForm, .passage .editForm { margin-top: 8px; }
+.pageText { display: flex; flex-direction: column; gap: 4px; }
+.fieldHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--ink-500); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
+.fieldHead label { font-weight: 500; }
+.pageText textarea { display: block; width: 100%; padding: 6px 8px; overflow: hidden; resize: none; border: 1px solid var(--line-strong); border-radius: var(--r-md); outline: 0; background: var(--surface); color: var(--ink-900); font: 400 var(--fs-md)/1.6 var(--font-inter); }
+.pageText textarea:focus, .pasteFields input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.pageText textarea::placeholder, .pasteFields input::placeholder { color: var(--ink-500); }
+.pageText .titleText { font-size: var(--fs-xl); font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
+.pageText .toldText { font-size: var(--fs-sm); }
+.pageText .pasteText { max-height: 240px; overflow-y: auto; }
+/* A new Series is a blank page, so its fields have no boxes. */
+.blankPage .pageText textarea { padding: 0; border-color: transparent; border-radius: 0; background: transparent; box-shadow: none; }
+.hint { margin: 0; color: var(--ink-500); font-size: var(--fs-xs); line-height: 1.5; }
+.hint:empty { display: none; }
+.actions, .inlineRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inlineRow { margin-top: 8px; }
+.quiet { display: inline-flex; min-height: var(--ctl-sm); align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-600); font: 500 var(--fs-xs) var(--font-inter); cursor: pointer; }
+.quiet:hover, .quiet[aria-expanded="true"] { background: var(--canvas-sub); color: var(--ink-900); }
+.link { padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-weight: 500; cursor: pointer; }
+.link:hover { text-decoration: underline; }
+
+/* The time line. Solid is memory, dashed is not memory yet. */
+.line { position: relative; padding-left: var(--rail); }
+.line::before, .ahead::before { position: absolute; top: 8px; bottom: 0; left: 4px; border-left: 1px solid var(--line-strong); content: ""; }
+.passage { position: relative; padding-bottom: 20px; scroll-margin-top: calc(var(--topbar-h) + 16px); }
+.passage:focus { outline: 0; }
+.passage:focus h2 { color: var(--accent-ink); }
+.passage::before { position: absolute; top: 10px; left: calc(0px - var(--rail)); width: 9px; height: 9px; border: 1px solid var(--ink-500); border-radius: var(--r-full); background: var(--ink-500); content: ""; }
+.hollow::before { background: var(--canvas); }
+.passageHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.passage h2 { margin: 0; color: var(--ink-900); font-size: var(--fs-md); font-weight: 600; line-height: 1.5; letter-spacing: -.01em; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 0; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
+.passageHead .meta { padding-top: 6px; }
+.meta a { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; }
+.meta a:hover { color: var(--ink-900); text-decoration: underline; }
+.mark { color: var(--ink-700); font-weight: 500; }
+.warn { margin: 0; color: var(--warn-ink); font-size: var(--fs-2xs); font-weight: 600; }
+
+.ahead { position: relative; }
+.ahead::before { left: calc(4px - var(--rail)); top: 0; border-left: 1px solid var(--canvas); }
+.ahead::after { position: absolute; top: 0; bottom: 0; left: calc(4px - var(--rail)); border-left: 1px dashed var(--ink-400); content: ""; }
+.passage::before { z-index: 1; }
+.upcoming { padding-bottom: 12px; }
+.upcoming:last-child { padding-bottom: 20px; }
+.upcoming::before { border-style: dashed; }
+.upcoming h2 { color: var(--ink-600); font-weight: 500; }
+
+.divider { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.5; }
+.divider::after { flex: 1; min-width: 12px; border-top: 1px solid var(--line); content: ""; }
+.empty { margin: 0; padding: 4px 0 24px; color: var(--ink-600); font-size: var(--fs-md); line-height: 1.6; }
+.fold { position: relative; display: flex; width: calc(100% + 8px); min-height: var(--ctl-md); align-items: center; gap: 8px; margin: 0 0 12px -8px; padding: 4px 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-500); font: 400 var(--fs-xs)/1.5 var(--font-inter); text-align: left; cursor: pointer; }
+.fold svg { flex: none; }
+.fold strong { color: var(--ink-800); }
+.fold:hover { background: var(--canvas-sub); }
+
+/* The next post. */
+.next { position: relative; scroll-margin-bottom: 64px; padding-left: var(--rail); }
+.nextMark { position: absolute; top: 0; left: -5px; }
+.reads { margin: 0 0 8px; color: var(--ink-600); font-size: var(--fs-xs); line-height: 1.6; }
+.composerFooter { align-items: center; }
+.composerChoices { display: flex; min-width: 0; flex: 1; gap: 8px; }
+.composerChoices > span { min-width: 0; flex: 0 1 auto; }
+.composerChoices > span:first-child { flex: none; }
+.next form > .hint:not(:empty) { margin-top: 8px; }
+.addRow { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0 -8px; }
+.next .paste { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.next .paste > .hint { margin: 0; }
+.pasteFields { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 12px; }
+.pasteFields label { display: flex; min-width: 0; flex-direction: column; gap: 4px; color: var(--ink-500); font-size: var(--fs-2xs); font-weight: 500; }
+.pasteFields input { width: 100%; min-width: 0; height: var(--ctl-md); padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); outline: 0; background: var(--surface); color: var(--ink-900); font: 400 var(--fs-sm) var(--font-inter); }
+
+/* Menus, notices and the confirmation. */
+.menu { flex: none; }
+.menu .menuList { width: 220px; }
+.notice { position: sticky; top: calc(var(--topbar-h) + 8px); z-index: 10; display: flex; height: 0; justify-content: center; }
+.notice > div { display: flex; height: max-content; max-width: 100%; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-lg); color: var(--ink-800); font-size: var(--fs-xs); line-height: 1.5; overflow-wrap: anywhere; }
+.notice > div > * { flex: none; }
+.notice > div > span { min-width: 0; flex: 0 1 auto; }
+dialog.dialog { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; }
+.dialog::backdrop { background: transparent; }
+
+/* The way in from Artifacts. */
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: var(--gap-section); }
+.chips > button { max-width: 100%; }
+.chips > button > svg { flex: none; }
+.chips > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library { margin: 0; padding: 0; list-style: none; }
+.library li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.library li > div { min-width: 0; }
+.library li > :global(.mq-select) { width: 180px; flex: none; }
+.library h2 { margin: 0; color: var(--ink-900); font-size: var(--fs-sm); font-weight: 500; line-height: 1.5; }
+
+@media (max-width: 700px) {
+  .story { --rail: 20px; }
+  .next { scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .library li { align-items: stretch; flex-direction: column; gap: 8px; }
+  .library li > :global(.mq-select) { width: 100%; }
+  .pasteFields { grid-template-columns: minmax(0, 1fr); }
+}
