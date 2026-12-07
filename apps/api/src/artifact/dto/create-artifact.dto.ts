@@ -37,4 +37,10 @@ export class CreateArtifactDto {
   @IsNotEmpty()
   @MaxLength(64)
   designSystemId?: string;
+
+  // The Series it is generated into. Ownership is checked at kickoff.
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  seriesId?: string;
 }

@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 // Direct file import (not the ../auth/clerk barrel) to avoid a require cycle:
@@ -16,7 +17,7 @@ import { GetUser } from '../common/decorators';
 import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import type { IAppResponse } from '../common/interfaces';
 import { User } from '../database/schemas/user.schema';
-import { CreateSeriesDto, UpdateSeriesDto } from './dto';
+import { CreateSeriesDto, ListUpcomingQueryDto, UpdateSeriesDto } from './dto';
 import { SeriesService } from './series.service';
 
 @UseGuards(ClerkAuthGuard, UserThrottlerGuard)
@@ -54,6 +55,19 @@ export class SeriesController {
       statusCode: HttpStatus.OK,
       message: 'Series retrieved successfully',
       data: await this.series.get(user._id.toString(), id),
+    };
+  }
+
+  @Get(':id/upcoming')
+  async listUpcoming(
+    @GetUser() user: User,
+    @Param('id') id: string,
+    @Query() { page }: ListUpcomingQueryDto,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Upcoming artifacts retrieved successfully',
+      ...(await this.series.listUpcoming(user._id.toString(), id, page)),
     };
   }
 

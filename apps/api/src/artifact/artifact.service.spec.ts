@@ -59,6 +59,7 @@ const makeService = () => {
     designSystems as any,
     storage as never,
     objects as never,
+    { findRefs: jest.fn().mockResolvedValue(new Map()) } as never,
   );
 
   const userId = new Types.ObjectId().toString();
@@ -105,6 +106,20 @@ describe('ArtifactService', () => {
         source: { prompt: 'Write about TDD', withResearch: false },
         versions: [{ version: 1, status: VersionStatus.GENERATING }],
       });
+    });
+
+    it('should put the Artifact in its Series when one is given', async () => {
+      mocks.artifactModel.create.mockResolvedValue({});
+      const seriesId = new Types.ObjectId();
+
+      await service.createArtifact(fixtures.userId, {
+        ...fixtures.createInput,
+        seriesId: seriesId.toString(),
+      });
+
+      expect(mocks.artifactModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ series: seriesId }),
+      );
     });
 
     it('should stamp stylePreset onto the source when provided', async () => {

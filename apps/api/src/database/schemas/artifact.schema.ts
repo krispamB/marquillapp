@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 import { User } from './user.schema';
+import { Series } from './series.schema';
 import { StylePreset } from '../../agent/style-presets.config';
 import { FailureCode } from '../../workflow/workflow.constants';
 
@@ -183,6 +184,21 @@ export class Artifact extends Document {
   @Prop({ type: [ArtifactVersionSchema], default: [] })
   versions: ArtifactVersion[];
 
+  /**
+   * The Series it belongs to, kept in Trash too. A reference to a deleted
+   * Series counts as none: a launch can race the delete. Set at launch, and
+   * changed only by `SeriesMembershipService`, which leaves `updatedAt` alone.
+   */
+  @Prop({ type: Types.ObjectId, ref: Series.name })
+  series?: Types.ObjectId;
+
+  /**
+   * Incremented first in every transaction that changes the Artifact's
+   * membership or its memory, so that two of them conflict and one retries.
+   */
+  @Prop({ required: true, default: 0 })
+  seriesRevision: number;
+
   @Prop()
   deletedAt?: Date;
 
@@ -219,3 +235,12 @@ export const ARTIFACT_LIBRARY_INDEX_KEY = {
 ArtifactSchema.index(ARTIFACT_LIBRARY_INDEX_KEY, {
   name: ARTIFACT_LIBRARY_INDEX_NAME,
 });
+
+/** Finds a Series' Artifacts. Partial, because most Artifacts have none. */
+ArtifactSchema.index(
+  { series: 1 },
+  {
+    name: 'artifact_series',
+    partialFilterExpression: { series: { $exists: true } },
+  },
+);

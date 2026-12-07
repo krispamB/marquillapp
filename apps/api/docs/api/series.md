@@ -2,7 +2,9 @@
 
 Base path: `/api/v1`. All endpoints require authentication and are owner-scoped: another user's Series is a `404`, the same as one that does not exist. Design: [series-spec.md](../series-spec.md).
 
-A Series is a named run of Artifacts with an optional brief. Nothing can be put in one yet, so every count below is `0` and `lastPublishedAt` is absent.
+A Series is a named run of Artifacts with an optional brief. An Artifact of any type is in at most one. Put one in with `seriesId` on [`POST /artifacts`](./artifacts.md#post-artifacts), and add, move or take one out later with [`PUT /artifacts/:id/series`](./artifacts.md#put-artifactsidseries).
+
+Publishing leaves no Memory Entries yet, so every count below except `reads.scheduled` is `0` and `lastPublishedAt` is absent.
 
 | Limit           | Value                              |
 | --------------- | ---------------------------------- |
@@ -31,7 +33,7 @@ type Series = {
 };
 ```
 
-`reads` is what Mark reads for the next Artifact in the Series: the entries he reads, the ones he skips because they have no text, and the scheduled Posts that are not included yet.
+`reads` is what Mark reads for the next Artifact in the Series: the entries he reads, the ones he skips because they have no text, and the scheduled Artifacts that are not included yet: live, with a `SCHEDULED` Post and no published one.
 
 ## `GET /series`
 
@@ -97,6 +99,44 @@ An omitted or blank `brief` is stored as none.
 
 `200 OK` with a `Series` in `data`.
 
+## `GET /series/:id/upcoming`
+
+What is still to come in the Series: its live Artifacts with no published Post. Scheduled ones come first, by date, then drafts, oldest first. 20 per page; `page` is optional and one-based.
+
+```ts
+type UpcomingArtifact = {
+  id: string;
+  type: 'POST' | 'POLL' | 'DOCUMENT';
+  title?: string; // absent until its first version is ready
+  status: 'GENERATING' | 'READY' | 'FAILED'; // derived, as in GET /artifacts
+  scheduledAt?: string; // its earliest SCHEDULED Post; absent for a draft
+  createdAt: string;
+};
+```
+
+### Response: `200 OK`
+
+```json
+{
+  "statusCode": 200,
+  "message": "Upcoming artifacts retrieved successfully",
+  "data": [
+    {
+      "id": "665f1a7f8f1e2c3d4a5b6c7d",
+      "type": "POST",
+      "title": "Deployment safety",
+      "status": "READY",
+      "scheduledAt": "2026-12-14T09:00:00.000Z",
+      "createdAt": "2026-12-07T10:20:30.000Z"
+    }
+  ],
+  "page": 1,
+  "pages": 1
+}
+```
+
+`pages` is `0` when nothing is upcoming.
+
 ## `PATCH /series/:id`
 
 ```json
@@ -109,7 +149,7 @@ Send only the fields you are changing. A blank `brief` clears it. `null` is refu
 
 ## `DELETE /series/:id`
 
-Deletes the Series permanently; it does not go to Trash. Artifacts and Posts are not affected.
+Deletes the Series permanently; it does not go to Trash. Its Artifacts and Posts stay. The Artifacts, including those in Trash, are then in no Series, and their `updatedAt` does not change.
 
 ### Response: `200 OK`
 
