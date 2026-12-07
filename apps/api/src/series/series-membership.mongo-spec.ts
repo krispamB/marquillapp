@@ -113,6 +113,7 @@ describe('Series membership against Mongo', () => {
       posts,
       accounts,
       queue,
+      connection,
     );
     membership = new SeriesMembershipService(
       artifacts,

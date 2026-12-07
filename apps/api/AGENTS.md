@@ -55,7 +55,7 @@ The application runs as **two separate processes**:
    - `workflow` — POST and POLL artifact runs (and DOCUMENT jobs enqueued before the queues split)
    - `workflow-document` — DOCUMENT artifact runs, on their own queue so a burst of documents can't hold up text runs. `WorkflowQueue.addArtifactRunJob` picks the queue with `queueNameFor(type)`; one `ArtifactRunProcessor` serves both
    - `post-schedule` — publishes LinkedIn posts at scheduled times
-   - `memory-entry` — writes a published Artifact’s Memory Entry. The API and scheduled publisher can enqueue a write. The worker makes five attempts with exponential backoff from 30 seconds, and Marquill pays for the LLM calls
+   - `memory-entry` — writes the Memory Entry of a published Artifact or a pasted post. The API and scheduled publisher can enqueue a write. The worker makes five attempts with exponential backoff from 30 seconds, and Marquill pays for the LLM calls
    - `linkedin-avatar-refresh` — refreshes expiring LinkedIn profile photos
    - `email` — transactional email via Resend
    - `media-upload` — uploads post media to LinkedIn
