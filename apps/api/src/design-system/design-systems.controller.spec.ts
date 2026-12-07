@@ -1,13 +1,9 @@
-jest.mock(
-  '../auth/clerk/clerk-auth.guard',
-  () => ({ ClerkAuthGuard: class ClerkAuthGuard {} }),
-  { virtual: true },
-);
-jest.mock(
-  '../common/guards/user-throttler.guard',
-  () => ({ UserThrottlerGuard: class UserThrottlerGuard {} }),
-  { virtual: true },
-);
+jest.mock('../auth/clerk/clerk-auth.guard', () => ({
+  ClerkAuthGuard: class ClerkAuthGuard {},
+}));
+jest.mock('../common/guards/user-throttler.guard', () => ({
+  UserThrottlerGuard: class UserThrottlerGuard {},
+}));
 
 import { NotFoundException, StreamableFile } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';

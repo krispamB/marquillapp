@@ -1,31 +1,27 @@
 import { Types } from 'mongoose';
 
-jest.mock(
-  '../database/schemas',
-  () => ({
-    BillingInterval: {
-      MONTHLY: 'monthly',
-      YEARLY: 'yearly',
-    },
-    PaymentProvider: {
-      PADDLE: 'PADDLE',
-    },
-    SubscriptionStatus: {
-      ACTIVE: 'ACTIVE',
-      CANCELED: 'CANCELED',
-      EXPIRED: 'EXPIRED',
-      PAST_DUE: 'PAST_DUE',
-    },
-    User: class User {},
-    Tier: class Tier {},
-    Subscription: class Subscription {},
-    BillingCustomer: class BillingCustomer {},
-    Usage: class Usage {},
-    Artifact: class Artifact {},
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-  }),
-  { virtual: true },
-);
+jest.mock('../database/schemas', () => ({
+  BillingInterval: {
+    MONTHLY: 'monthly',
+    YEARLY: 'yearly',
+  },
+  PaymentProvider: {
+    PADDLE: 'PADDLE',
+  },
+  SubscriptionStatus: {
+    ACTIVE: 'ACTIVE',
+    CANCELED: 'CANCELED',
+    EXPIRED: 'EXPIRED',
+    PAST_DUE: 'PAST_DUE',
+  },
+  User: class User {},
+  Tier: class Tier {},
+  Subscription: class Subscription {},
+  BillingCustomer: class BillingCustomer {},
+  Usage: class Usage {},
+  Artifact: class Artifact {},
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+}));
 
 import { PaymentController } from './payment.controller';
 

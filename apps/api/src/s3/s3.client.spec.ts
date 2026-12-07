@@ -1,26 +1,18 @@
-jest.mock(
-  '@aws-sdk/client-s3',
-  () => ({
-    __esModule: true,
-    S3Client: jest.fn(),
-    PutObjectCommand: jest.fn(),
-    DeleteObjectCommand: jest.fn(),
-    DeleteObjectsCommand: jest.fn(),
-    GetObjectCommand: jest.fn(),
-    HeadObjectCommand: jest.fn(),
-    ListObjectsV2Command: jest.fn(),
-  }),
-  { virtual: true },
-);
+jest.mock('@aws-sdk/client-s3', () => ({
+  __esModule: true,
+  S3Client: jest.fn(),
+  PutObjectCommand: jest.fn(),
+  DeleteObjectCommand: jest.fn(),
+  DeleteObjectsCommand: jest.fn(),
+  GetObjectCommand: jest.fn(),
+  HeadObjectCommand: jest.fn(),
+  ListObjectsV2Command: jest.fn(),
+}));
 
-jest.mock(
-  '@aws-sdk/s3-request-presigner',
-  () => ({
-    __esModule: true,
-    getSignedUrl: jest.fn(),
-  }),
-  { virtual: true },
-);
+jest.mock('@aws-sdk/s3-request-presigner', () => ({
+  __esModule: true,
+  getSignedUrl: jest.fn(),
+}));
 
 import {
   S3Client,

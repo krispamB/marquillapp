@@ -6,23 +6,19 @@ import { ConfigService } from '@nestjs/config';
 import { FeedbackService } from './feedback.service';
 import { FeedbackIssueType } from './dto';
 
-jest.mock(
-  '../common/HelperFn',
-  () => ({
-    apiFetch: jest.fn(),
-    ApiError: class ApiError extends Error {
-      constructor(
-        public statusCode: number,
-        public statusText: string,
-        public data: any,
-      ) {
-        super(`HTTP error! status: ${statusCode} ${statusText}`);
-        this.name = 'ApiError';
-      }
-    },
-  }),
-  { virtual: true },
-);
+jest.mock('../common/HelperFn', () => ({
+  apiFetch: jest.fn(),
+  ApiError: class ApiError extends Error {
+    constructor(
+      public statusCode: number,
+      public statusText: string,
+      public data: any,
+    ) {
+      super(`HTTP error! status: ${statusCode} ${statusText}`);
+      this.name = 'ApiError';
+    }
+  },
+}));
 
 import { ApiError, apiFetch } from '../common/HelperFn';
 
@@ -45,6 +41,14 @@ describe('FeedbackService', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     (apiFetch as jest.Mock).mockReset();
+    // Backstop: if the apiFetch mock is ever bypassed, fail here, not at GitHub.
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('Unexpected network call in a unit test'));
+  });
+
+  afterEach(() => {
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
   it('creates a bug issue with bug label and reporter metadata', async () => {

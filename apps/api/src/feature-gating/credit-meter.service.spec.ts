@@ -1,27 +1,21 @@
 import { Types } from 'mongoose';
 
-jest.mock(
-  '../database/schemas',
-  () => ({
-    SubscriptionStatus: {
-      ACTIVE: 'ACTIVE',
-      CANCELED: 'CANCELED',
-      EXPIRED: 'EXPIRED',
-      PAST_DUE: 'PAST_DUE',
-    },
-    Subscription: class Subscription {},
-    Tier: class Tier {},
-    Usage: class Usage {},
-    Artifact: class Artifact {},
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../storage/storage.service',
-  () => ({ StorageService: class StorageService {} }),
-  { virtual: true },
-);
+jest.mock('../database/schemas', () => ({
+  SubscriptionStatus: {
+    ACTIVE: 'ACTIVE',
+    CANCELED: 'CANCELED',
+    EXPIRED: 'EXPIRED',
+    PAST_DUE: 'PAST_DUE',
+  },
+  Subscription: class Subscription {},
+  Tier: class Tier {},
+  Usage: class Usage {},
+  Artifact: class Artifact {},
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+}));
+jest.mock('../storage/storage.service', () => ({
+  StorageService: class StorageService {},
+}));
 
 import { CreditMeterService } from './credit-meter.service';
 

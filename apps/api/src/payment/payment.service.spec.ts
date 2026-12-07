@@ -32,7 +32,7 @@ const mockSchemas = {
   ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
 };
 
-jest.mock('../database/schemas', () => mockSchemas, { virtual: true });
+jest.mock('../database/schemas', () => mockSchemas);
 
 import { PaymentService } from './payment.service';
 import { SubscriptionStatus } from '../database/schemas';

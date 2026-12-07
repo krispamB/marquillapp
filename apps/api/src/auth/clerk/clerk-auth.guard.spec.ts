@@ -2,13 +2,9 @@ import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { ClerkAuthGuard } from './clerk-auth.guard';
 
 const verifyToken = jest.fn();
-jest.mock(
-  '@clerk/backend',
-  () => ({ verifyToken: (...args: any[]) => verifyToken(...args) }),
-  {
-    virtual: true,
-  },
-);
+jest.mock('@clerk/backend', () => ({
+  verifyToken: (...args: any[]) => verifyToken(...args),
+}));
 
 const makeContext = (request: any): ExecutionContext =>
   ({

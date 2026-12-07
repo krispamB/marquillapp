@@ -1,12 +1,8 @@
 const search = jest.fn();
 
-jest.mock(
-  '@tavily/core',
-  () => ({
-    tavily: jest.fn(() => ({ search })),
-  }),
-  { virtual: true },
-);
+jest.mock('@tavily/core', () => ({
+  tavily: jest.fn(() => ({ search })),
+}));
 
 import { tavily } from '@tavily/core';
 import {

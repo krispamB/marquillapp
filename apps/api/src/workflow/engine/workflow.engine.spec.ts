@@ -1,13 +1,9 @@
 import { UnrecoverableError } from 'bullmq';
 
-jest.mock(
-  '../../database/schemas',
-  () => ({
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-    RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
-  }),
-  { virtual: true },
-);
+jest.mock('../../database/schemas', () => ({
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+  RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
+}));
 
 import { ArtifactType, RunKind } from '../../database/schemas';
 import { ArtifactDeletedError } from '../../artifact/artifact-deleted.error';

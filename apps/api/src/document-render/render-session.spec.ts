@@ -1,8 +1,7 @@
-jest.mock(
-  'puppeteer-core',
-  () => ({ __esModule: true, default: { connect: jest.fn() } }),
-  { virtual: true },
-);
+jest.mock('puppeteer-core', () => ({
+  __esModule: true,
+  default: { connect: jest.fn() },
+}));
 
 import puppeteer from 'puppeteer-core';
 import type { DesignSystemDefinition } from '../design-system/design-system-definition';
@@ -373,18 +372,25 @@ describe('phase trace', () => {
     ['pdf', () => mocks.page.pdf.mockReturnValue(never())],
   ];
 
+  afterEach(() => jest.useRealTimers());
+
   it.each(hangs)(
     'should name %s as the phase when the session hangs there',
     async (phase, hang) => {
+      // Fake time: on a busy machine the earlier phases can use up real
+      // milliseconds of the deadline.
+      jest.useFakeTimers();
       hang();
 
-      const result = await renderDocumentSession('ws://b', definition, '', {
+      const session = renderDocumentSession('ws://b', definition, '', {
         deadlineMs: 20,
       });
+      await jest.advanceTimersByTimeAsync(20);
+      const result = await session;
 
       expect(result.facts.timedOut).toBe(true);
       expect(result.trace.phase).toBe(phase);
-      expect(result.trace.phaseMs[phase as 'pdf']).toBeGreaterThanOrEqual(15);
+      expect(result.trace.phaseMs[phase as 'pdf']).toBe(20);
     },
   );
 

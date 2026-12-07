@@ -1,18 +1,14 @@
-jest.mock(
-  '../database/schemas',
-  () => ({
-    WorkflowRun: { name: 'WorkflowRun' },
-    RunCandidateSource: { name: 'RunCandidateSource' },
-    RunCandidateSourceRole: { ACCEPTED: 'ACCEPTED', FAILED: 'FAILED' },
-    RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
-    RunStatus: {
-      RUNNING: 'RUNNING',
-      COMPLETED: 'COMPLETED',
-      FAILED: 'FAILED',
-    },
-  }),
-  { virtual: true },
-);
+jest.mock('../database/schemas', () => ({
+  WorkflowRun: { name: 'WorkflowRun' },
+  RunCandidateSource: { name: 'RunCandidateSource' },
+  RunCandidateSourceRole: { ACCEPTED: 'ACCEPTED', FAILED: 'FAILED' },
+  RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
+  RunStatus: {
+    RUNNING: 'RUNNING',
+    COMPLETED: 'COMPLETED',
+    FAILED: 'FAILED',
+  },
+}));
 
 import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';

@@ -11,9 +11,7 @@ jest.mock(
   { virtual: true },
 );
 
-jest.mock('@tavily/core', () => ({ tavily: () => ({ search: jest.fn() }) }), {
-  virtual: true,
-});
+jest.mock('@tavily/core', () => ({ tavily: () => ({ search: jest.fn() }) }));
 
 import { ArtifactType } from 'src/database/schemas';
 import { ResponseParserService } from '../../llm/parsers/responseParser.service';

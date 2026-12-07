@@ -60,11 +60,9 @@ jest.mock(
   () => ({ EncryptionService: class EncryptionService {} }),
   { virtual: true },
 );
-jest.mock(
-  '../feature-gating/feature-gating.service',
-  () => ({ FeatureGatingService: class FeatureGatingService {} }),
-  { virtual: true },
-);
+jest.mock('../feature-gating/feature-gating.service', () => ({
+  FeatureGatingService: class FeatureGatingService {},
+}));
 jest.mock(
   'src/s3',
   () => ({

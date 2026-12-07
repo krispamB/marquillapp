@@ -14,11 +14,7 @@ jest.mock(
 // The research tests drive the real searchWeb tool; only Tavily's client is faked
 // so no network call is made and each test controls the results it returns.
 const tavilySearch = jest.fn();
-jest.mock(
-  '@tavily/core',
-  () => ({ tavily: () => ({ search: tavilySearch }) }),
-  { virtual: true },
-);
+jest.mock('@tavily/core', () => ({ tavily: () => ({ search: tavilySearch }) }));
 
 import { Logger } from '@nestjs/common';
 import { ArtifactType } from 'src/database/schemas';
