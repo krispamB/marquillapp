@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen, Undo2, X } from "lucide-react";
 import type { ActionMenuItem } from "./ActionMenu";
 import type { SeriesRef } from "./artifactTypes";
 import ChooseSeriesDialog from "./ChooseSeriesDialog";
+import ConfirmDialog from "./ConfirmDialog";
 import { setArtifactSeries } from "./seriesRequests";
 
 /** The artifact an action is about. `title` is what the user sees, so never empty. */
@@ -17,8 +18,9 @@ const NOTICE_MS = 8000;
 
 /**
  * Adds artifacts to a Series, moves them and takes them out, for the library
- * and the Series page. Give `actions(artifact)` to its menu, and render `ui`
- * first in the page: it holds the Series chooser and the notice that follows.
+ * and the Series page. Taking one out asks first when that deletes its memory
+ * entry. Give `actions(artifact)` to its menu, and render `ui` first in the
+ * page: it holds the dialogs and the notice that follows.
  */
 export default function useArtifactSeries({
   onChange,
@@ -30,6 +32,7 @@ export default function useArtifactSeries({
   openSeriesId?: string;
 }) {
   const [choosingFor, setChoosingFor] = useState<SeriesTarget | null>(null);
+  const [takingOut, setTakingOut] = useState<SeriesTarget | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   useEffect(() => {
@@ -38,27 +41,32 @@ export default function useArtifactSeries({
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  async function change({ id, title, series: from }: SeriesTarget, seriesId: string | null) {
+  async function apply({ id, title, series: from }: SeriesTarget, seriesId: string | null) {
     setNotice(null);
+    const series = await setArtifactSeries(id, seriesId);
+    onChange(id, series);
+    setNotice(series
+      ? { text: `“${title}” is now in ${series.name}.`, openSeriesId: series.id === openSeriesId ? undefined : series.id }
+      : { text: `“${title}” is out of ${from?.name ?? "its Series"}. It's still in Artifacts.` });
+  }
+
+  async function change(artifact: SeriesTarget, seriesId: string | null) {
     try {
-      const series = await setArtifactSeries(id, seriesId);
-      onChange(id, series);
-      setNotice(series
-        ? { text: `“${title}” is now in ${series.name}.`, openSeriesId: series.id === openSeriesId ? undefined : series.id }
-        : { text: `“${title}” is out of ${from?.name ?? "its Series"}. It's still in Artifacts.` });
+      await apply(artifact, seriesId);
     } catch (reason) {
       const detail = reason instanceof Error && reason.message ? ` ${reason.message}` : "";
-      setNotice({ text: `“${title}” wasn't changed.${detail}`, isError: true });
+      setNotice({ text: `“${artifact.title}” wasn't changed.${detail}`, isError: true });
     }
   }
 
   function actions(artifact: SeriesTarget): ActionMenuItem[] {
-    if (!artifact.series) {
+    const { series } = artifact;
+    if (!series) {
       return [{ label: "Add to a Series", icon: <BookOpen size={14} />, onSelect: () => setChoosingFor(artifact) }];
     }
     return [
       { label: "Move to another Series", icon: <ArrowRight size={14} />, onSelect: () => setChoosingFor(artifact) },
-      { label: "Take out of Series", icon: <Undo2 size={14} />, onSelect: () => void change(artifact, null) },
+      { label: "Take out of Series", icon: <Undo2 size={14} />, onSelect: () => (series.hasEntry ? setTakingOut(artifact) : void change(artifact, null)) },
     ];
   }
 
@@ -82,6 +90,20 @@ export default function useArtifactSeries({
             void change(choosingFor, seriesId);
           }}
           onClose={() => setChoosingFor(null)}
+        />
+      ) : null}
+      {takingOut ? (
+        <ConfirmDialog
+          title={`Take “${takingOut.title}” out of ${takingOut.series?.name ?? "its Series"}?`}
+          body="This deletes its memory entry, including anything you edited. The artifact and its LinkedIn post stay."
+          keepLabel="Keep it here"
+          confirmLabel="Take it out"
+          busyLabel="Taking it out…"
+          onConfirm={async () => {
+            await apply(takingOut, null);
+            setTakingOut(null);
+          }}
+          onClose={() => setTakingOut(null)}
         />
       ) : null}
     </>

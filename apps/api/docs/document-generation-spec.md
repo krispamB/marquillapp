@@ -675,7 +675,8 @@ or page-scoped repair proves necessary.
 ### 7.4 `RESOLVE_INPUT` (#139)
 
 For DOCUMENT it loads the pinned definition (`resolve`), its memoised fragment, and, on REFINE, the
-base's `candidate.html` and commentary.
+base's `candidate.html` and commentary. Like every type, it also loads what Mark reads of the
+Artifact's Series ([`series-spec.md`](./series-spec.md), section 5). The draft sees it; Repairs don't.
 
 | Case | Class |
 |---|---|
@@ -683,7 +684,7 @@ base's `candidate.html` and commentary.
 | `contract ≠ SUPPORTED_CONTRACT` | **transient** (deploy skew; heals when the worker rolls) |
 | R2 read of `candidate.html` fails | transient |
 | `candidate.html` missing or hash mismatch | **terminal** + alert `artifact.source_missing` |
-| Mongo or cache read fails | transient |
+| Mongo or cache read fails, the Series included | transient |
 
 A DOCUMENT REFINE reads the base's Candidate Source from `run_candidate_sources` by
 `{ candidateSha256, role: 'ACCEPTED' }` first, in parallel with the cached research read, and trusts

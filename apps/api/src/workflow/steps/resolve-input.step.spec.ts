@@ -29,11 +29,13 @@ const makeStep = () => {
     getLatestCompletedResearch: jest.fn(),
     readAcceptedCandidateText: jest.fn(),
   };
+  const series = { readForArtifact: jest.fn().mockResolvedValue(undefined) };
   const designSystems = { resolve: jest.fn() };
   const objects = { get: jest.fn() };
   const logger = { error: jest.fn(), warn: jest.fn() };
   const ctx = {
     artifacts,
+    series,
     run,
     designSystems,
     objects,
@@ -62,7 +64,7 @@ const makeStep = () => {
 
   return {
     ctx,
-    mocks: { artifacts, run, designSystems, objects, logger },
+    mocks: { artifacts, series, run, designSystems, objects, logger },
     fixtures: { state, documentState, definition },
   };
 };
@@ -197,6 +199,86 @@ describe('resolveInputStep', () => {
         handEdited: false,
       },
     });
+  });
+
+  describe('for an Artifact in a Series', () => {
+    const series = {
+      name: 'Weekly releases',
+      entries: [
+        { publishedAt: new Date('2026-11-30'), whatItSaid: 'Search shipped.' },
+      ],
+    };
+    const stateFor = (type: string, kind: string) =>
+      ({
+        input: { ...fixtures.documentState.input, type, kind },
+      }) as unknown as RunState;
+
+    beforeEach(() => {
+      mocks.artifacts.readVersion.mockResolvedValue({ status: 'GENERATING' });
+      mocks.artifacts.readRefineInput.mockResolvedValue({
+        priorContent: { commentary: 'Now', document: { candidateKey: 'key' } },
+      });
+      mocks.run.readAcceptedCandidateText.mockResolvedValue(undefined);
+      mocks.designSystems.resolve.mockResolvedValue({
+        contract: 1,
+        definition: fixtures.definition,
+      });
+    });
+
+    it.each([
+      ['POST', 'INITIAL'],
+      ['POST', 'REFINE'],
+      ['POLL', 'INITIAL'],
+      ['POLL', 'REFINE'],
+      ['DOCUMENT', 'INITIAL'],
+      ['DOCUMENT', 'REFINE'],
+    ])('should load what Mark reads on a %s %s run', async (type, kind) => {
+      const state = stateFor(type, kind);
+      if (type === 'DOCUMENT' && kind === 'REFINE') {
+        const body = Buffer.from('<html></html>');
+        mocks.objects.get.mockResolvedValue(body);
+        mocks.artifacts.readRefineInput.mockResolvedValue({
+          priorContent: {
+            document: {
+              candidateKey: 'key',
+              candidateSha256: createHash('sha256').update(body).digest('hex'),
+            },
+          },
+        });
+      }
+      mocks.series.readForArtifact.mockResolvedValue(series);
+
+      const patch = await resolveInputStep(state, ctx);
+
+      expect(patch.series).toBe(series);
+      expect(mocks.series.readForArtifact).toHaveBeenCalledWith('artifact-1');
+    });
+
+    it('should go on without one when the Series was deleted', async () => {
+      mocks.series.readForArtifact.mockResolvedValue(undefined);
+
+      await expect(
+        resolveInputStep(stateFor('POST', 'INITIAL'), ctx),
+      ).resolves.toEqual({});
+    });
+
+    it.each(['INITIAL', 'REFINE'])(
+      'should fail retryably when the read fails on a %s run',
+      async (kind) => {
+        // A Nest exception would be terminal anywhere else in this step.
+        mocks.series.readForArtifact.mockRejectedValue(
+          new NotFoundException('mongo is away'),
+        );
+
+        await expect(
+          resolveInputStep(stateFor('POST', kind), ctx),
+        ).rejects.toMatchObject({
+          name: 'WorkflowError',
+          retryable: true,
+          reason: 'Reading the Series of artifact artifact-1 failed',
+        });
+      },
+    );
   });
 
   describe('for a DOCUMENT run', () => {

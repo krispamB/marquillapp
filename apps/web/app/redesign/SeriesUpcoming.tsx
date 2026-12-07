@@ -1,29 +1,29 @@
 "use client";
 
-import Link from "next/link";
-import ActionMenu, { type ActionMenuItem } from "./ActionMenu";
+import type { ActionMenuItem } from "./ActionMenu";
+import SeriesPassage from "./SeriesPassage";
 import { artifactDisplayTitle, artifactTypeLabels } from "./artifactPresentation";
 import type { UpcomingArtifact } from "./seriesTypes";
 import { formatScheduledDate } from "./types";
 
 /** One artifact waiting in the story. It has left no memory yet, so there is nothing to read here. */
 function UpcomingPassage({ artifact, actions }: { artifact: UpcomingArtifact; actions: ActionMenuItem[] }) {
-  const title = artifactDisplayTitle(artifact);
   return (
-    <li className="mq-series-passage">
-      <div className="mq-series-passage-head">
-        <p className="mq-series-meta">
+    <SeriesPassage
+      title={artifactDisplayTitle(artifact)}
+      artifactId={artifact.id}
+      actions={actions}
+      facts={(
+        <>
           {artifact.scheduledAt ? (
             <span>Scheduled for <time dateTime={artifact.scheduledAt}>{formatScheduledDate(artifact.scheduledAt)}</time></span>
           ) : <span>Draft</span>}
           <span>{artifactTypeLabels[artifact.type]}</span>
           {artifact.status === "GENERATING" ? <span>Mark is working on it</span> : null}
           {artifact.status === "FAILED" ? <span className="is-warning">Needs attention</span> : null}
-        </p>
-        <ActionMenu label={`Actions for ${title}`} items={actions} />
-      </div>
-      <h2><Link href={`/artifacts/${encodeURIComponent(artifact.id)}`}>{title}</Link></h2>
-    </li>
+        </>
+      )}
+    />
   );
 }
 

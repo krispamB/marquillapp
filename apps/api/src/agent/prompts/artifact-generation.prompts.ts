@@ -7,6 +7,7 @@ import type {
 } from '../agent-runner.interface';
 import { resolveStylePresetInstruction } from '../style-presets.config';
 import { formatEarlierRequests } from './refine-history';
+import { seriesSection } from './series.prompt';
 import { todaySection } from './today.prompt';
 
 // LinkedIn demotes generic AI-written posts and rewards dwell time and saves.
@@ -75,10 +76,11 @@ CONSTRAINTS:
 - Close with the one takeaway the reader should keep, or a specific question
   you would genuinely want answered. A closing question is optional.
 - If a VOICE instruction is supplied, follow it as the highest-priority guidance
-  for tone and framing.
+  for tone and framing, unless the SERIES section says otherwise.
 - If RESEARCH FINDINGS are supplied, ground every factual claim in them and
-  introduce no facts they do not support. If they are absent, rely on the brief
-  and general domain reasoning, and make no unsupported claims.
+  introduce no facts they do not support, unless the SERIES section says
+  otherwise. If they are absent, rely on the brief and general domain reasoning,
+  and make no unsupported claims.
 - Write like a person with something specific to say. Use plain words, concrete
   details, and natural sentence rhythm. Prefer active voice when it makes the
   actor clearer.
@@ -131,10 +133,11 @@ CONSTRAINTS:
   - Say what you will do with the results, such as sharing them in a follow-up.
   - Keep it short and scannable: two to five short paragraphs or a short list.
 - If a VOICE instruction is supplied, follow it as the highest-priority guidance
-  for tone and framing.
+  for tone and framing, unless the SERIES section says otherwise.
 - If RESEARCH FINDINGS are supplied, ground the question and options in them and
-  introduce nothing they do not support. If they are absent, rely on the brief
-  and general domain reasoning, and make no unsupported claims.
+  introduce nothing they do not support, unless the SERIES section says
+  otherwise. If they are absent, rely on the brief and general domain reasoning,
+  and make no unsupported claims.
 - Avoid hype, clickbait, and leading questions. Prefer clarity over cleverness.
 - Do not mention the brief, the research, or that you are an AI.
 
@@ -208,10 +211,12 @@ CONSTRAINTS:
 - Follow the DESIGN SYSTEM exactly. It is the only source of colours, type
   sizes, fonts, spacing, icons and page roles.
 - If a VOICE instruction is supplied, follow it as the highest-priority guidance
-  for tone. It shapes the words; the Design System shapes the look.
+  for tone, unless the SERIES section says otherwise. It shapes the words; the
+  Design System shapes the look.
 - If RESEARCH FINDINGS are supplied, ground every factual claim in them and
-  introduce no facts they do not support. If absent, rely on the brief and
-  general domain reasoning, and make no unsupported claims.
+  introduce no facts they do not support, unless the SERIES section says
+  otherwise. If absent, rely on the brief and general domain reasoning, and make
+  no unsupported claims.
 - Write little text per page: a page does not scroll, and text that does not
   fit is rejected.
 - Build the document as something to save: a step-by-step framework, a
@@ -307,7 +312,7 @@ const DESIGN_SYSTEM_CHANGED_NOTE =
  */
 export function buildGenerationUserPrompt(input: GenerateInput): string {
   const { refine } = input;
-  const sections = briefSections(input, refine ? 'ORIGINAL BRIEF' : 'BRIEF');
+  const sections = briefSections(input, input.type, refine !== undefined);
 
   if (refine) {
     sections.push(
@@ -320,15 +325,20 @@ export function buildGenerationUserPrompt(input: GenerateInput): string {
   return sections.join('\n\n');
 }
 
-/** The date, brief, voice and research every draft opens with. */
+/** The date, Series, brief, voice and research every draft opens with. */
 function briefSections(
   input: Omit<GenerateInput, 'type' | 'refine'>,
-  briefHeading: 'BRIEF' | 'ORIGINAL BRIEF',
+  type: ArtifactType,
+  refining: boolean,
 ): string[] {
-  const sections = [
-    todaySection(input.today),
-    `${briefHeading}:\n${input.prompt}`,
-  ];
+  const sections = [todaySection(input.today)];
+
+  const series =
+    input.series &&
+    seriesSection(input.series, { type, refining, today: input.today });
+  if (series) sections.push(series);
+
+  sections.push(`${refining ? 'ORIGINAL BRIEF' : 'BRIEF'}:\n${input.prompt}`);
 
   const voice = resolveStylePresetInstruction(input.stylePreset);
   if (voice) sections.push(`VOICE:\n${voice}`);
@@ -390,7 +400,11 @@ export function buildDocumentGenerationUserPrompt(
   input: DocumentGenerateInput,
 ): string {
   const { refine } = input;
-  const sections = briefSections(input, refine ? 'ORIGINAL BRIEF' : 'BRIEF');
+  const sections = briefSections(
+    input,
+    ArtifactType.DOCUMENT,
+    refine !== undefined,
+  );
 
   if (refine) {
     const { candidate, commentary } = refine;

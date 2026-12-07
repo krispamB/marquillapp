@@ -8,6 +8,7 @@ import MarquillSelect from "../../components/ui/MarquillSelect";
 import { isSeriesEnabled } from "../lib/flags";
 import type { ConnectedAccount, SubscriptionTier, UserProfile } from "../lib/types";
 import ArtifactComposer from "./ArtifactComposer";
+import SeriesReads from "./SeriesReads";
 import StorageQuotaBanner from "./StorageQuotaBanner";
 import type { ArtifactType } from "./artifactTypes";
 import {
@@ -133,6 +134,7 @@ export function ArtifactStudio({
               />
             </label>
           ) : null}
+          seriesNote={series.seriesId ? <SeriesReads key={series.seriesId} seriesId={series.seriesId} /> : null}
         />
 
         <p className="mq-artifact-studio-note">

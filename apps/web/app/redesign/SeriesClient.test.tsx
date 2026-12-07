@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { SeriesDetail, SeriesSummary, UpcomingArtifact } from "./seriesTypes";
+import type { MemoryEntry, SeriesDetail, SeriesSummary, UpcomingArtifact } from "./seriesTypes";
 
 const navigations: string[] = [];
 mock.module("next/navigation", () => ({
@@ -42,6 +42,7 @@ beforeEach(() => {
   replies = {
     "GET /series": { body: { data: [summary("s1", "Weekly releases"), summary("s2", "Customer calls")] } },
     "GET /series/s1": { body: { data: releases } },
+    "GET /series/s1/entries?page=1": { body: { data: [], page: 1, pages: 0 } },
     "GET /series/s1/upcoming?page=1": { body: { data: [], page: 1, pages: 1 } },
     "GET /storage": { body: { data: { usedBytes: 0, limitBytes: -1, overQuota: false } } },
   };
@@ -77,6 +78,10 @@ describe("SeriesStory", () => {
     const view = render(<SeriesStory seriesId="s1" />);
     await view.findByRole("button", { name: "Series: Weekly releases" });
     return view;
+  }
+  async function act(view: ReturnType<typeof render>, title: string, action: string) {
+    fireEvent.click(await view.findByRole("button", { name: `Actions for ${title}` }));
+    fireEvent.click(view.getByRole("menuitem", { name: action }));
   }
   function choose(view: ReturnType<typeof render>, action: string) {
     fireEvent.click(view.getByRole("button", { name: "Series actions" }));
@@ -169,10 +174,6 @@ describe("SeriesStory", () => {
     const draft: UpcomingArtifact = { id: "a2", type: "POLL", status: "GENERATING", createdAt: "2026-12-02T09:00:00.000Z" };
     const upcoming = (data: UpcomingArtifact[], page = 1, pages = 1): Reply => ({ body: { data, page, pages } });
     const page = (number: number) => `GET /series/s1/upcoming?page=${number}`;
-    async function act(view: ReturnType<typeof render>, title: string, action: string) {
-      fireEvent.click(await view.findByRole("button", { name: `Actions for ${title}` }));
-      fireEvent.click(view.getByRole("menuitem", { name: action }));
-    }
 
     test("lists them in the API's order, a page at a time", async () => {
       replies[page(1)] = upcoming([launch], 1, 2);
@@ -265,6 +266,203 @@ describe("SeriesStory", () => {
 
       await view.findByText("“What we heard” is now in Weekly releases.");
       expect(writes()).toEqual([{ request: "PUT /artifacts/a3/series", body: { seriesId: "s1" } }]);
+    });
+  });
+
+  describe("published posts", () => {
+    /** Entry `n` was published on day `n`, so a higher one is newer. */
+    const entry = (n: number, extra: Partial<MemoryEntry> = {}): MemoryEntry => ({
+      id: `e${n}`,
+      status: "WRITTEN",
+      publishedAt: new Date(Date.UTC(2026, 0, n, 12)).toISOString(),
+      whatItSaid: `Said ${n}.`,
+      howItWasTold: `Told ${n}.`,
+      canRetry: false,
+      artifact: { id: `a${n}`, type: "POST", title: `Post ${n}`, deleted: false },
+      publications: [{ postId: `p${n}`, accountName: "Ada", publishedAt: new Date(Date.UTC(2026, 0, n, 12)).toISOString() }],
+      ...extra,
+    });
+    /** `count` entries, newest first, in the API's pages of 20. */
+    function publish(entries: MemoryEntry[]) {
+      const pages = Math.ceil(entries.length / 20);
+      for (let page = 1; page <= Math.max(1, pages); page += 1) {
+        replies[`GET /series/s1/entries?page=${page}`] = { body: { data: entries.slice((page - 1) * 20, page * 20), page, pages } };
+      }
+      replies["GET /series"] = {
+        body: {
+          data: [
+            summary("s1", "Weekly releases", {
+              postCount: entries.length,
+              failedCount: entries.filter(({ status }) => status === "FAILED").length,
+            }),
+            summary("s2", "Customer calls"),
+          ],
+        },
+      };
+    }
+    const many = (count: number) => Array.from({ length: count }, (_, i) => entry(count - i));
+    const titles = (view: ReturnType<typeof render>) =>
+      within(view.getByRole("region", { name: "Published posts" })).getAllByRole("heading").map(({ textContent }) => textContent);
+    const row = (view: ReturnType<typeof render>, title: string) => view.getByRole("heading", { name: title }).closest("li")!;
+
+    test("shows the newest, oldest first, and unfolds the rest in steps across the API's pages", async () => {
+      const entries = many(27);
+      entries[25] = entry(2, { status: "FAILED" });
+      publish(entries);
+      const view = await openStory();
+
+      const fold = await view.findByRole("button", { name: /^23 earlier posts/ });
+      expect(fold.textContent).toBe("23 earlier posts. 1 entry couldn't be written. Show 10");
+      expect(titles(view)).toEqual(["Post 24", "Post 25", "Post 26", "Post 27"]);
+      fireEvent.click(fold);
+      expect(titles(view)[0]).toBe("Post 14");
+      expect(sent.some(({ request }) => request.endsWith("entries?page=2"))).toBe(false);
+
+      fireEvent.click(view.getByRole("button", { name: /^13 earlier posts/ }));
+      await waitFor(() => expect(titles(view).length).toBe(24));
+      const last = view.getByRole("button", { name: /^3 earlier posts/ });
+      expect(last.textContent).toBe("3 earlier posts. 1 entry couldn't be written. Show all");
+      fireEvent.click(last);
+      await waitFor(() => expect(titles(view).length).toBe(27));
+      expect(titles(view)[0]).toBe("Post 1");
+      fireEvent.click(view.getByRole("button", { name: "Fold earlier posts" }));
+      expect(titles(view).length).toBe(4);
+    });
+
+    test("marks where Mark starts reading once there are more than 50 entries", async () => {
+      publish(many(55));
+      const view = await openStory();
+
+      fireEvent.click(await view.findByRole("button", { name: /^51 earlier posts/ }));
+      for (const count of [24, 34, 44, 55]) {
+        fireEvent.click(await view.findByRole("button", { name: /^\d+ earlier posts/ }));
+        await waitFor(() => expect(titles(view).length).toBe(count));
+      }
+      expect(view.getByText(/^Mark reads from here on/).nextElementSibling?.querySelector("h2")?.textContent).toBe("Post 6");
+    });
+
+    test("keeps what is shown when older posts fail to load", async () => {
+      publish(many(30));
+      replies["GET /series/s1/entries?page=2"] = { status: 500, body: {} };
+      const view = await openStory();
+
+      fireEvent.click(await view.findByRole("button", { name: /^26 earlier posts/ }));
+      fireEvent.click(view.getByRole("button", { name: /^16 earlier posts/ }));
+      const retry = await view.findByRole("button", { name: "Try again" });
+      expect(titles(view).length).toBe(20);
+      publish(many(30));
+      fireEvent.click(retry);
+
+      await waitFor(() => expect(titles(view).length).toBe(24));
+    });
+
+    test("lets the user act only on what each entry allows", async () => {
+      publish([
+        entry(6, { status: "WRITING", whatItSaid: undefined }),
+        entry(5, { status: "FAILED", whatItSaid: undefined, canRetry: false }),
+        entry(4, { status: "DELETED", whatItSaid: undefined }),
+        entry(3, { artifact: { id: "a3", type: "POLL", title: "Post 3", deleted: true } }),
+        entry(2, {
+          artifact: undefined, publications: [], publishedAt: "2026-01-02T00:00:00.000Z",
+          pasted: { link: "https://www.linkedin.com/posts/x" },
+        }),
+      ]);
+      const view = await openStory();
+      await view.findByRole("heading", { name: "Post 3" });
+
+      expect(row(view, "Post 6").textContent).toContain("Mark is writing this entry.");
+      expect(row(view, "Post 5").textContent).toContain("Mark couldn't write this entry, so he skips it.");
+      expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(row(view, "Post 4").textContent).toContain("Entry deleted. Mark doesn't read this post.");
+      expect(within(row(view, "Post 4")).getByRole("button", { name: "Actions for Post 4" })).toBeTruthy();
+
+      // Gone from the library, so it can't be opened, moved or taken out.
+      expect(row(view, "Post 3").textContent).toContain("Artifact deleted");
+      expect(row(view, "Post 3").textContent).toContain("Said 3.");
+      expect(within(row(view, "Post 3")).queryByRole("link", { name: "Post 3" })).toBeNull();
+      expect(within(row(view, "Post 3")).queryByRole("button")).toBeNull();
+
+      const pasted = row(view, "Post from elsewhere");
+      expect(pasted.textContent).toContain("Added by hand");
+      expect(pasted.querySelector("time")?.textContent).toBe(
+        new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date("2026-01-02")),
+      );
+      expect(within(pasted).queryByRole("button")).toBeNull();
+    });
+
+    test("links each account a post was published to", async () => {
+      publish([entry(9, {
+        publications: [
+          { postId: "p1", accountName: "Ada", publishedAt: "2026-01-09T12:00:00.000Z", url: "https://www.linkedin.com/feed/update/1" },
+          { postId: "p2", accountName: "Acme", publishedAt: "2026-01-20T12:00:00.000Z", url: "https://www.linkedin.com/feed/update/2" },
+        ],
+      })]);
+      const view = await openStory();
+
+      const ada = await view.findByRole("link", { name: /^Ada ?, open on LinkedIn$/ });
+      expect(ada.getAttribute("href")).toBe("https://www.linkedin.com/feed/update/1");
+      // The second account got it on another day, so it says which.
+      expect(view.getByRole("link", { name: /^Acme, .*20.*open on LinkedIn$/ }).getAttribute("href")).toBe("https://www.linkedin.com/feed/update/2");
+    });
+
+    test("tries a failed entry again, and reads the Series' counts again", async () => {
+      publish([entry(1, { status: "FAILED", whatItSaid: undefined, canRetry: true })]);
+      replies["POST /series/s1/entries/e1/retry"] = {
+        status: 202, body: { data: entry(1, { status: "WRITING", whatItSaid: undefined }) },
+      };
+      const view = await openStory();
+      const retry = await view.findByRole("button", { name: "Try again" });
+      replies["GET /series/s1"] = { body: { data: { ...releases, entryCount: 3 } } };
+      fireEvent.click(retry);
+
+      await view.findByText("Mark is writing this entry.");
+      expect(document.activeElement).toBe(row(view, "Post 1"));
+      expect(writes()).toEqual([{ request: "POST /series/s1/entries/e1/retry" }]);
+      await waitFor(() => expect(sent.filter(({ request }) => request === "GET /series/s1").length).toBe(2));
+      choose(view, "Delete Series");
+      await waitFor(() => expect(view.getByRole("dialog").textContent).toContain("3 memory entries"));
+    });
+
+    test("stops offering a retry when the post's text is gone", async () => {
+      publish([entry(1, { status: "FAILED", whatItSaid: undefined, canRetry: true })]);
+      replies["POST /series/s1/entries/e1/retry"] = { status: 409, body: { code: "series.source_unavailable", message: "Gone" } };
+      const view = await openStory();
+      fireEvent.click(await view.findByRole("button", { name: "Try again" }));
+
+      expect((await view.findByRole("alert")).textContent).toContain("nothing to write from");
+      expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
+    });
+
+    test("asks before taking out a post that has an entry", async () => {
+      publish([entry(1)]);
+      replies["PUT /artifacts/a1/series"] = { status: 503, body: { message: "Try again soon." } };
+      const view = await openStory();
+
+      await act(view, "Post 1", "Take out of Series");
+      const dialog = view.getByRole("dialog");
+      expect(dialog.textContent).toContain("This deletes its memory entry, including anything you edited.");
+      expect(writes()).toEqual([]);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Take it out" }));
+      expect((await within(dialog).findByRole("alert")).textContent).toBe("Try again soon.");
+
+      replies["PUT /artifacts/a1/series"] = { body: { data: { id: "a1" } } };
+      publish([]);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Take it out" }));
+      await view.findByText(/^Nothing in this Series is published yet/);
+      expect(view.queryByRole("dialog")).toBeNull();
+    });
+
+    test("takes out a post whose entry is deleted without asking, and moves one with an entry without asking", async () => {
+      publish([entry(2), entry(1, { status: "DELETED", whatItSaid: undefined })]);
+      replies["PUT /artifacts/a1/series"] = { body: { data: { id: "a1" } } };
+      replies["PUT /artifacts/a2/series"] = { body: { data: { id: "a2", series: { id: "s2", name: "Customer calls", hasEntry: true } } } };
+      const view = await openStory();
+
+      await act(view, "Post 1", "Take out of Series");
+      await view.findByText(/^“Post 1” is out of Weekly releases/);
+      await act(view, "Post 2", "Move to another Series");
+      fireEvent.click(await within(view.getByRole("dialog")).findByRole("button", { name: "Customer calls" }));
+      await view.findByText("“Post 2” is now in Customer calls.");
     });
   });
 

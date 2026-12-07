@@ -71,8 +71,9 @@ The workflow system in `src/workflow/` is a pipeline executor:
 
 - **`buildWorkflow`** (`engine/workflow.builder.ts`) composes an ordered `WorkflowStep` list from artifact type, run kind, and the `withResearch` toggle
 - **`runWorkflow`** (`engine/workflow.engine.ts`) iterates those steps and merges each handler's patch into shared typed run state
-- **Step handlers** live in `src/workflow/steps/` and receive `(state, ctx)`, where `ctx` exposes narrow roles for the agent runner, artifact writer, renderer, credit meter, run record, logger, and event emitter
+- **Step handlers** live in `src/workflow/steps/` and receive `(state, ctx)`, where `ctx` exposes narrow roles for the agent runner, artifact writer, Series reader, renderer, credit meter, run record, logger, and event emitter
 - Workflows are named `artifact:<type>` and contain `RESOLVE_INPUT`, optional `RESEARCH`, `GENERATE`, optional `RENDER_PDF`, and `PERSIST_VERSION`
+- **Series.** `RESOLVE_INPUT` reads what Mark is told of the Artifact's Series through `ctx.series` (`SeriesContextService`) into the `series` slot, on INITIAL and REFINE runs of every type. It reads the Artifact's current `series`, takes the newest 50 `WRITTEN` entries without the Artifact's own, and keeps `howItWasTold` on the newest 10. No Series, or a deleted one, leaves the slot empty; a failed read is retryable. Only `GENERATE`'s draft uses it, as the SERIES section of the user message (`src/agent/prompts/series.prompt.ts`, wording in `docs/series-spec.md` section 5). Never pass it to `RESEARCH` or a Repair, and never save it on the run. `SeriesEntriesService.counts` must count the entries this reads, because the Studio shows `reads` as what Mark will read
 
 Queue producers (`WorkflowQueue`, `ScheduleQueue`, etc.) live in `src/workflow/` and are imported by feature modules. The worker consumes from the same queues.
 

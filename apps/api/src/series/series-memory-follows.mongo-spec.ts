@@ -119,6 +119,7 @@ describe('Memory following deletions against Mongo', () => {
       posts,
       accounts,
       queue,
+      connection,
     );
     membership = new SeriesMembershipService(
       artifacts,
