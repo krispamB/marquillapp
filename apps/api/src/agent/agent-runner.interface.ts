@@ -9,6 +9,7 @@ import type {
   ToolCall,
   Usage,
 } from '../llm/interfaces';
+import type { SeriesContext } from '../series/series-context.interface';
 import type { StylePreset } from './style-presets.config';
 
 /**
@@ -112,6 +113,8 @@ export interface GenerateInput extends SessionAffinity, RunDate {
   type: ArtifactType;
   prompt: string;
   stylePreset?: StylePreset;
+  /** What Mark reads of the Artifact's Series. Absent when it is in none. */
+  series?: SeriesContext;
   research?: ResearchResult;
   refine?: {
     priorContent: ArtifactContent;
@@ -144,6 +147,8 @@ export interface DocumentGenerateInput
   extends SessionAffinity, RunTimeLeft, RunDate {
   prompt: string;
   stylePreset?: StylePreset;
+  /** What Mark reads of the Artifact's Series. Absent when it is in none. */
+  series?: SeriesContext;
   research?: ResearchResult;
   /** The pinned Design System's prompt fragment. */
   fragment: string;

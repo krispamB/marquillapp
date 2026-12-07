@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { WorkflowModule } from '../workflow/workflow.module';
+import { SeriesContextService } from './series-context.service';
 import { SeriesEntriesService } from './series-entries.service';
 import { SeriesMemoryService } from './series-memory.service';
 import { SeriesController } from './series.controller';
@@ -18,7 +19,13 @@ import { SeriesService } from './series.service';
     SeriesUpcomingService,
     SeriesEntriesService,
     SeriesMemoryService,
+    SeriesContextService,
   ],
-  exports: [SeriesService, SeriesMembershipService, SeriesMemoryService],
+  exports: [
+    SeriesService,
+    SeriesMembershipService,
+    SeriesMemoryService,
+    SeriesContextService,
+  ],
 })
 export class SeriesModule {}

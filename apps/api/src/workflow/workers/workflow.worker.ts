@@ -27,6 +27,7 @@ import { processEmailJob } from './email.worker.handler';
 import { ArtifactRunProcessor } from './artifact-run.worker.handler';
 import { AgentRunnerService } from '../../agent/agent-runner.service';
 import { ArtifactService } from '../../artifact/artifact.service';
+import { SeriesContextService } from '../../series/series-context.service';
 import { DocumentRendererService } from '../../document-render/document-renderer.service';
 import { FontInlinerService } from '../../document-render/font-inliner.service';
 import { DesignSystemsService } from '../../design-system/design-systems.service';
@@ -95,6 +96,7 @@ async function bootstrapWorker() {
   const artifactRuns = new ArtifactRunProcessor({
     agent: app.get(AgentRunnerService),
     artifacts: app.get(ArtifactService),
+    series: app.get(SeriesContextService),
     designSystems: app.get(DesignSystemsService),
     renderer: app.get(DocumentRendererService),
     fonts: app.get(FontInlinerService),

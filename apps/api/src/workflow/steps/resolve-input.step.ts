@@ -4,6 +4,7 @@ import { ArtifactType, RunKind, VersionStatus } from '../../database/schemas';
 import { SUPPORTED_CONTRACT } from '../../design-system/design-system.constants';
 import { renderPromptFragment } from '../../design-system/prompt-fragment';
 import { sha256Hex } from '../../document-source/sha256';
+import type { SeriesContext } from '../../series/series-context.interface';
 import { FailureCode } from '../workflow.constants';
 import { alert, alertSubject } from '../engine/alert';
 import { describeError, terminal, transient } from '../engine/workflow.error';
@@ -25,7 +26,8 @@ import type {
  * a failed Attempt is never resumed. A `READY` one is a replay after promotion,
  * which `PERSIST_VERSION` absorbs.
  *
- * A DOCUMENT run also loads its pinned Design System (spec §7.4), before any
+ * Every run also loads what Mark reads of the Artifact's Series, if it is in
+ * one, and a DOCUMENT run its pinned Design System (spec §7.4), both before any
  * spend. REFINE additionally seeds `refine` and the cached `research`, and a
  * DOCUMENT REFINE the base's verified Candidate Source.
  */
@@ -50,11 +52,16 @@ export const resolveInputStep: StepHandler = async (state, ctx) => {
     );
   }
 
-  const designSystem =
+  const [designSystem, series] = await Promise.all([
     state.input.type === ArtifactType.DOCUMENT
-      ? await resolveDesignSystem(state, ctx)
-      : undefined;
-  const resolved = designSystem ? { designSystem } : {};
+      ? resolveDesignSystem(state, ctx)
+      : undefined,
+    readSeries(artifactId, ctx),
+  ]);
+  const resolved = {
+    ...(designSystem ? { designSystem } : {}),
+    ...(series ? { series } : {}),
+  };
 
   if (state.input.kind !== RunKind.REFINE) {
     return resolved;
@@ -84,6 +91,25 @@ export const resolveInputStep: StepHandler = async (state, ctx) => {
     ...(baseCandidate !== undefined ? { baseCandidate } : {}),
   };
 };
+
+/**
+ * What Mark reads of the Artifact's Series (docs/series-spec.md, section 5). No
+ * Series, or a deleted one, leaves the slot empty. A read that fails is
+ * **transient**: a run never goes on without the memory it should have had.
+ */
+async function readSeries(
+  artifactId: string,
+  ctx: StepContext,
+): Promise<SeriesContext | undefined> {
+  try {
+    return await ctx.series.readForArtifact(artifactId);
+  } catch (error: unknown) {
+    throw transient(
+      `Reading the Series of artifact ${artifactId} failed`,
+      error,
+    );
+  }
+}
 
 /**
  * The base's Candidate Source, which the refine prompt sees in place of the
