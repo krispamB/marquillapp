@@ -49,6 +49,8 @@ afterAll(async () => {
   globalThis.fetch = realFetch;
   if (realFlag === undefined) delete process.env.NEXT_PUBLIC_SERIES_ENABLED;
   else process.env.NEXT_PUBLIC_SERIES_ENABLED = realFlag;
+  // React may still have work queued, which needs the DOM.
+  await new Promise((resolve) => setTimeout(resolve, 20));
   await GlobalRegistrator.unregister();
 });
 

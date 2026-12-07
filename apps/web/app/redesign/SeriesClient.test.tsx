@@ -55,6 +55,8 @@ beforeEach(() => {
 afterEach(cleanup);
 afterAll(async () => {
   globalThis.fetch = realFetch;
+  // React may still have work queued, which needs the DOM.
+  await new Promise((resolve) => setTimeout(resolve, 20));
   await GlobalRegistrator.unregister();
 });
 
@@ -209,7 +211,8 @@ describe("SeriesStory", () => {
       await act(view, "Launch day", "Take out of Series");
 
       await view.findByText("“Launch day” is out of Weekly releases. It's still in Artifacts.");
-      await waitFor(() => expect(view.queryByRole("link", { name: "Launch day" })).toBeNull());
+      // Counted, because a failed try with an element makes Bun print the whole DOM, which takes longer than the test may.
+      await waitFor(() => expect(view.queryAllByRole("link", { name: "Launch day" }).length).toBe(0));
       expect(writes()).toEqual([{ request: "PUT /artifacts/a1/series", body: { seriesId: null } }]);
     });
 

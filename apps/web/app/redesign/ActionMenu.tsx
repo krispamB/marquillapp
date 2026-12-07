@@ -83,7 +83,7 @@ export default function ActionMenu({ label, items }: { label: string; items: Act
         <MoreHorizontal size={16} />
       </button>
       {menu ? createPortal(
-        <div id={menuId} ref={menuRef} role="menu" aria-label={label} className="mq-post-row-menu-list" style={menu.style}>
+        <div id={menuId} ref={menuRef} role="menu" aria-label={label} className="mq-post-row-menu-list is-fit" style={menu.style}>
           {items.map((item) => (
             <button
               key={item.label}

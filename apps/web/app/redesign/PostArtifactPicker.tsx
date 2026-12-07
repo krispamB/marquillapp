@@ -7,7 +7,7 @@ import MarquillSelect from "../../components/ui/MarquillSelect";
 import { API_BASE, readApi } from "./api";
 import useDebouncedSearch from "./useDebouncedSearch";
 import type { ArtifactSummary, ArtifactType, ArtifactsListResponse } from "./artifactTypes";
-import { artifactTypeIcons } from "./artifactPresentation";
+import { artifactDisplayTitle, artifactTypeIcons } from "./artifactPresentation";
 import { useBodyScrollLock } from "../lib/bodyScrollLock";
 
 type ArtifactFilter = "ALL" | ArtifactType;
@@ -27,7 +27,7 @@ function monthLabel(value: string) {
 
 const unreadyCopy = {
   GENERATING: "Mark is still working on this one.",
-  FAILED: "This one needs attention. You can still add it.",
+  FAILED: "This one needs attention.",
 };
 
 export function previewCopy(artifact: ArtifactSummary) {
@@ -181,7 +181,7 @@ export default function PostArtifactPicker({
                   )}
                 </span>
                 <span className="mq-artifact-pick-copy">
-                  <span><strong>{artifact.title?.trim() || "Untitled artifact"}</strong><b>{artifact.type}</b></span>
+                  <span><strong>{artifactDisplayTitle(artifact)}</strong><b>{artifact.type}</b></span>
                   <small>{isForSeries && artifact.status !== "READY" ? unreadyCopy[artifact.status] : previewCopy(artifact)}</small>
                   {isForSeries && artifact.series ? (
                     <em>{isAdded ? "Already in this Series" : `In ${artifact.series.name}. Choosing it moves it here.`}</em>

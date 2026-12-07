@@ -948,6 +948,8 @@ html[data-theme="dark"] .mq-studio-refine-submit:disabled { background: var(--ca
 .mq-more-button { display: none; }
 .mq-post-row-icons { display: flex; align-items: center; gap: 2px; }
 .mq-post-row-menu-list { position: fixed; z-index: 60; width: 188px; padding: 5px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-lg); }
+/* ActionMenu anchors its right edge, so it can grow to fit its longest label. */
+.mq-post-row-menu-list.is-fit { width: max-content; min-width: 188px; max-width: calc(100vw - 16px); }
 .mq-post-row-menu-list > button, .mq-post-row-menu-list > a { display: flex; width: 100%; min-height: var(--ctl-md); align-items: center; gap: 8px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-700); font: 500 var(--fs-sm) var(--font-inter); text-align: left; text-decoration: none; cursor: pointer; }
 .mq-post-row-menu-list > .is-danger { color: var(--neg); }
 .mq-post-row-menu-list > button:hover:not(:disabled), .mq-post-row-menu-list > a:hover, .mq-post-row-menu-list > button:focus-visible, .mq-post-row-menu-list > a:focus-visible { background: var(--surface-2); outline: 0; }
@@ -1678,7 +1680,7 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
 .mq-artifact-pick-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 5px; }
 .mq-artifact-pick-copy > span { display: flex; align-items: center; gap: 7px; }
 .mq-artifact-pick-copy strong { overflow: hidden; color: var(--ink-900); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
-.mq-artifact-pick-copy b { padding: 3px 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-ink); font-size: var(--fs-2xs); }
+.mq-artifact-pick-copy b { flex: none; padding: 3px 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-ink); font-size: var(--fs-2xs); }
 .mq-artifact-pick-copy small { display: -webkit-box; overflow: hidden; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mq-artifact-pick-copy em { display: flex; align-items: center; gap: 4px; color: var(--ink-500); font-size: var(--fs-2xs); font-style: normal; }
 .mq-artifact-picker-empty { display: flex; flex: 1; align-items: center; justify-content: center; flex-direction: column; padding: 42px; text-align: center; }
@@ -1929,6 +1931,7 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-page-notice a:hover { text-decoration: underline; }
 .mq-page-notice .mq-icon-button { flex: none; }
 
+.mq-choose-series { padding: 0; }
 .mq-choose-series > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 12px 8px var(--card-pad); }
 .mq-choose-series h2 { margin: 4px 0 0; color: var(--ink-900); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; }
 .mq-choose-series > ul { max-height: min(50vh, 360px); margin: 0; padding: 0 8px; overflow-y: auto; list-style: none; }
