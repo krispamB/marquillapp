@@ -30,11 +30,14 @@ export default function ArtifactComposer({
   composer,
   placeholder,
   seriesPicker,
+  seriesNote,
 }: {
   composer: ArtifactComposerState;
   placeholder: string;
   /** Where the Studio chooses a Series. The Series page has none: it always writes into its own. */
   seriesPicker?: ReactNode;
+  /** What Mark will read of the Series chosen there. */
+  seriesNote?: ReactNode;
 }) {
   const { settings, update, designSystems, isCreating, isReady, error, researchAvailable } = composer;
   const { type, prompt, withResearch, stylePreset } = settings;
@@ -145,6 +148,8 @@ export default function ArtifactComposer({
           </div>
         </div>
       </div>
+
+      {seriesNote}
 
       {!type ? (
         <fieldset className="mq-artifact-type-options">
