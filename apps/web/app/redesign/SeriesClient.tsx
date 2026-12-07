@@ -1,18 +1,27 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PenLine, Plus, RefreshCw, Trash2 } from "lucide-react";
+import MarquillMark from "../../components/brand/MarquillMark";
 import MarquillSelect from "../../components/ui/MarquillSelect";
 import type { ConnectedAccount, SubscriptionTier, UserProfile } from "../lib/types";
 import ActionMenu from "./ActionMenu";
+import ArtifactComposer from "./ArtifactComposer";
 import ConfirmDialog from "./ConfirmDialog";
 import { InPlaceForm, PageTextField } from "./InPlaceEdit";
+import PostArtifactPicker from "./PostArtifactPicker";
+import SeriesUpcoming from "./SeriesUpcoming";
 import RedesignShell from "./Shell";
+import StorageQuotaBanner from "./StorageQuotaBanner";
 import { ApiRequestError } from "./api";
-import { deleteSeries, fetchSeries, fetchSeriesList, updateSeries } from "./seriesRequests";
-import { BRIEF_HINT, SERIES_LIMITS, type SeriesDetail, type SeriesSummary } from "./seriesTypes";
+import { artifactDisplayTitle } from "./artifactPresentation";
+import { deleteSeries, fetchSeries, fetchSeriesList, fetchUpcoming, updateSeries } from "./seriesRequests";
+import { BRIEF_HINT, SERIES_LIMITS, studioHref, type SeriesDetail, type SeriesSummary } from "./seriesTypes";
+import { canUseResearch } from "./tier-access";
+import useArtifactComposer from "./useArtifactComposer";
+import useArtifactSeries from "./useArtifactSeries";
 import useAuthedLoad from "./useAuthedLoad";
 
 const NEW_SERIES = "new";
@@ -154,8 +163,99 @@ function SeriesOpening({
   );
 }
 
+/** The Studio's prompt card, always writing into this Series. */
+function SeriesComposer({ seriesId, researchAvailable }: { seriesId: string; researchAvailable: boolean }) {
+  const composer = useArtifactComposer({ researchAvailable, seriesId });
+  return (
+    <>
+      {composer.isDocumentBlocked && composer.storageSummary ? (
+        <StorageQuotaBanner
+          level="full"
+          usedBytes={composer.storageSummary.usedBytes}
+          limitBytes={composer.storageSummary.limitBytes}
+        />
+      ) : null}
+      <ArtifactComposer composer={composer} placeholder="What happens next?" />
+    </>
+  );
+}
+
+/** The story itself: what is scheduled or still a draft, then the composer. */
+function SeriesPosts({ series, researchAvailable }: { series: SeriesDetail; researchAvailable: boolean }) {
+  const { id, name } = series;
+  const [pageCount, setPageCount] = useState(1);
+  const [isAdding, setIsAdding] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const load = useCallback((signal: AbortSignal) => fetchUpcoming(id, pageCount, signal), [id, pageCount]);
+  const { data: upcoming, error, retry: reload } = useAuthedLoad(load);
+  const membership = useArtifactSeries({ onChange: reload, openSeriesId: id });
+  const closePicker = useCallback(() => setIsAdding(false), []);
+
+  // The page opens at the end, where the next post goes, once it has its length.
+  const isSettled = Boolean(upcoming || error);
+  useEffect(() => {
+    if (isSettled) endRef.current?.scrollIntoView?.({ block: "end", behavior: "instant" });
+  }, [isSettled]);
+
+  return (
+    <>
+      {membership.ui}
+      <div className="mq-series-line">
+        {error ? (
+          <div className="mq-alert mq-alert-error mq-series-load-error" role="alert">
+            <span>We couldn&apos;t load what&apos;s scheduled and drafted.</span>
+            <button type="button" className="mq-secondary-button mq-button-small" onClick={reload}>
+              <RefreshCw size={14} aria-hidden="true" /> Try again
+            </button>
+          </div>
+        ) : !upcoming ? (
+          <p className="mq-series-none" role="status">Loading what&apos;s scheduled and drafted…</p>
+        ) : upcoming.items.length ? (
+          <SeriesUpcoming
+            {...upcoming}
+            onMore={() => setPageCount((current) => current + 1)}
+            actionsFor={(artifact) => membership.actions({
+              id: artifact.id,
+              title: artifactDisplayTitle(artifact),
+              series: { id, name },
+            })}
+          />
+        ) : (
+          <p className="mq-series-none">Nothing is scheduled or drafted here. Write the next one below, or add an artifact you already have.</p>
+        )}
+      </div>
+
+      <section className="mq-series-next" aria-label="Write the next one">
+        <span className="mq-series-next-mark"><MarquillMark size={20} theme="auto" title="" /></span>
+        <SeriesComposer seriesId={id} researchAvailable={researchAvailable} />
+        <button type="button" className="mq-quiet-button" onClick={() => setIsAdding(true)}>Add an existing artifact</button>
+      </section>
+      <div ref={endRef} className="mq-series-end" />
+
+      {isAdding ? (
+        <PostArtifactPicker
+          isOpen
+          purpose="series"
+          seriesId={id}
+          onClose={closePicker}
+          onSelect={(artifact) => {
+            closePicker();
+            void membership.change({ id: artifact.id, title: artifactDisplayTitle(artifact), series: artifact.series }, id);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** One Series, read top to bottom. Render it with `key={seriesId}`, so switching Series starts afresh. */
-export function SeriesStory({ seriesId }: { seriesId: string }) {
+export function SeriesStory({
+  seriesId,
+  researchAvailable = false,
+}: {
+  seriesId: string;
+  researchAvailable?: boolean;
+}) {
   const load = useCallback((signal: AbortSignal) => fetchSeries(seriesId, signal), [seriesId]);
   const { data: series, setData: setSeries, error, retry } = useAuthedLoad(load);
   // If these fail to load, the switcher still offers New Series.
@@ -183,7 +283,10 @@ export function SeriesStory({ seriesId }: { seriesId: string }) {
   return (
     <div className="mq-series-page">
       {series ? (
-        <SeriesOpening series={series} all={all} onChange={setSeries} />
+        <>
+          <SeriesOpening series={series} all={all} onChange={setSeries} />
+          <SeriesPosts series={series} researchAvailable={researchAvailable} />
+        </>
       ) : (
         <div className="mq-series-skeleton" role="status">
           <span className="mq-sr-only">Loading this Series…</span>
@@ -218,8 +321,13 @@ export default function SeriesClient({
       title="Series"
       topbar={{ back: { href: "/series", label: "All Series" }, credits: {} }}
       showAccountSelector={false}
+      newArtifactHref={studioHref(seriesId)}
     >
-      <SeriesStory key={seriesId} seriesId={seriesId} />
+      <SeriesStory
+        key={seriesId}
+        seriesId={seriesId}
+        researchAvailable={canUseResearch(subscription ?? user.tier)}
+      />
     </RedesignShell>
   );
 }

@@ -1,36 +1,47 @@
 "use client";
 
 import { MoreHorizontal } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 export type ActionMenuItem = { label: string; icon: ReactNode; isDanger?: boolean; onSelect: () => void };
 
 const EDGE = 8;
+const GAP = 4;
+/** One item is `--ctl-md`, at most 36px; the menu adds its padding and border. */
+const menuHeight = (items: number) => items * 36 + 12;
 
 /** A More button that opens a short list of actions. */
 export default function ActionMenu({ label, items }: { label: string; items: ActionMenuItem[] }) {
   const menuId = useId();
-  const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
+  /** Where the open menu goes. It renders in the shell, which has the theme, because a card would clip it. */
+  const [menu, setMenu] = useState<{ style: CSSProperties; container: Element } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const isOpen = position !== null;
+  const isOpen = menu !== null;
 
   function toggle() {
     const rect = triggerRef.current?.getBoundingClientRect();
-    if (isOpen || !rect) return setPosition(null);
-    const right = document.documentElement.clientWidth - rect.right;
-    setPosition({ top: rect.bottom + 4, right: Math.max(EDGE, right) });
+    if (isOpen || !rect) return setMenu(null);
+    const right = Math.max(EDGE, document.documentElement.clientWidth - rect.right);
+    const height = menuHeight(items.length);
+    const fitsBelow = rect.bottom + GAP + height <= window.innerHeight - EDGE;
+    setMenu({
+      style: { top: fitsBelow ? rect.bottom + GAP : Math.max(EDGE, rect.top - GAP - height), right },
+      container: triggerRef.current?.closest(".mq-shell") ?? document.body,
+    });
   }
 
   useEffect(() => {
     if (!isOpen) return;
     const options = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    const close = () => setPosition(null);
+    const close = () => setMenu(null);
     options()[0]?.focus({ preventScroll: true });
 
     function handlePointerDown(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) close();
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) close();
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" || event.key === "Tab") {
@@ -71,8 +82,8 @@ export default function ActionMenu({ label, items }: { label: string; items: Act
       >
         <MoreHorizontal size={16} />
       </button>
-      {position ? (
-        <div id={menuId} ref={menuRef} role="menu" aria-label={label} className="mq-post-row-menu-list" style={position}>
+      {menu ? createPortal(
+        <div id={menuId} ref={menuRef} role="menu" aria-label={label} className="mq-post-row-menu-list" style={menu.style}>
           {items.map((item) => (
             <button
               key={item.label}
@@ -80,7 +91,7 @@ export default function ActionMenu({ label, items }: { label: string; items: Act
               role="menuitem"
               className={item.isDanger ? "is-danger" : ""}
               onClick={() => {
-                setPosition(null);
+                setMenu(null);
                 // A dialog the action opens returns focus here when it closes.
                 triggerRef.current?.focus({ preventScroll: true });
                 item.onSelect();
@@ -89,7 +100,8 @@ export default function ActionMenu({ label, items }: { label: string; items: Act
               {item.icon} {item.label}
             </button>
           ))}
-        </div>
+        </div>,
+        menu.container,
       ) : null}
     </div>
   );

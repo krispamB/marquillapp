@@ -6,11 +6,14 @@ import type { ConnectedAccount, SubscriptionTier, UserProfile } from "../lib/typ
 import { InPlaceForm, PageTextField } from "./InPlaceEdit";
 import RedesignShell from "./Shell";
 import { createSeries, fetchSeriesList } from "./seriesRequests";
-import { BRIEF_HINT, SERIES_LIMITS } from "./seriesTypes";
+import { BRIEF_HINT, SERIES_LIMITS, studioHref } from "./seriesTypes";
 import useAuthedLoad from "./useAuthedLoad";
 
-/** The Series page before there is a Series: type the title, then the brief. */
-export function NewSeriesForm() {
+/**
+ * The Series page before there is a Series: type the title, then the brief.
+ * Opened from the Studio, it goes back there, where the prompt is waiting.
+ */
+export function NewSeriesForm({ fromStudio = false }: { fromStudio?: boolean }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [brief, setBrief] = useState("");
@@ -21,8 +24,8 @@ export function NewSeriesForm() {
 
   async function save() {
     const series = await createSeries({ name, brief });
-    // Replaced, so Back goes to the list and not to an empty form.
-    router.replace(`/series/${encodeURIComponent(series.id)}`);
+    // Replaced, so Back never returns to an empty form.
+    router.replace(fromStudio ? studioHref(series.id) : `/series/${encodeURIComponent(series.id)}`);
   }
 
   return (
@@ -39,7 +42,7 @@ export function NewSeriesForm() {
         canSave={Boolean(name.trim()) && !isFull}
         hint={BRIEF_HINT}
         onSave={save}
-        onCancel={() => router.push("/series")}
+        onCancel={() => router.push(fromStudio ? "/artifacts/new" : "/series")}
       >
         <PageTextField
           label="Name"
@@ -70,11 +73,13 @@ export default function NewSeriesClient({
   connectedAccounts,
   primaryAccountId,
   subscription,
+  fromStudio = false,
 }: {
   user: UserProfile;
   connectedAccounts: ConnectedAccount[];
   primaryAccountId?: string;
   subscription?: SubscriptionTier | null;
+  fromStudio?: boolean;
 }) {
   return (
     <RedesignShell
@@ -84,10 +89,13 @@ export default function NewSeriesClient({
       subscription={subscription}
       active="series"
       title="New Series"
-      topbar={{ back: { href: "/series", label: "All Series" }, credits: {} }}
+      topbar={{
+        back: fromStudio ? { href: "/artifacts/new", label: "Back to the Studio" } : { href: "/series", label: "All Series" },
+        credits: {},
+      }}
       showAccountSelector={false}
     >
-      <NewSeriesForm />
+      <NewSeriesForm fromStudio={fromStudio} />
     </RedesignShell>
   );
 }

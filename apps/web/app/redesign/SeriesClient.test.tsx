@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { SeriesDetail, SeriesSummary } from "./seriesTypes";
+import type { SeriesDetail, SeriesSummary, UpcomingArtifact } from "./seriesTypes";
 
 const navigations: string[] = [];
 mock.module("next/navigation", () => ({
@@ -42,6 +42,8 @@ beforeEach(() => {
   replies = {
     "GET /series": { body: { data: [summary("s1", "Weekly releases"), summary("s2", "Customer calls")] } },
     "GET /series/s1": { body: { data: releases } },
+    "GET /series/s1/upcoming?page=1": { body: { data: [], page: 1, pages: 1 } },
+    "GET /storage": { body: { data: { usedBytes: 0, limitBytes: -1, overQuota: false } } },
   };
   globalThis.fetch = (async (input: string, init: RequestInit = {}) => {
     const request = `${init.method ?? "GET"} ${String(input).replace(/^.*\/api\/v1/, "")}`;
@@ -131,7 +133,7 @@ describe("SeriesStory", () => {
 
   test("switches Series from the title", async () => {
     const view = await openStory();
-    await waitFor(() => expect(sent.length).toBe(2));
+    await waitFor(() => expect(sent.map(({ request }) => request)).toContain("GET /series"));
 
     fireEvent.click(view.getByRole("button", { name: "Series: Weekly releases" }));
     fireEvent.click(await view.findByRole("option", { name: "Customer calls" }));
@@ -155,6 +157,128 @@ describe("SeriesStory", () => {
     fireEvent.click(view.getByRole("button", { name: "Delete Series" }));
     await waitFor(() => expect(navigations).toEqual(["replace /series"]));
     expect(writes()).toEqual([{ request: "DELETE /series/s1" }]);
+  });
+
+  describe("scheduled posts and drafts", () => {
+    const launch: UpcomingArtifact = {
+      id: "a1", type: "POST", title: "Launch day", status: "READY",
+      scheduledAt: "2026-12-09T09:00:00.000Z", createdAt: "2026-12-01T09:00:00.000Z",
+    };
+    const draft: UpcomingArtifact = { id: "a2", type: "POLL", status: "GENERATING", createdAt: "2026-12-02T09:00:00.000Z" };
+    const upcoming = (data: UpcomingArtifact[], page = 1, pages = 1): Reply => ({ body: { data, page, pages } });
+    const page = (number: number) => `GET /series/s1/upcoming?page=${number}`;
+    async function act(view: ReturnType<typeof render>, title: string, action: string) {
+      fireEvent.click(await view.findByRole("button", { name: `Actions for ${title}` }));
+      fireEvent.click(view.getByRole("menuitem", { name: action }));
+    }
+
+    test("lists them in the API's order, a page at a time", async () => {
+      replies[page(1)] = upcoming([launch], 1, 2);
+      replies[page(2)] = upcoming([draft], 2, 2);
+      const view = await openStory();
+
+      fireEvent.click(await view.findByRole("button", { name: "Show more" }));
+      const second = await view.findByRole("link", { name: "Untitled poll" });
+
+      expect(second.closest("li")?.textContent).toContain("DraftPollMark is working on it");
+      const rows = view.getAllByRole("listitem");
+      expect(rows.map((row) => row.querySelector("h2")?.textContent)).toEqual(["Launch day", "Untitled poll"]);
+      expect(rows[0].textContent).toContain("Scheduled for");
+      expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+    });
+
+    test("keeps the composer when the list fails, and loads it again", async () => {
+      replies[page(1)] = { status: 500, body: {} };
+      const view = await openStory();
+
+      const retry = await view.findByRole("button", { name: "Try again" });
+      expect(view.getByPlaceholderText("What happens next?")).toBeTruthy();
+      replies[page(1)] = upcoming([launch]);
+      fireEvent.click(retry);
+
+      expect(await view.findByRole("link", { name: "Launch day" })).toBeTruthy();
+    });
+
+    test("takes one out without asking", async () => {
+      replies[page(1)] = upcoming([launch]);
+      replies["PUT /artifacts/a1/series"] = { body: { data: { id: "a1" } } };
+      const view = await openStory();
+      await view.findByRole("link", { name: "Launch day" });
+      replies[page(1)] = upcoming([]);
+
+      await act(view, "Launch day", "Take out of Series");
+
+      await view.findByText("“Launch day” is out of Weekly releases. It's still in Artifacts.");
+      await waitFor(() => expect(view.queryByRole("link", { name: "Launch day" })).toBeNull());
+      expect(writes()).toEqual([{ request: "PUT /artifacts/a1/series", body: { seriesId: null } }]);
+    });
+
+    test("moves one to another Series, which the notice opens", async () => {
+      replies[page(1)] = upcoming([launch]);
+      replies["PUT /artifacts/a1/series"] = { body: { data: { id: "a1", series: { id: "s2", name: "Customer calls" } } } };
+      const view = await openStory();
+
+      await act(view, "Launch day", "Move to another Series");
+      const dialog = view.getByRole("dialog");
+      await within(dialog).findByRole("button", { name: "Customer calls" });
+      expect(within(dialog).queryByRole("button", { name: "Weekly releases" })).toBeNull();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Customer calls" }));
+
+      await view.findByText("“Launch day” is now in Customer calls.");
+      expect(view.getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/series/s2");
+      expect(writes()).toEqual([{ request: "PUT /artifacts/a1/series", body: { seriesId: "s2" } }]);
+    });
+
+    test("says so when a change fails, and keeps the row", async () => {
+      replies[page(1)] = upcoming([launch]);
+      replies["PUT /artifacts/a1/series"] = { status: 503, body: { message: "Try again soon." } };
+      const view = await openStory();
+
+      await act(view, "Launch day", "Take out of Series");
+
+      expect((await view.findByRole("alert")).textContent).toContain("“Launch day” wasn't changed. Try again soon.");
+      expect(view.getByRole("link", { name: "Launch day" })).toBeTruthy();
+    });
+
+    test("adds an existing artifact, even from another Series, but not one already here", async () => {
+      replies["GET /artifacts?page=1"] = {
+        body: {
+          data: [
+            { id: "a1", type: "POST", title: "Launch day", status: "READY", series: { id: "s1", name: "Weekly releases" } },
+            { id: "a3", type: "POST", title: "What we heard", status: "FAILED", series: { id: "s2", name: "Customer calls" } },
+          ],
+          page: 1, pages: 1, total: 2,
+        },
+      };
+      replies["PUT /artifacts/a3/series"] = { body: { data: { id: "a3", series: { id: "s1", name: "Weekly releases" } } } };
+      const view = await openStory();
+
+      fireEvent.click(view.getByRole("button", { name: "Add an existing artifact" }));
+      const here = await view.findByRole("button", { name: /Launch day/ }) as HTMLButtonElement;
+      const elsewhere = view.getByRole("button", { name: /What we heard/ });
+      expect(here.disabled).toBe(true);
+      expect(elsewhere.textContent).toContain("In Customer calls. Choosing it moves it here.");
+      fireEvent.click(elsewhere);
+
+      await view.findByText("“What we heard” is now in Weekly releases.");
+      expect(writes()).toEqual([{ request: "PUT /artifacts/a3/series", body: { seriesId: "s1" } }]);
+    });
+  });
+
+  test("writes the next one into this Series", async () => {
+    replies["POST /artifacts"] = { status: 202, body: { artifactId: "a9", runId: "r9" } };
+    const view = await openStory();
+
+    type(view.getByPlaceholderText("What happens next?") as HTMLTextAreaElement, "We shipped search");
+    fireEvent.click(view.getByRole("button", { name: /^Poll/ }));
+    expect(view.queryByRole("button", { name: /^Series$/ })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Create artifact" }));
+
+    await waitFor(() => expect(navigations).toEqual(["push /artifacts/a9?run=r9"]));
+    expect(writes()).toEqual([{
+      request: "POST /artifacts",
+      body: expect.objectContaining({ type: "POLL", seriesId: "s1" }),
+    }]);
   });
 
   test("says so when the Series doesn't exist", async () => {

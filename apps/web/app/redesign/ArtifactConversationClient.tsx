@@ -136,6 +136,7 @@ export default function ArtifactConversationClient({
   const initialRunIdRef = useRef(initialRunId);
   const [entries, setEntries] = useState<ConversationEntry[]>([]);
   const [artifactType, setArtifactType] = useState<ArtifactType>();
+  const [seriesId, setSeriesId] = useState<string>();
   const [artifactTitle, setArtifactTitle] = useState<string>();
   const artifactTitleRef = useRef(artifactTitle);
   useEffect(() => { artifactTitleRef.current = artifactTitle; }, [artifactTitle]);
@@ -300,6 +301,7 @@ export default function ArtifactConversationClient({
         const detail = await readArtifact(undefined, true);
         if (cancelled) return;
         setArtifactType(detail.type);
+        setSeriesId(detail.series?.id);
         if (detail.title?.trim()) setArtifactTitle(detail.title.trim());
         setVersionSummaries(detail.versions ?? []);
         setCurrentVersionNumber(detail.currentVersion);
@@ -689,6 +691,7 @@ export default function ArtifactConversationClient({
                   run={run}
                   artifactType={artifactType}
                   artifactId={artifactId}
+                  seriesId={seriesId}
                   onRetryLoad={retryCompletedVersion}
                 />
                 {run.draftCommentary ? (

@@ -15,12 +15,14 @@ export function createArtifactBody({
   withResearch,
   stylePreset,
   designSystemId,
+  seriesId,
 }: {
   type: ArtifactType;
   prompt: string;
   withResearch: boolean;
   stylePreset: StylePreset;
   designSystemId?: string;
+  seriesId?: string;
 }): CreateArtifactRequest {
   return {
     type,
@@ -28,6 +30,7 @@ export function createArtifactBody({
     withResearch,
     ...(type === "POST" ? { stylePreset } : {}),
     ...designSystemField(type, designSystemId),
+    ...(seriesId ? { seriesId } : {}),
   };
 }
 

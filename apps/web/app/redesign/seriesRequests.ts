@@ -1,5 +1,6 @@
 import { API_BASE, jsonRequest, readApi } from "./api";
-import type { SeriesDetail, SeriesSummary } from "./seriesTypes";
+import type { SeriesRef } from "./artifactTypes";
+import type { SeriesDetail, SeriesSummary, UpcomingArtifact } from "./seriesTypes";
 
 type Envelope<T> = { data: T };
 
@@ -24,4 +25,28 @@ export async function updateSeries(id: string, body: { name?: string; brief?: st
 
 export async function deleteSeries(id: string) {
   await readApi(seriesUrl(id), { method: "DELETE" });
+}
+
+/** The first `pageCount` pages of what is scheduled or still a draft, and whether there are more. */
+export async function fetchUpcoming(id: string, pageCount: number, signal?: AbortSignal) {
+  const items: UpcomingArtifact[] = [];
+  let page = 1;
+  let pages = 1;
+  for (; page <= pageCount && page <= pages; page += 1) {
+    const response = await readApi<Envelope<UpcomingArtifact[]> & { pages: number }>(
+      `${seriesUrl(id)}/upcoming?page=${page}`,
+      { signal },
+    );
+    items.push(...response.data);
+    pages = response.pages;
+  }
+  return { items, hasMore: page <= pages };
+}
+
+/** Puts an artifact in a Series, moves it there, or takes it out with `null`. */
+export async function setArtifactSeries(artifactId: string, seriesId: string | null) {
+  return (await readApi<Envelope<{ id: string; series?: SeriesRef }>>(
+    `${API_BASE}/artifacts/${encodeURIComponent(artifactId)}/series`,
+    jsonRequest({ seriesId }, { method: "PUT" }),
+  )).data.series;
 }
