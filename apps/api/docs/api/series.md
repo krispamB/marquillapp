@@ -4,7 +4,7 @@ Base path: `/api/v1`. All endpoints require authentication and are owner-scoped:
 
 A Series is a named run of Artifacts with an optional brief. An Artifact of any type is in at most one. Put one in with `seriesId` on [`POST /artifacts`](./artifacts.md#post-artifacts), and add, move or take one out later with [`PUT /artifacts/:id/series`](./artifacts.md#put-artifactsidseries).
 
-Publishing an Artifact in a Series adds a Memory Entry. Adding an already published Artifact also adds an entry. A cross-post adds a publication to the same entry. The user can edit an entry's text or delete it. A deleted entry stays deleted when its Artifact is published again; moving the Artifact to another Series, or taking it out and adding it back, writes a new entry.
+Publishing an Artifact in a Series adds a Memory Entry. Adding an already published Artifact also adds an entry. A cross-post adds a publication to the same entry. Deleting one of several published Posts removes only that publication; [deleting the last one](./posts.md#delete-postsid) deletes the entry. Deleting the Artifact keeps the entry, which can still be edited or deleted, but not moved or taken out. The user can edit an entry's text or delete it. A deleted entry stays deleted when its Artifact is published again; moving the Artifact to another Series, or taking it out and adding it back, writes a new entry.
 
 | Limit           | Value                              |
 | --------------- | ---------------------------------- |
@@ -120,7 +120,7 @@ type MemoryEntry = {
 - `ArtifactType` is `POST`, `POLL`, or `DOCUMENT`. `publishedAt` is an ISO timestamp. It uses the earliest published Post for the Artifact.
 - `publications` contains the Artifact's published Posts, earliest first, with a LinkedIn URL when available. If the account name is unavailable, it reads `LinkedIn account`.
 - A `DELETED` marker appears only while the Artifact is live and has a published Post. A regular entry can remain in the timeline after its Artifact is deleted, with `artifact.deleted: true`.
-- `whatItSaid` and `howItWasTold` are limited to 600 and 400 characters. A failed entry can show `canRetry: true` while its pinned source is available.
+- `whatItSaid` and `howItWasTold` are limited to 600 and 400 characters. A failed entry can show `canRetry: true` while its pinned source is available. If the Post it was to be written from is deleted and another published Post remains, it is written from that one.
 
 ## `GET /series/:id/entries/:entryId`
 

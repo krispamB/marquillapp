@@ -2,6 +2,11 @@ import 'dotenv/config';
 import mongoose, { Types } from 'mongoose';
 import { Artifact, ArtifactSchema } from '../database/schemas/artifact.schema';
 import {
+  MemoryEntrySchema,
+  StoredMemoryEntry,
+} from '../database/schemas/memory-entry.schema';
+import { Series, SeriesSchema } from '../database/schemas/series.schema';
+import {
   StorageUsage,
   StorageUsageSchema,
 } from '../database/schemas/storage-usage.schema';
@@ -12,6 +17,7 @@ import { artifactObjectPrefix } from '../storage/object-keys';
 import { headObjectSizer, s3ObjectBucket } from '../storage/storage.module';
 import { StorageService } from '../storage/storage.service';
 import { sumSizes } from '../storage/stored-size';
+import { accountSeriesStore } from './account-series-store';
 import {
   parseAccountPurgeArgs,
   purgeAccountStorage,
@@ -92,6 +98,14 @@ async function run(): Promise<void> {
       resetCounter: async (userId) => {
         await storage.reset(userId);
       },
+      ...accountSeriesStore({
+        artifacts,
+        series: mongoose.model<Series>(Series.name, SeriesSchema),
+        entries: mongoose.model<StoredMemoryEntry>(
+          StoredMemoryEntry.name,
+          MemoryEntrySchema,
+        ),
+      }),
     };
 
     const result = await purgeAccountStorage(store, args, (message) =>

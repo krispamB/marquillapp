@@ -13,7 +13,19 @@ import {
   MemoryEntryJob,
   MemoryEntryQueue,
 } from '../workflow/memory-entry.queue';
-import { decideMemorySync } from './decide-memory-sync';
+import {
+  changesMemory,
+  decideMemorySync,
+  type MemoryPublication,
+} from './decide-memory-sync';
+import type { SeriesRef } from './series-ref';
+
+/** What memory needs to know about an Artifact. */
+export interface MemoryArtifact {
+  _id: Types.ObjectId;
+  user: Types.ObjectId;
+  series?: Types.ObjectId;
+}
 
 @Injectable()
 export class SeriesMemoryService {
@@ -58,6 +70,55 @@ export class SeriesMemoryService {
     return entry !== null;
   }
 
+  /** Those of the given Artifacts whose entry a `sync` would change. Reads only. */
+  async findOutOfStep(
+    artifacts: readonly MemoryArtifact[],
+  ): Promise<Types.ObjectId[]> {
+    const plans = await this.plan(artifacts);
+    return plans
+      .filter(({ action, entry }) => changesMemory(action, entry))
+      .map(({ artifact }) => artifact);
+  }
+
+  /**
+   * The Series that loses an entry if this Post is deleted: it is its
+   * Artifact's last published Post, and the Artifact has an entry. A marker is
+   * none.
+   */
+  async seriesLosingEntryWith(post: {
+    _id: Types.ObjectId;
+    user: Types.ObjectId;
+    status: PostStatus;
+    artifacts: readonly { artifact: Types.ObjectId }[];
+  }): Promise<SeriesRef | undefined> {
+    if (post.status !== PostStatus.PUBLISHED) return;
+    for (const { artifact } of post.artifacts) {
+      const entry = await this.entries
+        .findOne(
+          {
+            user: post.user,
+            artifact: { $eq: artifact, $type: 'objectId' },
+            status: { $ne: MemoryEntryStatus.DELETED },
+          },
+          { series: 1 },
+        )
+        .lean();
+      if (!entry) continue;
+      const [series, anotherPost] = await Promise.all([
+        this.series
+          .findOne({ _id: entry.series, user: post.user }, { name: 1 })
+          .lean(),
+        this.posts.exists({
+          ...this.published([artifact]),
+          _id: { $ne: post._id },
+          user: post.user,
+        }),
+      ]);
+      if (series && !anotherPost)
+        return { id: series._id.toString(), name: series.name };
+    }
+  }
+
   private async syncInTransaction(
     artifactId: Types.ObjectId,
     session: ClientSession,
@@ -68,82 +129,43 @@ export class SeriesMemoryService {
         { $inc: { seriesRevision: 1 } },
         { session, timestamps: false, projection: { user: 1, series: 1 } },
       )
-      .lean<{ user: Types.ObjectId; series?: Types.ObjectId }>();
-    if (!artifact) return;
+      .lean<MemoryArtifact>();
+    if (!artifact) {
+      // Not Trash or a purge, which keep the record. With no Artifact there is
+      // no Series either.
+      await this.entries.deleteOne(
+        { artifact: { $eq: artifactId, $type: 'objectId' } },
+        { session },
+      );
+      return;
+    }
 
-    const target = artifact.series
-      ? await this.series
-          .exists({ _id: artifact.series, user: artifact.user })
-          .session(session)
-      : null;
-    const entry = await this.entries
-      .findOne({ artifact: { $eq: artifactId, $type: 'objectId' } })
-      .session(session)
-      .lean();
-    const posts = target
-      ? await this.posts
-          .find(
-            {
-              user: artifact.user,
-              status: PostStatus.PUBLISHED,
-              'artifacts.artifact': artifactId,
-              publishedAt: { $type: 'date' },
-            },
-            { artifacts: 1, publishedAt: 1 },
-          )
-          .sort({ _id: 1 })
-          .session(session)
-          .lean()
-      : [];
-    const action = decideMemorySync(
-      target?._id,
-      posts.flatMap((post) => {
-        const pin = post.artifacts.find(({ artifact }) =>
-          artifact.equals(artifactId),
-        );
-        return pin && post.publishedAt
-          ? [
-              {
-                post: post._id,
-                version: pin.version,
-                publishedAt: post.publishedAt,
-              },
-            ]
-          : [];
-      }),
-      entry,
-    );
-
+    const [{ target, entry, action }] = await this.plan([artifact], session);
+    if (!changesMemory(action, entry)) return;
     if (action.kind === 'remove') {
-      if (entry) await this.entries.deleteOne({ _id: entry._id }, { session });
+      await this.entries.deleteOne({ _id: entry!._id }, { session });
       return;
     }
     if (action.kind === 'keep') {
-      if (
-        entry &&
-        entry.publishedAt?.getTime() !== action.publishedAt?.getTime()
-      ) {
-        await this.entries.updateOne(
-          { _id: entry._id },
-          action.publishedAt
-            ? { $set: { publishedAt: action.publishedAt } }
-            : { $unset: { publishedAt: '' } },
-          { session },
-        );
-      }
+      await this.entries.updateOne(
+        { _id: entry!._id },
+        this.follow(action.publishedAt, action.source),
+        { session },
+      );
       return;
     }
 
     // Additions contend with a Series delete (and, later, with a paste).
     await this.series.updateOne(
-      { _id: target!._id },
+      { _id: target },
       { $inc: { revision: 1 } },
       { session, timestamps: false },
     );
     if (action.kind === 'move') {
+      const update = this.follow(action.publishedAt, action.source);
       await this.entries.updateOne(
         { _id: entry!._id },
-        { $set: { series: target!._id, publishedAt: action.publishedAt } },
+        { ...update, $set: { ...update.$set, series: target } },
         { session },
       );
       return;
@@ -156,7 +178,7 @@ export class SeriesMemoryService {
       [
         {
           user: artifact.user,
-          series: target!._id,
+          series: target,
           artifact: artifactId,
           status: MemoryEntryStatus.WRITING,
           source: { post, version },
@@ -168,5 +190,113 @@ export class SeriesMemoryService {
       { session },
     );
     return { entryId: created._id.toString(), writeId };
+  }
+
+  /**
+   * What the table in the spec's section 3 says about each Artifact, from what
+   * is stored now. `target` is its Series, if that still exists.
+   */
+  private async plan(
+    artifacts: readonly MemoryArtifact[],
+    session: ClientSession | null = null,
+  ) {
+    // One at a time: a transaction cannot run operations in parallel.
+    const ids = artifacts.map(({ _id }) => _id);
+    const seriesIds = artifacts.flatMap(({ series }) => series ?? []);
+    const series = seriesIds.length
+      ? await this.series
+          .find({ _id: { $in: seriesIds } }, { user: 1 })
+          .session(session)
+          .lean<{ _id: Types.ObjectId; user: Types.ObjectId }[]>()
+      : [];
+    const owners = new Map(
+      series.map(({ _id, user }) => [_id.toString(), user]),
+    );
+    const entries = await this.entries
+      .find({ artifact: { $in: ids, $type: 'objectId' } })
+      .session(session)
+      .lean();
+    const entryOf = new Map(
+      entries.map((entry) => [entry.artifact?.toString(), entry]),
+    );
+    const members = artifacts.filter(
+      ({ user, series }) =>
+        series && owners.get(series.toString())?.equals(user),
+    );
+    const posts = members.length
+      ? await this.posts
+          .find(
+            {
+              ...this.published(members.map(({ _id }) => _id)),
+              user: { $in: members.map(({ user }) => user) },
+            },
+            { user: 1, artifacts: 1, publishedAt: 1 },
+          )
+          .sort({ _id: 1 })
+          .session(session)
+          .lean<
+            (Pick<Post, '_id' | 'artifacts' | 'publishedAt'> & {
+              user: Types.ObjectId;
+            })[]
+          >()
+      : [];
+    const publications = new Map<string, MemoryPublication[]>(
+      members.map(({ _id }) => [_id.toString(), []]),
+    );
+    const memberOwners = new Map(
+      members.map(({ _id, user }) => [_id.toString(), user]),
+    );
+    for (const { _id: post, user, artifacts: pins, publishedAt } of posts) {
+      const seen = new Set<string>();
+      for (const { artifact, version } of pins) {
+        const id = artifact.toString();
+        if (seen.has(id) || !memberOwners.get(id)?.equals(user)) continue;
+        seen.add(id);
+        publications
+          .get(id)!
+          .push({ post, version, publishedAt: publishedAt! });
+      }
+    }
+
+    return artifacts.map((artifact) => {
+      const id = artifact._id.toString();
+      const entry = entryOf.get(id) ?? null;
+      const published = publications.get(id);
+      const target = published ? artifact.series : undefined;
+      return {
+        artifact: artifact._id,
+        target,
+        entry,
+        action: decideMemorySync(target, published ?? [], entry),
+      };
+    });
+  }
+
+  private published(artifacts: Types.ObjectId[]) {
+    return {
+      status: PostStatus.PUBLISHED,
+      'artifacts.artifact': { $in: artifacts },
+      publishedAt: { $type: 'date' as const },
+    };
+  }
+
+  /** Follows the Posts. The status and `writeId` stay the write's own. */
+  private follow(
+    publishedAt: Date | undefined,
+    source: MemoryPublication | undefined,
+  ) {
+    const $unset = {
+      ...(publishedAt ? {} : { publishedAt: '' }),
+      ...(source ? { sourceUnavailable: '' } : {}),
+    };
+    return {
+      $set: {
+        ...(publishedAt ? { publishedAt } : {}),
+        ...(source
+          ? { source: { post: source.post, version: source.version } }
+          : {}),
+      },
+      $unset,
+    };
   }
 }

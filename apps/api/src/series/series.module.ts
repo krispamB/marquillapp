@@ -3,6 +3,7 @@ import { WorkflowModule } from '../workflow/workflow.module';
 import { SeriesEntriesService } from './series-entries.service';
 import { SeriesMemoryService } from './series-memory.service';
 import { SeriesController } from './series.controller';
+import { SeriesMemorySweepService } from './series-memory-sweep.service';
 import { SeriesMembershipService } from './series-membership.service';
 import { SeriesUpcomingService } from './series-upcoming.service';
 import { SeriesService } from './series.service';
@@ -18,7 +19,13 @@ import { SeriesService } from './series.service';
     SeriesUpcomingService,
     SeriesEntriesService,
     SeriesMemoryService,
+    SeriesMemorySweepService,
   ],
-  exports: [SeriesService, SeriesMembershipService, SeriesMemoryService],
+  exports: [
+    SeriesService,
+    SeriesMembershipService,
+    SeriesMemoryService,
+    SeriesMemorySweepService,
+  ],
 })
 export class SeriesModule {}

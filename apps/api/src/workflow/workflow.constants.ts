@@ -132,3 +132,8 @@ export const FAILURE_REASONS: Partial<Record<FailureCode, string>> = {
 };
 
 export const MEMORY_ENTRY_QUEUE_NAME = 'memory-entry';
+/** The worker's own hourly Series job. */
+export const SERIES_MAINTENANCE_QUEUE_NAME = 'series-maintenance';
+export const SERIES_MEMORY_SWEEP_JOB_NAME = 'sweep-series-memory';
+/** Off the hour, when most scheduled Posts are published. */
+export const SERIES_MEMORY_SWEEP_PATTERN = '25 * * * *';

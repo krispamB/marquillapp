@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { MemoryEntryStatus } from '../database/schemas/memory-entry.schema';
-import { decideMemorySync } from './decide-memory-sync';
+import { changesMemory, decideMemorySync } from './decide-memory-sync';
 
 describe('decideMemorySync', () => {
   const series = new Types.ObjectId();
@@ -16,7 +16,12 @@ describe('decideMemorySync', () => {
     publishedAt: new Date('2026-12-07'),
   };
   const posts = [later, first];
-  const written = { status: MemoryEntryStatus.WRITTEN, series };
+  const written = {
+    status: MemoryEntryStatus.WRITTEN,
+    series,
+    whatItSaid: 'It shipped.',
+    source: { post: first.post, version: first.version },
+  };
   const marker = { status: MemoryEntryStatus.DELETED, series };
 
   it('should remove an entry or marker when there is no Series', () => {
@@ -70,5 +75,54 @@ describe('decideMemorySync', () => {
     expect(decideMemorySync(series, [], written)).toEqual({ kind: 'remove' });
     expect(decideMemorySync(other, [], marker)).toEqual({ kind: 'remove' });
     expect(decideMemorySync(series, [], null)).toEqual({ kind: 'remove' });
+  });
+
+  it('should read the first remaining publish when an unwritten entry lost its source', () => {
+    for (const status of [
+      MemoryEntryStatus.WRITING,
+      MemoryEntryStatus.FAILED,
+    ]) {
+      const unwritten = { ...written, status, whatItSaid: undefined };
+      expect(decideMemorySync(series, posts, unwritten)).not.toHaveProperty(
+        'source',
+      );
+      expect(decideMemorySync(series, [later], unwritten)).toEqual({
+        kind: 'keep',
+        publishedAt: later.publishedAt,
+        source: later,
+      });
+      expect(decideMemorySync(other, [later], unwritten)).toEqual({
+        kind: 'move',
+        publishedAt: later.publishedAt,
+        source: later,
+      });
+    }
+    for (const entry of [written, marker]) {
+      expect(decideMemorySync(series, [later], entry)).not.toHaveProperty(
+        'source',
+      );
+    }
+  });
+
+  describe('changesMemory', () => {
+    const changes = (...args: Parameters<typeof decideMemorySync>) =>
+      changesMemory(decideMemorySync(...args), args[2]);
+
+    it('should be false when the entry already matches', () => {
+      const { publishedAt } = first;
+      expect(changes(series, posts, { ...written, publishedAt })).toBe(false);
+      expect(changes(series, [], marker)).toBe(false);
+      expect(changes(series, [], null)).toBe(false);
+      expect(changes(undefined, posts, null)).toBe(false);
+    });
+
+    it('should be true for a missing, misplaced, misdated or leftover entry', () => {
+      const { publishedAt } = first;
+      expect(changes(series, posts, null)).toBe(true);
+      expect(changes(other, posts, { ...written, publishedAt })).toBe(true);
+      expect(changes(series, [later], { ...written, publishedAt })).toBe(true);
+      expect(changes(series, [], { ...written, publishedAt })).toBe(true);
+      expect(changes(undefined, posts, { ...written, publishedAt })).toBe(true);
+    });
   });
 });
