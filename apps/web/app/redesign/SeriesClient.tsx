@@ -12,19 +12,23 @@ import ArtifactComposer from "./ArtifactComposer";
 import ConfirmDialog from "./ConfirmDialog";
 import { InPlaceForm, PageTextField } from "./InPlaceEdit";
 import PostArtifactPicker from "./PostArtifactPicker";
+import { entryTitle } from "./SeriesEntry";
+import SeriesTimeline, { RECENT_POSTS } from "./SeriesTimeline";
 import SeriesUpcoming from "./SeriesUpcoming";
 import RedesignShell from "./Shell";
 import StorageQuotaBanner from "./StorageQuotaBanner";
 import { ApiRequestError } from "./api";
 import { artifactDisplayTitle } from "./artifactPresentation";
-import { deleteSeries, fetchSeries, fetchSeriesList, fetchUpcoming, updateSeries } from "./seriesRequests";
-import { BRIEF_HINT, SERIES_LIMITS, studioHref, type SeriesDetail, type SeriesSummary } from "./seriesTypes";
+import { deleteSeries, fetchEntries, fetchSeries, fetchSeriesList, fetchUpcoming, updateSeries } from "./seriesRequests";
+import { BRIEF_HINT, SERIES_LIMITS, studioHref, type MemoryEntry, type SeriesDetail, type SeriesSummary } from "./seriesTypes";
 import { canUseResearch } from "./tier-access";
 import useArtifactComposer from "./useArtifactComposer";
 import useArtifactSeries from "./useArtifactSeries";
 import useAuthedLoad from "./useAuthedLoad";
 
 const NEW_SERIES = "new";
+/** The API's page size. */
+const ENTRIES_PER_PAGE = 20;
 
 const isNotFound = (reason: unknown) => reason instanceof ApiRequestError && reason.status === 404;
 
@@ -180,49 +184,122 @@ function SeriesComposer({ seriesId, researchAvailable }: { seriesId: string; res
   );
 }
 
-/** The story itself: what is scheduled or still a draft, then the composer. */
-function SeriesPosts({ series, researchAvailable }: { series: SeriesDetail; researchAvailable: boolean }) {
+/** Part of the page that didn't load, and the way to load it again. */
+function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <div className="mq-alert mq-alert-error mq-series-load-error" role="alert">
+      <span>{text}</span>
+      <button type="button" className="mq-secondary-button mq-button-small" onClick={onRetry}>
+        <RefreshCw size={14} aria-hidden="true" /> Try again
+      </button>
+    </div>
+  );
+}
+
+/** The story itself: what is published, what is scheduled or still a draft, then the composer. */
+function SeriesPosts({
+  series,
+  counts,
+  researchAvailable,
+  onCountsChange,
+}: {
+  series: SeriesDetail;
+  /** This Series in the list, once loaded. */
+  counts?: SeriesSummary;
+  researchAvailable: boolean;
+  /** Called when what the Series holds has changed, so its counts have to be read again. */
+  onCountsChange: () => void;
+}) {
   const { id, name } = series;
-  const [pageCount, setPageCount] = useState(1);
+  const [shown, setShown] = useState(RECENT_POSTS);
+  const [upcomingPages, setUpcomingPages] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
-  const load = useCallback((signal: AbortSignal) => fetchUpcoming(id, pageCount, signal), [id, pageCount]);
-  const { data: upcoming, error, retry: reload } = useAuthedLoad(load);
-  const membership = useArtifactSeries({ onChange: reload, openSeriesId: id });
+  const hasOpened = useRef(false);
+  const entryPages = Math.ceil(shown / ENTRIES_PER_PAGE);
+  const loadEntries = useCallback((signal: AbortSignal) => fetchEntries(id, entryPages, signal), [entryPages, id]);
+  const loadUpcoming = useCallback((signal: AbortSignal) => fetchUpcoming(id, upcomingPages, signal), [id, upcomingPages]);
+  const { data: published, setData: setPublished, error: publishedError, retry: reloadPublished } = useAuthedLoad(loadEntries);
+  const { data: upcoming, setData: setUpcoming, error: upcomingError, retry: reloadUpcoming } = useAuthedLoad(loadUpcoming);
+  const membership = useArtifactSeries({
+    openSeriesId: id,
+    onChange: (artifactId, joined) => {
+      if (joined?.id !== id) {
+        // It left, so it goes at once. Reading the rest again takes a moment.
+        setPublished((current) => current && { ...current, items: current.items.filter(({ artifact }) => artifact?.id !== artifactId) });
+        setUpcoming((current) => current && { ...current, items: current.items.filter((artifact) => artifact.id !== artifactId) });
+      }
+      reloadPublished();
+      reloadUpcoming();
+      onCountsChange();
+    },
+  });
   const closePicker = useCallback(() => setIsAdding(false), []);
 
+  function handleEntryChange(entryId: string, entry: MemoryEntry | null) {
+    if (entry) {
+      setPublished((current) => current && {
+        ...current,
+        items: current.items.map((item) => (item.id === entryId ? entry : item)),
+      });
+    } else reloadPublished();
+    onCountsChange();
+  }
+
   // The page opens at the end, where the next post goes, once it has its length.
-  const isSettled = Boolean(upcoming || error);
+  const isPublishedSettled = Boolean(published || publishedError);
+  const isSettled = isPublishedSettled && Boolean(upcoming || upcomingError);
   useEffect(() => {
-    if (isSettled) endRef.current?.scrollIntoView?.({ block: "end", behavior: "instant" });
+    if (!isSettled || hasOpened.current) return;
+    hasOpened.current = true;
+    endRef.current?.scrollIntoView?.({ block: "end", behavior: "instant" });
   }, [isSettled]);
 
   return (
     <>
       {membership.ui}
       <div className="mq-series-line">
-        {error ? (
-          <div className="mq-alert mq-alert-error mq-series-load-error" role="alert">
-            <span>We couldn&apos;t load what&apos;s scheduled and drafted.</span>
-            <button type="button" className="mq-secondary-button mq-button-small" onClick={reload}>
-              <RefreshCw size={14} aria-hidden="true" /> Try again
-            </button>
-          </div>
-        ) : !upcoming ? (
-          <p className="mq-series-none" role="status">Loading what&apos;s scheduled and drafted…</p>
-        ) : upcoming.items.length ? (
+        {publishedError ? <LoadError text="We couldn't load what's published." onRetry={reloadPublished} /> : null}
+        {published?.items.length ? (
+          <SeriesTimeline
+            {...published}
+            seriesId={id}
+            counts={counts}
+            shown={shown}
+            canUnfold={!publishedError}
+            onShow={setShown}
+            onChange={handleEntryChange}
+            actionsFor={(entry) => (entry.artifact && !entry.artifact.deleted
+              ? membership.actions({
+                id: entry.artifact.id,
+                title: entryTitle(entry),
+                series: { id, name, hasEntry: entry.status !== "DELETED" },
+              })
+              : [])}
+          />
+        ) : published ? (
+          <p className="mq-series-none">
+            Nothing in this Series is published yet.
+            {upcoming?.items.length ? null : " Write the first post below, or add an artifact you already have."}
+          </p>
+        ) : publishedError ? null : <p className="mq-series-none" role="status">Loading the posts in this Series…</p>}
+
+        {upcomingError ? (
+          <LoadError text="We couldn't load what's scheduled and drafted." onRetry={reloadUpcoming} />
+        ) : upcoming?.items.length ? (
           <SeriesUpcoming
             {...upcoming}
-            onMore={() => setPageCount((current) => current + 1)}
+            onMore={() => setUpcomingPages((current) => current + 1)}
             actionsFor={(artifact) => membership.actions({
               id: artifact.id,
               title: artifactDisplayTitle(artifact),
-              series: { id, name },
+              // Nothing is published, so there is no entry to lose.
+              series: { id, name, hasEntry: false },
             })}
           />
-        ) : (
-          <p className="mq-series-none">Nothing is scheduled or drafted here. Write the next one below, or add an artifact you already have.</p>
-        )}
+        ) : !upcoming && isPublishedSettled ? (
+          <p className="mq-series-none" role="status">Loading what&apos;s scheduled and drafted…</p>
+        ) : null}
       </div>
 
       <section className="mq-series-next" aria-label="Write the next one">
@@ -259,7 +336,7 @@ export function SeriesStory({
   const load = useCallback((signal: AbortSignal) => fetchSeries(seriesId, signal), [seriesId]);
   const { data: series, setData: setSeries, error, retry } = useAuthedLoad(load);
   // If these fail to load, the switcher still offers New Series.
-  const { data: all } = useAuthedLoad(fetchSeriesList);
+  const { data: all, retry: reloadAll } = useAuthedLoad(fetchSeriesList);
 
   if (isNotFound(error)) {
     return (
@@ -270,22 +347,24 @@ export function SeriesStory({
       </div>
     );
   }
-  if (error) {
-    return (
-      <div className="mq-alert mq-alert-error mq-series-load-error" role="alert">
-        <span>We couldn&apos;t load this Series. Check your connection and try again.</span>
-        <button type="button" className="mq-secondary-button mq-button-small" onClick={retry}>
-          <RefreshCw size={14} aria-hidden="true" /> Try again
-        </button>
-      </div>
-    );
+  // Once it's on screen, failing to read its counts again isn't worth losing the page.
+  if (error && !series) {
+    return <LoadError text="We couldn't load this Series. Check your connection and try again." onRetry={retry} />;
   }
   return (
     <div className="mq-series-page">
       {series ? (
         <>
           <SeriesOpening series={series} all={all} onChange={setSeries} />
-          <SeriesPosts series={series} researchAvailable={researchAvailable} />
+          <SeriesPosts
+            series={series}
+            counts={all?.find(({ id }) => id === seriesId)}
+            researchAvailable={researchAvailable}
+            onCountsChange={() => {
+              retry();
+              reloadAll();
+            }}
+          />
         </>
       ) : (
         <div className="mq-series-skeleton" role="status">

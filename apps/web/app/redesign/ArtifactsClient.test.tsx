@@ -65,7 +65,7 @@ describe("ArtifactCard attach action", () => {
 describe("ArtifactCard menu", () => {
   const card = (props: Partial<Parameters<typeof ArtifactCard>[0]>) => render(
     <ArtifactCard
-      artifact={{ ...readyArtifact, series: { id: "s1", name: "Weekly releases" } }}
+      artifact={{ ...readyArtifact, series: { id: "s1", name: "Weekly releases", hasEntry: false } }}
       isAttachDisabled={false}
       isAttaching={false}
       onAttach={() => {}}

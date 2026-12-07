@@ -56,6 +56,11 @@ export function formatRelativeDate(value?: string) {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+/** A day in the user's locale and time zone, or in `timeZone`. */
+export function formatDay(value: string, timeZone?: string) {
+  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone }).format(new Date(value));
+}
+
 export function formatScheduledDate(value?: string) {
   const date = parseDate(value);
   if (!date) return "No schedule set";

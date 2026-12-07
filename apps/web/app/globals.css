@@ -1900,22 +1900,45 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 /* A new Series is a blank page, so its fields have no boxes. */
 .mq-series-blank .mq-page-text textarea { padding: 0; border-color: transparent; border-radius: 0; background: transparent; box-shadow: none; }
 
-/* The story's time line. Dashed is what Mark can't remember yet: scheduled posts and drafts. */
+/* The story's time line. Solid is what Mark remembers. Dashed is what he can't yet: scheduled posts and drafts. */
 .mq-series-page { --rail: 24px; }
 .mq-series-line { margin-top: 24px; padding-left: var(--rail); }
-.mq-series-ahead { position: relative; }
+.mq-series-past, .mq-series-ahead { position: relative; }
+/* It stops level with the line that says so. */
+.mq-series-past::before { position: absolute; top: 12px; bottom: 24px; left: calc(4px - var(--rail)); border-left: 1px solid var(--line-strong); content: ""; }
 .mq-series-ahead::before { position: absolute; top: 12px; bottom: 0; left: calc(4px - var(--rail)); border-left: 1px dashed var(--ink-400); content: ""; }
-.mq-series-ahead > ul { margin: 0; padding: 0; list-style: none; }
+.mq-series-past > ul, .mq-series-ahead > ul { margin: 0; padding: 0; list-style: none; }
 .mq-series-ahead > .mq-quiet-button { margin: -4px 0 16px -10px; }
 .mq-series-passage { position: relative; padding-bottom: 12px; }
-.mq-series-passage:last-child { padding-bottom: 20px; }
+.mq-series-passage.is-published, .mq-series-passage:last-child { padding-bottom: 20px; }
+.mq-series-passage:focus { outline: 0; }
 .mq-series-passage::before { position: absolute; top: calc(var(--icon-btn) / 2 - 4px); left: calc(0px - var(--rail)); width: 9px; height: 9px; border: 1px dashed var(--ink-500); border-radius: var(--r-full); background: var(--canvas); content: ""; }
-.mq-series-passage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mq-series-passage.is-published::before { border-style: solid; }
+.mq-series-passage.is-written::before { background: var(--ink-500); }
+.mq-series-passage-head { display: flex; min-height: var(--icon-btn); align-items: flex-start; justify-content: space-between; gap: 8px; }
+/* The first line is level with the menu, however many follow. */
+.mq-series-passage-head > .mq-series-meta { padding-top: calc((var(--icon-btn) - 1.6em) / 2); }
 .mq-series-passage h2 { margin: 0; font-size: var(--fs-md); font-weight: 500; line-height: 1.5; letter-spacing: -.01em; }
 .mq-series-passage h2 a { color: var(--ink-700); text-decoration: none; }
+.mq-series-passage.is-published h2, .mq-series-passage.is-published h2 a { color: var(--ink-900); font-weight: 600; }
 .mq-series-passage h2 a:hover { color: var(--ink-900); text-decoration: underline; text-underline-offset: 2px; }
 .mq-series-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
 .mq-series-meta .is-warning { color: var(--warn-ink); font-weight: 500; }
+.mq-series-meta .is-mark { color: var(--ink-700); font-weight: 500; }
+.mq-series-meta a { color: inherit; text-decoration: none; }
+.mq-series-meta a:hover { color: var(--ink-900); text-decoration: underline; text-underline-offset: 2px; }
+.mq-series-meta a > svg { display: inline; vertical-align: -1px; }
+.mq-series-said, .mq-series-told { margin: 4px 0 0; color: var(--ink-800); font-size: var(--fs-md); line-height: 1.6; white-space: pre-wrap; }
+.mq-series-told { color: var(--ink-500); font-size: var(--fs-xs); }
+.mq-series-entry-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 0; color: var(--ink-500); font-size: var(--fs-sm); line-height: 1.6; }
+.mq-series-entry-note.is-warning { color: var(--warn-ink); }
+.mq-series-fold { display: flex; width: calc(100% + 8px); min-height: var(--ctl-md); align-items: center; gap: 8px; margin: 0 0 12px -8px; padding: 4px 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-500); font: 400 var(--fs-xs)/1.5 var(--font-inter); text-align: left; cursor: pointer; }
+.mq-series-fold:hover { background: var(--canvas-sub); }
+.mq-series-fold > svg { flex: none; }
+.mq-series-fold strong { color: var(--ink-800); font-weight: 600; }
+.mq-series-fold em { color: var(--warn-ink); font-style: normal; font-weight: 500; }
+.mq-series-memory-line { display: flex; align-items: center; gap: 12px; margin: 0; padding-bottom: 16px; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.5; list-style: none; }
+.mq-series-memory-line::after { min-width: 12px; flex: 1; border-top: 1px solid var(--line-strong); content: ""; }
 .mq-series-none { margin: 0 0 20px; color: var(--ink-500); font-size: var(--fs-md); line-height: 1.6; }
 .mq-series-next { position: relative; padding-left: var(--rail); }
 .mq-series-next-mark { position: absolute; top: 12px; left: -5px; }
