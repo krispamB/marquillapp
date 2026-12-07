@@ -213,11 +213,12 @@ All three generation system prompts contradict the section above. They call VOIC
 
 Today's POST prompt puts a list in every post, and a shared feed rule asks for "a checklist, numbered steps, a named framework". The version the owner picked in #299 had both replaced, so the result depends on that change. It is built on the same feature branch, as [#306](https://github.com/krispamB/marquillapp/issues/306), before the [pre-launch check](#10-before-launch).
 
-Replace both rules for POST with the wording tested in #299, so Mark picks the structure:
+Replace both rules for POST with the wording tested in #299, so Mark picks the structure. The line about list markers was added in #306, after the owner read samples:
 
 ```text
 - Choose the structure yourself: whatever makes this particular post easiest to
   read and most likely to hold someone who is scrolling.
+- If you use a list, mark its items with plain "-" or "1.", not emojis.
 
 - Make it worth the reader's time. Leave them with something concrete they did
   not have before.
