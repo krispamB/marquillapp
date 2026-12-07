@@ -4,13 +4,14 @@ Base path: `/api/v1`. All endpoints require authentication and are owner-scoped:
 
 A Series is a named run of Artifacts with an optional brief. An Artifact of any type is in at most one. Put one in with `seriesId` on [`POST /artifacts`](./artifacts.md#post-artifacts), and add, move or take one out later with [`PUT /artifacts/:id/series`](./artifacts.md#put-artifactsidseries).
 
-Publishing an Artifact in a Series adds a Memory Entry. Adding an already published Artifact also adds an entry. A cross-post adds a publication to the same entry. The user can edit an entry's text or delete it. A deleted entry stays deleted when its Artifact is published again; moving the Artifact to another Series, or taking it out and adding it back, writes a new entry.
+Publishing an Artifact in a Series adds a Memory Entry. Adding an already published Artifact also adds an entry. A cross-post adds a publication to the same entry. The user can also paste in a post published outside Marquill, which gets an entry of its own. The user can edit an entry's text or delete it. A deleted entry stays deleted when its Artifact is published again; moving the Artifact to another Series, or taking it out and adding it back, writes a new entry.
 
 | Limit           | Value                              |
 | --------------- | ---------------------------------- |
 | Series per user | 50, the same on every plan         |
 | `name`          | required, 1 to 100 characters      |
 | `brief`         | optional, at most 1,000 characters |
+| Pasted posts    | 50 per Series, each at most 3,000 characters |
 
 Text is trimmed before it is measured. Names need not be unique.
 
@@ -121,6 +122,47 @@ type MemoryEntry = {
 - `publications` contains the Artifact's published Posts, earliest first, with a LinkedIn URL when available. If the account name is unavailable, it reads `LinkedIn account`.
 - A `DELETED` marker appears only while the Artifact is live and has a published Post. A regular entry can remain in the timeline after its Artifact is deleted, with `artifact.deleted: true`.
 - `whatItSaid` and `howItWasTold` are limited to 600 and 400 characters. A failed entry can show `canRetry: true` while its pinned source is available.
+
+## `POST /series/:id/entries`
+
+Pastes in a post published outside Marquill, and queues Mark to write its entry. Paste one post per request.
+
+```json
+{
+  "text": "We shipped team billing in v2...",
+  "publishedOn": "2026-01-12",
+  "link": "https://www.linkedin.com/posts/..."
+}
+```
+
+| Field         | Rules |
+| ------------- | ----- |
+| `text`        | required; trimmed, then 1 to 3,000 characters |
+| `publishedOn` | required; a real date as `YYYY-MM-DD`, from 2003-01-01 and not in the future in UTC+14, the time zone furthest ahead |
+| `link`        | optional; an `https` address on `linkedin.com` or a subdomain, at most 1,000 characters, with no credentials or port. An empty value means none |
+
+`null` is refused for every field. The entry's `publishedAt` is `publishedOn` at midnight UTC, so format pasted dates in UTC. The link is returned normalised, for example with a lower-case host.
+
+`201 Created` with the `WRITING` `MemoryEntry` in `data`. Poll it with `GET /series/:id/entries/:entryId`. This route accepts up to 60 requests per hour per user.
+
+- A pasted entry has no `artifact` and no `publications`; it has `pasted`, with the link when there is one. It can't be moved to another Series.
+- The pasted text is never returned. It is kept until the entry is written, by Mark or by hand, and while the write has failed, so `canRetry` and Try again work as for any entry.
+- Every pasted entry counts toward the limit, whatever its status. Deleting one frees its place.
+
+### Errors
+
+- `400` when a field breaks its rules.
+- `404` when the Series does not belong to the caller.
+- `409` when the Series already has 50 pasted posts. Show `message` as written; there is no plan with a higher limit.
+
+```json
+{
+  "statusCode": 409,
+  "code": "series.pasted_limit_reached",
+  "limit": 50,
+  "message": "This Series has 50 posts from elsewhere, the most it can keep. Delete one to add another."
+}
+```
 
 ## `GET /series/:id/entries/:entryId`
 
