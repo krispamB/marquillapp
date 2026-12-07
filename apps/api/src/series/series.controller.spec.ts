@@ -16,9 +16,13 @@ jest.mock('../auth/clerk/clerk-auth.guard', () => ({
 
 import { ClerkAuthGuard } from '../auth/clerk/clerk-auth.guard';
 import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
+import { Artifact } from '../database/schemas/artifact.schema';
+import { Post } from '../database/schemas/post.schema';
 import { Series } from '../database/schemas/series.schema';
 import { User } from '../database/schemas/user.schema';
 import { SeriesController } from './series.controller';
+import { SeriesMembershipService } from './series-membership.service';
+import { SeriesUpcomingService } from './series-upcoming.service';
 import { SeriesService } from './series.service';
 
 interface Row {
@@ -59,6 +63,7 @@ const makeSeriesModel = (rows: Row[]) => {
       if ($unset) delete row.brief;
       return lean(row);
     },
+    exists: (filter: Filter) => Promise.resolve(matching(filter)[0] ?? null),
     deleteOne: (filter: Filter) => {
       const [row] = matching(filter);
       if (row) rows.splice(rows.indexOf(row), 1);
@@ -68,7 +73,8 @@ const makeSeriesModel = (rows: Row[]) => {
 };
 
 // Requests go through the real pipe, DTOs and SeriesService, so these also
-// cover the service. Only Mongo and the guards are replaced.
+// cover the service. Only Mongo and the guards are replaced. What a Series does
+// to its Artifacts needs real transactions: series-membership.mongo-spec.ts.
 describe('SeriesController', () => {
   const owner = new Types.ObjectId();
   const stranger = new Types.ObjectId();
@@ -116,6 +122,19 @@ describe('SeriesController', () => {
       controllers: [SeriesController],
       providers: [
         SeriesService,
+        SeriesMembershipService,
+        SeriesUpcomingService,
+        {
+          provide: getModelToken(Artifact.name),
+          useValue: {
+            find: () => ({
+              sort: () => ({ lean: () => Promise.resolve([]) }),
+              lean: () => Promise.resolve([]),
+            }),
+            updateMany: () => Promise.resolve({ matchedCount: 0 }),
+          },
+        },
+        { provide: getModelToken(Post.name), useValue: {} },
         {
           provide: getModelToken(Series.name),
           useValue: makeSeriesModel(rows),
@@ -294,6 +313,13 @@ describe('SeriesController', () => {
         expect(rows[0].name).toBe('Weekly releases');
       },
     );
+
+    it('should answer 404 for what is upcoming in another user’s Series', async () => {
+      const { path } = addSeries({ user: stranger });
+
+      await send('get', `${path}/upcoming`).expect(404);
+      await send('get', `${path}/upcoming`, undefined, stranger).expect(200);
+    });
 
     it('should answer 404 to an id that is not one', () =>
       send('get', '/series/not-an-id').expect(404));

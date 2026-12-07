@@ -1,12 +1,20 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 // The schema files, not the barrel, which most specs mock.
 import { Series } from '../database/schemas/series.schema';
 import { User } from '../database/schemas/user.schema';
 import { CreateSeriesDto, UpdateSeriesDto } from './dto';
+import { SeriesMembershipService } from './series-membership.service';
+import { ownedSeries, type SeriesRef } from './series-ref';
+import {
+  SeriesUpcomingService,
+  UpcomingArtifact,
+} from './series-upcoming.service';
 import { MAX_SERIES_PER_USER } from './series.constants';
 import { SeriesLimitReachedException } from './series-limit-reached.exception';
+
+export type { SeriesRef } from './series-ref';
 
 /** One row of `GET /series`. */
 export interface SeriesSummary {
@@ -37,6 +45,8 @@ export class SeriesService {
     @InjectModel(Series.name) private readonly seriesModel: Model<Series>,
     @InjectModel(User.name) private readonly userModel: Model<User>,
     @InjectConnection() private readonly connection: Connection,
+    private readonly membership: SeriesMembershipService,
+    private readonly upcoming: SeriesUpcomingService,
   ) {}
 
   /** Every Series the user has, newest first. At most 50, so never paged. */
@@ -48,7 +58,7 @@ export class SeriesService {
     return series.map(({ _id, name }) => ({
       id: _id.toString(),
       name,
-      // Nothing can be in a Series yet (#308, #309).
+      // Both count Memory Entries, which do not exist yet (#309).
       postCount: 0,
       failedCount: 0,
     }));
@@ -80,15 +90,53 @@ export class SeriesService {
       );
       return created;
     });
-    return this.toDetail(series);
+    return this.toDetail(userId, series);
   }
 
   async get(userId: string, seriesId: string): Promise<SeriesDetail> {
+    const { filter, notFound } = ownedSeries(userId, seriesId);
+    const series = await this.seriesModel.findOne(filter).lean();
+    if (!series) throw notFound();
+    return this.toDetail(userId, series);
+  }
+
+  /** Throws the `404` unless the user has this Series. */
+  async assertOwned(userId: string, seriesId: string): Promise<void> {
+    const { filter, notFound } = ownedSeries(userId, seriesId);
+    if (!(await this.seriesModel.exists(filter))) throw notFound();
+  }
+
+  /**
+   * The user's Series with these ids, by id. A deleted one is simply missing,
+   * which is how an Artifact still pointing at it reads as having none.
+   */
+  async findRefs(
+    userId: string,
+    ids: Types.ObjectId[],
+  ): Promise<Map<string, SeriesRef>> {
+    if (!ids.length) return new Map();
     const series = await this.seriesModel
-      .findOne(this.owned(userId, seriesId))
+      .find(
+        { _id: { $in: ids }, user: new Types.ObjectId(userId) },
+        { name: 1 },
+      )
       .lean();
-    if (!series) throw this.notFound(seriesId);
-    return this.toDetail(series);
+    return new Map(
+      series.map(({ _id, name }) => [
+        _id.toString(),
+        { id: _id.toString(), name },
+      ]),
+    );
+  }
+
+  /** Its scheduled Artifacts by date, then its drafts, oldest first. */
+  async listUpcoming(
+    userId: string,
+    seriesId: string,
+    page = 1,
+  ): Promise<{ data: UpcomingArtifact[]; page: number; pages: number }> {
+    await this.assertOwned(userId, seriesId);
+    return this.upcoming.list(userId, seriesId, page);
   }
 
   async update(
@@ -96,55 +144,55 @@ export class SeriesService {
     seriesId: string,
     { name, brief }: UpdateSeriesDto,
   ): Promise<SeriesDetail> {
+    const { filter, notFound } = ownedSeries(userId, seriesId);
     const set = {
       ...(name !== undefined ? { name } : {}),
       ...(brief ? { brief } : {}),
     };
     const series = await this.seriesModel
       .findOneAndUpdate(
-        this.owned(userId, seriesId),
+        filter,
         { $set: set, ...(brief === '' ? { $unset: { brief: '' } } : {}) },
         { returnDocument: 'after' },
       )
       .lean();
-    if (!series) throw this.notFound(seriesId);
-    return this.toDetail(series);
-  }
-
-  /** Permanent: a Series has no Trash. */
-  async delete(userId: string, seriesId: string): Promise<{ id: string }> {
-    const result = await this.seriesModel.deleteOne(
-      this.owned(userId, seriesId),
-    );
-    if (result.deletedCount !== 1) throw this.notFound(seriesId);
-    return { id: seriesId };
+    if (!series) throw notFound();
+    return this.toDetail(userId, series);
   }
 
   /**
-   * Matches the Series only when the user owns it, so another user's is the
-   * same `404` as one that does not exist.
+   * Permanent: a Series has no Trash. Its Artifacts stay, and leave it in the
+   * same transaction, so none is ever left half out of a Series that survived.
    */
-  private owned(userId: string, seriesId: string) {
-    if (!Types.ObjectId.isValid(seriesId)) throw this.notFound(seriesId);
-    return {
-      _id: new Types.ObjectId(seriesId),
-      user: new Types.ObjectId(userId),
-    };
+  async delete(userId: string, seriesId: string): Promise<{ id: string }> {
+    const { filter, notFound } = ownedSeries(userId, seriesId);
+    await this.connection.transaction(async (session) => {
+      const { deletedCount } = await this.seriesModel.deleteOne(filter, {
+        session,
+      });
+      if (deletedCount !== 1) throw notFound();
+      await this.membership.clear(filter._id, session);
+    });
+    return { id: seriesId };
   }
 
-  private notFound(seriesId: string) {
-    return new NotFoundException(`Series ${seriesId} not found`);
-  }
-
-  private toDetail({ _id, name, brief }: StoredSeries): SeriesDetail {
+  private async toDetail(
+    userId: string,
+    { _id, name, brief }: StoredSeries,
+  ): Promise<SeriesDetail> {
+    const id = _id.toString();
     return {
-      id: _id.toString(),
+      id,
       name,
       ...(brief ? { brief } : {}),
-      // Nothing can be in a Series yet (#308, #309).
+      // These count Memory Entries, which do not exist yet (#309).
       entryCount: 0,
       pastedCount: 0,
-      reads: { read: 0, skipped: 0, scheduled: 0 },
+      reads: {
+        read: 0,
+        skipped: 0,
+        scheduled: await this.upcoming.countScheduled(userId, id),
+      },
     };
   }
 }

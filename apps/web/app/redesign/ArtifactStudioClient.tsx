@@ -1,67 +1,147 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ArrowUp,
-  BarChart3,
-  FileText,
-  GalleryHorizontal,
-  LoaderCircle,
-  LockKeyhole,
-  Orbit,
-  PenLine,
-  X,
-} from "lucide-react";
+import { BookOpen, Plus } from "lucide-react";
 import MarquillLockup from "../../components/brand/MarquillLockup";
 import MarquillSelect from "../../components/ui/MarquillSelect";
-import { StylePreset } from "../lib/types";
-import { FeatureLimitExceededError } from "../lib/types";
-import FeatureLimitNotice from "./FeatureLimitNotice";
+import { isSeriesEnabled } from "../lib/flags";
+import type { ConnectedAccount, SubscriptionTier, UserProfile } from "../lib/types";
+import ArtifactComposer from "./ArtifactComposer";
 import StorageQuotaBanner from "./StorageQuotaBanner";
-import { fetchStorageSummary } from "./storageRequests";
-import type { StorageSummary } from "./storageTypes";
-import { documentCreationBlocked, storageBannerLevel } from "./storageThresholds";
-import type {
-  ConnectedAccount,
-  SubscriptionTier,
-  UserProfile,
-} from "../lib/types";
 import type { ArtifactType } from "./artifactTypes";
 import {
   readArtifactDesignSystem,
   readArtifactPrompt,
-  storeArtifactDesignSystem,
-  storeArtifactPrompt,
+  storeStudioDraft,
+  takeStudioDraft,
 } from "./artifactStudioStorage";
-import { createArtifactBody, createArtifactRequest } from "./artifactRequests";
-import DesignSystemMenu from "./DesignSystemMenu";
-import { resolveDesignSystemId } from "./designSystems";
-import useDesignSystems from "./useDesignSystems";
-import useMediaQuery from "./useMediaQuery";
+import { fetchSeriesList } from "./seriesRequests";
+import { NEW_SERIES_FROM_STUDIO, type SeriesSummary } from "./seriesTypes";
+import { storageBannerLevel } from "./storageThresholds";
 import StudioRecent from "./StudioRecent";
 import RedesignShell from "./Shell";
 import { canUseResearch } from "./tier-access";
+import useArtifactComposer, { PROMPT_MAX_LENGTH } from "./useArtifactComposer";
+import useAuthedLoad from "./useAuthedLoad";
+import useMediaQuery from "./useMediaQuery";
 
-const artifactOptions: Array<{
-  type: ArtifactType;
-  label: string;
-  description: string;
-  Icon: typeof FileText;
-}> = [
-  { type: "POST", label: "Post", description: "Write a LinkedIn post", Icon: FileText },
-  { type: "POLL", label: "Poll", description: "Start a conversation", Icon: BarChart3 },
-  { type: "DOCUMENT", label: "Carousel", description: "Build a swipeable story", Icon: GalleryHorizontal },
-];
+const NEW_SERIES = "new";
+const loadNoSeries = async (): Promise<SeriesSummary[]> => [];
 
-const styleOptions = [
-  { value: StylePreset.PROFESSIONAL, label: "Professional" },
-  { value: StylePreset.STORYTELLING, label: "Storytelling" },
-  { value: StylePreset.EDUCATIONAL, label: "Educational" },
-  { value: StylePreset.BOLD, label: "Bold" },
-  { value: StylePreset.CONTRARIAN, label: "Contrarian" },
-  { value: StylePreset.FOUNDER, label: "Founder" },
-];
+/** The Series the Studio writes into, and the choices. One that no longer exists counts as none. */
+function useSeriesChoice(initialSeriesId?: string) {
+  const enabled = isSeriesEnabled();
+  const [picked, pick] = useState(initialSeriesId);
+  const { data: all, error } = useAuthedLoad(enabled ? fetchSeriesList : loadNoSeries);
+  const seriesId = enabled && picked && (!all || all.some(({ id }) => id === picked)) ? picked : undefined;
+  const options = useMemo(() => [
+    { value: "", label: "No Series" },
+    ...(all ?? []).map(({ id, name }) => ({ value: id, label: name })),
+    // Until the list loads there is no name for it. The API still checks it.
+    ...(seriesId && !all ? [{ value: seriesId, label: error ? "Chosen Series" : "Loading…" }] : []),
+    { value: NEW_SERIES, label: "New Series", icon: <Plus size={14} /> },
+  ], [all, error, seriesId]);
+  return { enabled, seriesId, pick, options };
+}
+
+/** The Artifact Studio: a prompt, its settings, and the Series to write into. */
+export function ArtifactStudio({
+  researchAvailable,
+  initialType,
+  initialSeriesId,
+  restoreKey,
+}: {
+  researchAvailable: boolean;
+  initialType?: ArtifactType;
+  initialSeriesId?: string;
+  /** A failed artifact whose prompt to start from. */
+  restoreKey?: string;
+}) {
+  const router = useRouter();
+  const isMobile = useMediaQuery("(max-width: 700px)");
+  const series = useSeriesChoice(initialSeriesId);
+  const pickSeries = series.pick;
+  const composer = useArtifactComposer({ researchAvailable, initialType, seriesId: series.seriesId });
+  const { settings, storageSummary, update } = composer;
+
+  // After hydration, because the server has no session storage.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (restoreKey) {
+        const prompt = readArtifactPrompt(restoreKey);
+        // An id the list no longer offers falls back to the default in resolveDesignSystemId.
+        update({
+          ...(prompt ? { prompt: prompt.slice(0, PROMPT_MAX_LENGTH) } : {}),
+          designSystemId: readArtifactDesignSystem(restoreKey),
+        });
+        return;
+      }
+      // Back from creating a Series. What the link asks for wins.
+      const draft = takeStudioDraft();
+      if (!draft) return;
+      const { seriesId, ...kept } = draft;
+      update({ ...kept, type: initialType ?? kept.type });
+      if (!initialSeriesId) pickSeries(seriesId);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialSeriesId, initialType, pickSeries, restoreKey, update]);
+
+  function chooseSeries(value: string) {
+    if (value !== NEW_SERIES) return pickSeries(value || undefined);
+    storeStudioDraft({ ...settings, seriesId: series.seriesId });
+    router.push(NEW_SERIES_FROM_STUDIO);
+  }
+
+  return (
+    <section className="mq-artifact-studio" aria-labelledby="mq-artifact-studio-title">
+      {storageSummary ? (
+        <StorageQuotaBanner
+          level={storageBannerLevel(
+            storageSummary.usedBytes,
+            storageSummary.limitBytes,
+            storageSummary.overQuota,
+          )}
+          usedBytes={storageSummary.usedBytes}
+          limitBytes={storageSummary.limitBytes}
+        />
+      ) : null}
+      <div className="mq-artifact-studio-hero">
+        <span className="mq-artifact-studio-spacer mq-artifact-studio-spacer-top" aria-hidden="true" />
+        <MarquillLockup size={28} theme="auto" className="mq-artifact-studio-logo" />
+        <div className="mq-artifact-studio-heading">
+          <span className="mq-eyebrow">The Artifact Studio</span>
+          <h1 id="mq-artifact-studio-title">What will we make today?</h1>
+        </div>
+        <span className="mq-artifact-studio-spacer mq-artifact-studio-spacer-bottom" aria-hidden="true" />
+
+        {isMobile ? <StudioRecent /> : null}
+
+        <ArtifactComposer
+          composer={composer}
+          placeholder="Ask Mark to create something worth sharing..."
+          seriesPicker={series.enabled ? (
+            <label className="mq-artifact-studio-select mq-studio-series">
+              <BookOpen size={14} aria-hidden="true" />
+              <MarquillSelect
+                value={series.seriesId ?? ""}
+                onChange={chooseSeries}
+                options={series.options}
+                ariaLabel="Series"
+                dropdownHeader="Series"
+                disabled={composer.isCreating}
+              />
+            </label>
+          ) : null}
+        />
+
+        <p className="mq-artifact-studio-note">
+          Choose one format, describe the idea, and Mark will shape the first draft.
+        </p>
+      </div>
+    </section>
+  );
+}
 
 export default function ArtifactStudioClient({
   user,
@@ -69,6 +149,7 @@ export default function ArtifactStudioClient({
   primaryAccountId,
   subscription,
   initialType,
+  initialSeriesId,
   restoreKey,
 }: {
   user: UserProfile;
@@ -76,108 +157,9 @@ export default function ArtifactStudioClient({
   primaryAccountId?: string;
   subscription?: SubscriptionTier | null;
   initialType?: ArtifactType;
+  initialSeriesId?: string;
   restoreKey?: string;
 }) {
-  const router = useRouter();
-  const isMobile = useMediaQuery("(max-width: 700px)");
-  const [type, setType] = useState<ArtifactType | undefined>(initialType);
-  const [prompt, setPrompt] = useState("");
-  const promptRef = useRef<HTMLTextAreaElement>(null);
-  // Grow the prompt with its text; CSS sets the floor (one line on phones) and the cap.
-  useLayoutEffect(() => {
-    const field = promptRef.current;
-    if (!field) return;
-    field.style.height = "auto";
-    field.style.height = `${field.scrollHeight}px`;
-  }, [prompt]);
-  const [withResearch, setWithResearch] = useState(false);
-  const [stylePreset, setStylePreset] = useState<StylePreset>(StylePreset.PROFESSIONAL);
-  const [pickedDesignSystemId, setPickedDesignSystemId] = useState<string>();
-  const [isCreating, setIsCreating] = useState(false);
-  const [creationError, setCreationError] = useState<string | null>(null);
-  const [creationLimitError, setCreationLimitError] = useState<FeatureLimitExceededError | null>(null);
-  const [storageSummary, setStorageSummary] = useState<StorageSummary | null>(null);
-  const researchAvailable = canUseResearch(subscription ?? user.tier);
-  const isReady = Boolean(type && prompt.trim());
-  const selectedArtifact = artifactOptions.find((option) => option.type === type);
-  const designSystems = useDesignSystems(type === "DOCUMENT");
-  // A failed or empty list leaves no choice to make: no id is sent and the API uses `margin`.
-  const designSystemId = resolveDesignSystemId(designSystems.systems, pickedDesignSystemId);
-  const selectedDesignSystem = designSystems.systems.find((system) => system.id === designSystemId);
-
-  useEffect(() => {
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void fetchStorageSummary()
-        .then((summary) => {
-          if (!cancelled) setStorageSummary(summary);
-        })
-        .catch(() => {
-          if (!cancelled) setStorageSummary(null);
-        });
-    }, 0);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, []);
-
-  const documentStorageBlocked = storageSummary
-    ? documentCreationBlocked(
-      storageSummary.usedBytes,
-      storageSummary.limitBytes,
-      storageSummary.overQuota,
-    )
-    : false;
-
-  useEffect(() => {
-    if (!restoreKey) return;
-    const restoredPrompt = readArtifactPrompt(restoreKey);
-    if (restoredPrompt) setPrompt(restoredPrompt.slice(0, 2000));
-    // An id the list no longer offers falls back to the default in resolveDesignSystemId.
-    setPickedDesignSystemId(readArtifactDesignSystem(restoreKey));
-  }, [restoreKey]);
-
-  async function createArtifact(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmedPrompt = prompt.trim();
-    if (!type || !trimmedPrompt || isCreating) return;
-
-    setCreationError(null);
-    setCreationLimitError(null);
-    setIsCreating(true);
-    try {
-      const response = await createArtifactRequest(createArtifactBody({
-        type,
-        prompt: trimmedPrompt,
-        withResearch: researchAvailable && withResearch,
-        stylePreset,
-        designSystemId,
-      }));
-      if (!response?.artifactId || !response.runId) {
-        throw new Error("The artifact run could not be started.");
-      }
-      storeArtifactPrompt(response.artifactId, trimmedPrompt);
-      storeArtifactDesignSystem(response.artifactId, type === "DOCUMENT" ? designSystemId : undefined);
-      router.push(`/artifacts/${encodeURIComponent(response.artifactId)}?run=${encodeURIComponent(response.runId)}`);
-    } catch (reason) {
-      if (reason instanceof FeatureLimitExceededError) {
-        setCreationLimitError(reason);
-        setCreationError(null);
-      } else {
-        setCreationError(
-          reason instanceof Error
-            ? reason.message
-            : "The artifact run could not be started.",
-        );
-      }
-      setIsCreating(false);
-    }
-  }
-
-  const documentBlockedSelected = type === "DOCUMENT" && documentStorageBlocked;
-  const canSubmit = isReady && !isCreating && !documentBlockedSelected;
-
   return (
     <RedesignShell
       user={user}
@@ -189,151 +171,12 @@ export default function ArtifactStudioClient({
       topbar={{ credits: {} }}
       showAccountSelector={false}
     >
-      <section className="mq-artifact-studio" aria-labelledby="mq-artifact-studio-title">
-        {storageSummary ? (
-          <StorageQuotaBanner
-            level={storageBannerLevel(
-              storageSummary.usedBytes,
-              storageSummary.limitBytes,
-              storageSummary.overQuota,
-            )}
-            usedBytes={storageSummary.usedBytes}
-            limitBytes={storageSummary.limitBytes}
-          />
-        ) : null}
-        <div className="mq-artifact-studio-hero">
-          <span className="mq-artifact-studio-spacer mq-artifact-studio-spacer-top" aria-hidden="true" />
-          <MarquillLockup size={28} theme="auto" className="mq-artifact-studio-logo" />
-          <div className="mq-artifact-studio-heading">
-            <span className="mq-eyebrow">The Artifact Studio</span>
-            <h1 id="mq-artifact-studio-title">What will we make today?</h1>
-          </div>
-          <span className="mq-artifact-studio-spacer mq-artifact-studio-spacer-bottom" aria-hidden="true" />
-
-          {isMobile ? <StudioRecent /> : null}
-
-          <form className="mq-artifact-studio-form" onSubmit={createArtifact}>
-            <div className="mq-artifact-prompt-card">
-              <label htmlFor="artifact-prompt" className="sr-only">Describe the artifact you want to create</label>
-              <textarea
-                id="artifact-prompt"
-                ref={promptRef}
-                value={prompt}
-                onChange={(event) => {
-                  setPrompt(event.target.value);
-                  if (creationError) setCreationError(null);
-                }}
-                placeholder="Ask Mark to create something worth sharing..."
-                maxLength={2000}
-                rows={1}
-              />
-
-              <div className="mq-artifact-prompt-footer">
-                <div className="mq-artifact-prompt-modes">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={withResearch}
-                    className={`mq-artifact-research-toggle${withResearch ? " is-active" : ""}${!researchAvailable ? " is-locked" : ""}`}
-                    onClick={() => setWithResearch((current) => !current)}
-                    disabled={!researchAvailable}
-                    title={researchAvailable ? "Add web research" : "Research is available on paid plans"}
-                  >
-                    <span className="mq-artifact-switch" aria-hidden="true"><i /></span>
-                    <Orbit size={14} aria-hidden="true" />
-                    <span className="mq-artifact-research-label">Research</span>
-                    {!researchAvailable ? <LockKeyhole size={12} aria-hidden="true" /> : null}
-                  </button>
-
-                  {selectedArtifact ? (
-                    <button
-                      type="button"
-                      className="mq-artifact-type-selection"
-                      onClick={() => setType(undefined)}
-                      aria-label={`Cancel ${selectedArtifact.label} selection`}
-                      title={`Cancel ${selectedArtifact.label} selection`}
-                    >
-                      <span className="mq-artifact-selection-icon" aria-hidden="true">
-                        <selectedArtifact.Icon className="mq-artifact-selection-type-icon" size={16} />
-                        <X className="mq-artifact-selection-cancel-icon" size={14} />
-                      </span>
-                      <strong>{selectedArtifact.label}</strong>
-                    </button>
-                  ) : null}
-                </div>
-
-                <div className="mq-artifact-prompt-controls">
-                  {type === "DOCUMENT" && designSystems.state.status === "loading" ? (
-                    <span className="mq-design-status" role="status">Loading designs…</span>
-                  ) : null}
-                  {type === "DOCUMENT" && selectedDesignSystem ? (
-                    <DesignSystemMenu
-                      systems={designSystems.systems}
-                      value={selectedDesignSystem.id}
-                      onChange={setPickedDesignSystemId}
-                      triggerLabel={selectedDesignSystem.name}
-                      triggerAriaLabel={`Design: ${selectedDesignSystem.name}`}
-                      createOwn
-                      align="end"
-                      disabled={isCreating}
-                    />
-                  ) : null}
-
-                  {type === "POST" ? (
-                    <label className="mq-artifact-studio-select">
-                      <PenLine size={14} />
-                      <span className="sr-only">Writing style</span>
-                      <MarquillSelect
-                        value={stylePreset}
-                        onChange={(value) => setStylePreset(value as StylePreset)}
-                        options={styleOptions}
-                        ariaLabel="Writing style"
-                      />
-                    </label>
-                  ) : null}
-
-                  <button
-                    type="submit"
-                    className={`mq-artifact-submit${isReady ? " is-ready" : ""}${isCreating ? " is-loading" : ""}`}
-                    disabled={!canSubmit}
-                    aria-label="Create artifact"
-                    title={isReady ? "Create artifact" : "Choose a format and describe your idea"}
-                  >
-                    {isCreating ? <LoaderCircle size={18} /> : <ArrowUp size={18} />}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {!selectedArtifact ? (
-              <fieldset className="mq-artifact-type-options">
-                <legend className="sr-only">Choose one artifact type</legend>
-                {artifactOptions.map(({ type: optionType, label, description, Icon }) => (
-                  <button
-                    key={optionType}
-                    type="button"
-                    aria-pressed="false"
-                    onClick={() => setType(optionType)}
-                  >
-                    <Icon size={16} />
-                    <span><strong>{label}</strong><small>{description}</small></span>
-                  </button>
-                ))}
-              </fieldset>
-            ) : null}
-
-            {creationLimitError ? (
-              <FeatureLimitNotice error={creationLimitError} />
-            ) : creationError ? (
-              <div className="mq-artifact-create-error" role="alert">{creationError}</div>
-            ) : null}
-          </form>
-
-          <p className="mq-artifact-studio-note">
-            Choose one format, describe the idea, and Mark will shape the first draft.
-          </p>
-        </div>
-      </section>
+      <ArtifactStudio
+        researchAvailable={canUseResearch(subscription ?? user.tier)}
+        initialType={initialType}
+        initialSeriesId={initialSeriesId}
+        restoreKey={restoreKey}
+      />
     </RedesignShell>
   );
 }

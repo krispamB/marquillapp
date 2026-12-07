@@ -105,6 +105,7 @@ export default function RedesignShell({
   showAccountSelector = true,
   includeWorkspaceOption = false,
   hideMobileNav = false,
+  newArtifactHref = "/artifacts/new",
   subscription,
   initialUsage,
   children,
@@ -120,6 +121,8 @@ export default function RedesignShell({
   showAccountSelector?: boolean;
   includeWorkspaceOption?: boolean;
   hideMobileNav?: boolean;
+  /** Where the phone's + goes. */
+  newArtifactHref?: string;
   subscription?: SubscriptionTier | null;
   initialUsage?: PaymentUsageResponse["data"] | null;
   children: ReactNode;
@@ -367,7 +370,7 @@ export default function RedesignShell({
             <span>{item.key === "dashboard" ? "Home" : item.label}</span>
           </Link>
         ))}
-        <Link href="/artifacts/new" className="mq-mobile-fab" aria-label="New artifact"><span>+</span></Link>
+        <Link href={newArtifactHref} className="mq-mobile-fab" aria-label="New artifact"><span>+</span></Link>
         {mobileNavItems.slice(2).map((item) => (
           <Link key={item.key} href={item.href} className={item.key === mobileTabFor(active) ? "is-active" : ""}>
             {item.icon}

@@ -38,6 +38,7 @@ describe('ArtifactController', () => {
         {} as any,
         {} as never,
         {} as never,
+        {} as never,
       );
       const user = { _id: { toString: () => 'user-1' } };
 

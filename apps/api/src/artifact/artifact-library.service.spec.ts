@@ -51,6 +51,7 @@ const makeService = () => {
   const designSystems = {
     resolve: jest.fn().mockResolvedValue({ name: 'Margin' }),
   };
+  const series = { findRefs: jest.fn().mockResolvedValue(new Map()) };
   return {
     service: new ArtifactService(
       artifactModel as never,
@@ -59,7 +60,9 @@ const makeService = () => {
       designSystems as never,
       { add: jest.fn() } as never,
       { deleteVersionObjects: jest.fn() } as never,
+      series as never,
     ),
+    series,
     artifactModel,
     postModel,
     workflowRuns,
@@ -111,6 +114,48 @@ describe('ArtifactService library API', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     signedUrl.mockResolvedValue('https://signed.example/document.pdf');
+  });
+
+  describe('the Series an Artifact is in', () => {
+    const seriesId = new Types.ObjectId();
+    const ref = { id: seriesId.toString(), name: 'Weekly releases' };
+    const read = async (known: boolean) => {
+      const { service, artifactModel, series } = makeService();
+      series.findRefs.mockResolvedValue(
+        new Map(known ? [[seriesId.toString(), ref]] : []),
+      );
+      const stored = readyPost({ series: seriesId });
+      artifactModel.findById.mockResolvedValue(stored);
+      artifactModel.distinct.mockResolvedValue([]);
+      artifactModel.aggregate.mockReturnValueOnce({
+        exec: () =>
+          Promise.resolve([
+            {
+              data: [{ ...stored, _latestVersion: stored.versions[0] }],
+              metadata: [{ total: 1 }],
+            },
+          ]),
+      });
+      artifactModel.aggregate.mockReturnValueOnce({
+        exec: () => Promise.resolve([]),
+      });
+      const userId = ids.user.toString();
+      const detail = await service.getArtifact(userId, ids.artifact.toString());
+      const list = await service.listArtifacts(userId);
+      return [detail, list.data[0]];
+    };
+
+    it('should name it in both reads', async () => {
+      const [detail, summary] = await read(true);
+      expect(detail.series).toEqual(ref);
+      expect(summary.series).toEqual(ref);
+    });
+
+    it('should read as none when the Series was deleted', async () => {
+      const [detail, summary] = await read(false);
+      expect(detail).not.toHaveProperty('series');
+      expect(summary).not.toHaveProperty('series');
+    });
   });
 
   describe('getArtifact', () => {

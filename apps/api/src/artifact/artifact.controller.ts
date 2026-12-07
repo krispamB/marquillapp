@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -29,12 +30,14 @@ import {
   GetArtifactQueryDto,
   ListArtifactsQueryDto,
   RefineArtifactDto,
+  SetArtifactSeriesDto,
   UpdateArtifactDto,
 } from './dto';
+import { SeriesMembershipService } from '../series/series-membership.service';
 import { TrashService } from './trash.service';
 import { VersionDeletionService } from './version-deletion.service';
 import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
-import { Throttle, minutes } from '@nestjs/throttler';
+import { Throttle, hours, minutes } from '@nestjs/throttler';
 
 @UseGuards(ClerkAuthGuard, UserThrottlerGuard)
 @Controller('artifacts')
@@ -44,6 +47,7 @@ export class ArtifactController {
     private readonly library: LibraryArtifactService,
     private readonly versions: VersionDeletionService,
     private readonly trash: TrashService,
+    private readonly membership: SeriesMembershipService,
   ) {}
 
   /**
@@ -141,6 +145,23 @@ export class ArtifactController {
       statusCode: HttpStatus.OK,
       message: 'Artifact updated successfully',
       data: await this.library.updateArtifact(user._id.toString(), id, dto),
+    };
+  }
+
+  // Apart from PATCH, which edits content and refuses pinned versions and
+  // in-flight runs. Neither stops an Artifact from changing Series.
+  // Joining a Series will start a paid write (#309), hence the tighter limit.
+  @Throttle({ default: { limit: 60, ttl: hours(1) } })
+  @Put(':id/series')
+  async setSeries(
+    @GetUser() user: User,
+    @Param('id') id: string,
+    @Body() { seriesId }: SetArtifactSeriesDto,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Artifact series updated successfully',
+      data: await this.membership.change(user._id.toString(), id, seriesId),
     };
   }
 

@@ -26,6 +26,7 @@ Starts asynchronous initial generation. The server creates version `1` with stat
 | `withResearch` | boolean | yes | Enables research for an initial run; research is tier-gated. |
 | `stylePreset` | string | no | `professional`, `storytelling`, `educational`, `bold`, `contrarian`, or `founder`. |
 | `designSystemId` | string | no | `DOCUMENT` only: the Design System slug, from `GET /design-systems`. Omitted means `margin`. |
+| `seriesId` | string | no | The [Series](./series.md) to put the artifact in, any type. Omitted means none. |
 
 `designSystemId` controls a document's look; `stylePreset` controls the writing voice. The document is pinned to the slug's current `ACTIVE` version when the run starts, and that pin is reported on every version (`document.designSystemId`, `designSystemVersion`, `designSystemName`).
 
@@ -45,6 +46,7 @@ Open the SSE stream in [runs.md](./runs.md) with `runId`. The version is ready o
 ### Common errors
 
 - `400` invalid body or enum value; a `designSystemId` that is unknown, superseded, retired or not listed by `GET /design-systems`; or a `designSystemId` on a type other than `DOCUMENT`. Nothing is created or charged.
+- `404` a `seriesId` that is unknown or belongs to another user. Nothing is created or charged.
 - `403` insufficient credits, no research access when `withResearch` is `true`, or, for a `DOCUMENT`, storage over quota (`feature: "storage_bytes"`; see [storage.md](./storage.md#over-quota)).
 - `429` with `code: "run.too_many_in_flight"`: the caller already has the maximum number of runs in progress (`MAX_INFLIGHT_RUNS_PER_USER`; off by default). Nothing is created or charged. `message` is safe to show; retry once a run finishes. See [README.md](./README.md#rate-limits).
 
@@ -135,6 +137,7 @@ Search treats punctuation and regular-expression characters literally. It can be
         "status": "GENERATING",
         "runId": "665f1a7f8f1e2c3d4a5b6c80"
       },
+      "series": { "id": "665f1a7f8f1e2c3d4a5b6c90", "name": "Weekly releases" },
       "updatedAt": "2026-07-14T10:20:30.000Z",
       "preview": {
         "commentary": "The safest deploy is the one you can undo…",
@@ -154,6 +157,8 @@ Search treats punctuation and regular-expression characters literally. It can be
 ```
 
 `preview.commentary` is a short snippet. `preview.pdfUrl`, `preview.pageCount` and `preview.coverUrl` are present only for documents. `coverUrl` is a PNG of page 1 and is absent when its capture failed. Both URLs are signed for one hour per read; do not persist them. The preview is built from the Current Version only, so it is `{}` while an artifact has none.
+
+`series` is the Series the artifact is in, absent when it is in none. An artifact whose Series was deleted is in none. `GET /artifacts/:id` carries the same field.
 
 ### Current Version, latest Attempt, and status
 
@@ -301,6 +306,36 @@ The response is the same artifact detail shape as `GET /artifacts/:id`, inside `
 - `400` invalid or incomplete content after merging the patch, or, for a document, any key other than `commentary`. The message names the field, for example `content.document.pageCount cannot be edited`.
 - `404` artifact not found, deleted, or not owned by the caller.
 - `409` there is no Current Version, a refine is in flight, the Current Version is pinned by a scheduled/published Post, or it changed before the edit was saved. Unschedule first or create/refine another version instead of mutating an approved composition.
+
+## `PUT /artifacts/:id/series`
+
+Puts an artifact in a [Series](./series.md), moves it there from another, or takes it out. An artifact is in at most one Series. Only membership changes: the content, its Posts and `updatedAt` stay as they are, so the library does not reorder.
+
+```json
+{ "seriesId": "665f1a7f8f1e2c3d4a5b6c90" }
+```
+
+`null` takes the artifact out; an omitted `seriesId` is a `400`. The call works during a run, and while the artifact is scheduled or published. Repeating it changes nothing.
+
+### Response: `200 OK`
+
+```json
+{
+  "statusCode": 200,
+  "message": "Artifact series updated successfully",
+  "data": {
+    "id": "665f1a7f8f1e2c3d4a5b6c7d",
+    "series": { "id": "665f1a7f8f1e2c3d4a5b6c90", "name": "Weekly releases" }
+  }
+}
+```
+
+`series` is absent once the artifact is in none.
+
+### Common errors
+
+- `404` the artifact or the Series is unknown or not owned by the caller, or the artifact is in Trash. The artifact stays where it was.
+- `429` over 60 changes in an hour. See [README.md](./README.md#rate-limits).
 
 ## `DELETE /artifacts/:id`
 

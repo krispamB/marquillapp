@@ -1,3 +1,5 @@
+import type { ArtifactStatus, ArtifactType } from "./artifactTypes";
+
 /** Shapes and limits from apps/api/docs/api/series.md. */
 export type SeriesSummary = {
   id: string;
@@ -18,7 +20,24 @@ export type SeriesDetail = {
   reads: { read: number; skipped: number; scheduled: number };
 };
 
+/** An artifact in the Series that isn't published: scheduled, or a draft. */
+export type UpcomingArtifact = {
+  id: string;
+  type: ArtifactType;
+  title?: string;
+  status: ArtifactStatus;
+  /** Absent for a draft. */
+  scheduledAt?: string;
+  createdAt: string;
+};
+
 export const SERIES_LIMITS = { perUser: 50, name: 100, brief: 1000 } as const;
 
 export const BRIEF_HINT =
   "Say who the Series is for and what it covers. Mark reads this for every post, so a distinctive phrase here tends to turn up in all of them.";
+
+/** The Studio with this Series chosen. */
+export const studioHref = (seriesId: string) => `/artifacts/new?${new URLSearchParams({ series: seriesId })}`;
+
+/** The blank Series page, which returns to the Studio when it's done. */
+export const NEW_SERIES_FROM_STUDIO = "/series/new?from=studio";

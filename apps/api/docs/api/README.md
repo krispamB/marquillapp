@@ -48,6 +48,7 @@ Authenticated routes are rate-limited per user and per route. The default is 120
 | Route | Limit |
 | --- | --- |
 | `POST /artifacts`, `POST /artifacts/:id/refine` | 10 per minute |
+| `PUT /artifacts/:id/series` | 60 per hour |
 | `POST /auth/linkedin` | 10 per minute |
 | `POST /payment/checkout` | 10 per minute |
 | `POST /payment/change-plan` | 10 per minute |
@@ -71,7 +72,7 @@ Separately from the request rate, `POST /artifacts` and `POST /artifacts/:id/ref
 
 - Mongo IDs are 24-character hexadecimal strings.
 - Dates are returned as JSON ISO-8601 strings.
-- Pagination is one-based and the artifact and post list page size is 20.
+- Pagination is one-based and the page size of the artifact, post and upcoming lists is 20.
 - `month` filters use `YYYY-MM`.
 
 ### JSON response envelopes
