@@ -410,19 +410,6 @@ export function buildDocumentGenerationUserPrompt(
 }
 
 /**
- * The repair turn. Handing the model the exact validation error is what makes
- * this a *warm* resample — and why a post-repair failure is terminal (R2)
- * rather than something a cold whole-job retry could do better.
- */
-export function buildRepairUserPrompt(validationError: string): string {
-  return `Your previous response was rejected:
-
-${validationError}
-
-Return a corrected JSON object that satisfies the schema. Output only the JSON object.`;
-}
-
-/**
  * A Repair's user message (spec §7.2): the current Candidate Source and the
  * bounded violations, nothing else. The brief, research and feedback are
  * dropped, so the model fixes what it wrote rather than writing it again.

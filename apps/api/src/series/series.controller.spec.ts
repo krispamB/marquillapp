@@ -5,6 +5,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
+import { ThrottlerModule, minutes } from '@nestjs/throttler';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'http';
 import { Types } from 'mongoose';
@@ -15,10 +16,17 @@ jest.mock('../auth/clerk/clerk-auth.guard', () => ({
 }));
 
 import { ClerkAuthGuard } from '../auth/clerk/clerk-auth.guard';
-import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import { Artifact } from '../database/schemas/artifact.schema';
 import { Post } from '../database/schemas/post.schema';
 import { Series } from '../database/schemas/series.schema';
+import { ConnectedAccount } from '../database/schemas/connected-account.schema';
+import {
+  MemoryEntryStatus,
+  StoredMemoryEntry,
+} from '../database/schemas/memory-entry.schema';
+import { MemoryEntryQueue } from '../workflow/memory-entry.queue';
+import { SeriesEntriesService } from './series-entries.service';
+import { SeriesMemoryService } from './series-memory.service';
 import { User } from '../database/schemas/user.schema';
 import { SeriesController } from './series.controller';
 import { SeriesMembershipService } from './series-membership.service';
@@ -79,6 +87,7 @@ describe('SeriesController', () => {
   const owner = new Types.ObjectId();
   const stranger = new Types.ObjectId();
   let rows: Row[];
+  let entries: StoredMemoryEntry[];
   let app: INestApplication<Server>;
 
   /** Stands in for ClerkAuthGuard: attaches the user named by a header. */
@@ -116,17 +125,67 @@ describe('SeriesController', () => {
     return { id, path: `/series/${id}` };
   };
 
+  const addEntry = (
+    seriesId: string,
+    status: MemoryEntryStatus,
+    user = owner,
+  ) => {
+    const entry: StoredMemoryEntry = {
+      _id: new Types.ObjectId(),
+      series: new Types.ObjectId(seriesId),
+      user,
+      status,
+      writeId: 'old-write',
+      writeStartedAt: new Date(),
+    };
+    entries.push(entry);
+    return entry._id.toString();
+  };
+
   beforeEach(async () => {
     rows = [];
+    entries = [];
     const moduleRef = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([{ ttl: minutes(1), limit: 120 }])],
       controllers: [SeriesController],
       providers: [
         SeriesService,
         SeriesMembershipService,
         SeriesUpcomingService,
+        SeriesEntriesService,
+        { provide: SeriesMemoryService, useValue: { sync: jest.fn() } },
+        { provide: MemoryEntryQueue, useValue: { enqueue: jest.fn() } },
+        { provide: getModelToken(ConnectedAccount.name), useValue: {} },
+        {
+          provide: getModelToken(StoredMemoryEntry.name),
+          useValue: {
+            aggregate: () => Promise.resolve([]),
+            deleteMany: () => Promise.resolve({ deletedCount: 0 }),
+            findOne: ({
+              _id,
+              user,
+              series,
+            }: {
+              _id: Types.ObjectId;
+              user: Types.ObjectId;
+              series: Types.ObjectId;
+            }) => ({
+              lean: () =>
+                Promise.resolve(
+                  entries.find(
+                    (entry) =>
+                      entry._id.equals(_id) &&
+                      entry.user.equals(user) &&
+                      entry.series.equals(series),
+                  ) ?? null,
+                ),
+            }),
+          },
+        },
         {
           provide: getModelToken(Artifact.name),
           useValue: {
+            collection: { name: 'artifacts' },
             find: () => ({
               sort: () => ({ lean: () => Promise.resolve([]) }),
               lean: () => Promise.resolve([]),
@@ -134,7 +193,10 @@ describe('SeriesController', () => {
             updateMany: () => Promise.resolve({ matchedCount: 0 }),
           },
         },
-        { provide: getModelToken(Post.name), useValue: {} },
+        {
+          provide: getModelToken(Post.name),
+          useValue: { collection: { name: 'posts' } },
+        },
         {
           provide: getModelToken(Series.name),
           useValue: makeSeriesModel(rows),
@@ -151,8 +213,6 @@ describe('SeriesController', () => {
     })
       .overrideGuard(ClerkAuthGuard)
       .useValue(headerUser)
-      .overrideGuard(UserThrottlerGuard)
-      .useValue({ canActivate: () => true })
       .compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ transform: true }));
@@ -297,6 +357,61 @@ describe('SeriesController', () => {
 
       expect(rows).toHaveLength(0);
       await send('delete', path).expect(404);
+    });
+  });
+
+  describe('Memory Entry routes', () => {
+    it('should answer 404 for another user’s Series or entry', async () => {
+      const own = addSeries();
+      const other = addSeries({ user: stranger });
+      const strangerEntry = addEntry(
+        other.id,
+        MemoryEntryStatus.FAILED,
+        stranger,
+      );
+
+      await send('get', `${other.path}/entries`).expect(404);
+      await send('get', `${other.path}/entries/${strangerEntry}`).expect(404);
+      await send('post', `${other.path}/entries/${strangerEntry}/retry`).expect(
+        404,
+      );
+      await send('post', `${own.path}/entries/${strangerEntry}/retry`).expect(
+        404,
+      );
+      await send('get', `${own.path}/entries/invalid`).expect(404);
+      await send('get', `${own.path}/entries?page=0`).expect(400);
+    });
+
+    it('should distinguish a non-failed entry from a missing source', async () => {
+      const { id, path } = addSeries();
+      const writing = addEntry(id, MemoryEntryStatus.WRITING);
+      const failed = addEntry(id, MemoryEntryStatus.FAILED);
+
+      await send('post', `${path}/entries/${writing}/retry`)
+        .expect(409)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({ code: 'series.entry_not_failed' });
+        });
+      await send('post', `${path}/entries/${failed}/retry`)
+        .expect(409)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({ code: 'series.source_unavailable' });
+        });
+    });
+
+    it('should limit retries to 30 per user per hour', async () => {
+      const { id, path } = addSeries();
+      const entry = addEntry(id, MemoryEntryStatus.WRITING);
+      for (let attempt = 0; attempt < 30; attempt++) {
+        await send('post', `${path}/entries/${entry}/retry`).expect(409);
+      }
+      await send('post', `${path}/entries/${entry}/retry`).expect(429);
+      await send(
+        'post',
+        `${path}/entries/${entry}/retry`,
+        undefined,
+        stranger,
+      ).expect(404);
     });
   });
 

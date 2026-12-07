@@ -22,7 +22,10 @@ import { WorkflowRunService } from 'src/workflow/workflow-run.service';
 import { StorageService } from '../storage/storage.service';
 import { ArtifactObjectsService } from '../storage/artifact-objects.service';
 import { sumSizes } from '../storage/stored-size';
-import { SeriesService, type SeriesRef } from '../series/series.service';
+import {
+  SeriesService,
+  type ArtifactSeriesRef,
+} from '../series/series.service';
 import {
   DesignSystemVersionRef,
   DesignSystemsService,
@@ -110,7 +113,7 @@ export interface ArtifactSummary {
   currentVersion?: number;
   latestAttempt?: LatestAttempt;
   /** Absent when it is in none, or its Series was deleted. */
-  series?: SeriesRef;
+  series?: ArtifactSeriesRef;
   updatedAt: Date;
   /** Built from the Current Version only; empty while there is none. */
   preview: ArtifactPreview;
@@ -137,7 +140,7 @@ export interface ArtifactDetail {
   currentVersion?: number;
   latestAttempt?: LatestAttempt;
   /** Absent when it is in none, or its Series was deleted. */
-  series?: SeriesRef;
+  series?: ArtifactSeriesRef;
   /** The returned version and its own status. */
   version: number;
   status: VersionStatus;
@@ -812,10 +815,7 @@ export class ArtifactService implements ArtifactWriter {
     );
     const [runIds, series] = await Promise.all([
       this.findAttemptRunIds(attempts),
-      this.series.findRefs(
-        userId,
-        rows.flatMap((row) => row.series ?? []),
-      ),
+      this.series.findArtifactRefs(userId, rows),
     ]);
     const data = await Promise.all(
       rows.map((row) => {
@@ -823,7 +823,7 @@ export class ArtifactService implements ArtifactWriter {
         return this.toSummary(
           row,
           this.withRunId(id, attempts.get(id), runIds),
-          row.series && series.get(row.series.toString()),
+          series.get(id),
         );
       }),
     );
@@ -1047,7 +1047,7 @@ export class ArtifactService implements ArtifactWriter {
   private async toSummary(
     row: ValidArtifactListRow,
     latestAttempt: LatestAttempt | undefined,
-    series: SeriesRef | undefined,
+    series: ArtifactSeriesRef | undefined,
   ): Promise<ArtifactSummary> {
     const currentVersion = row.currentVersion ?? undefined;
     const preview =
@@ -1148,14 +1148,12 @@ export class ArtifactService implements ArtifactWriter {
     );
     const [runIds, seriesRefs] = await Promise.all([
       this.findAttemptRunIds(new Map(attempt ? [[artifactId, attempt]] : [])),
-      this.series.findRefs(
-        this.objectIdString(artifact.user),
-        artifact.series ? [artifact.series] : [],
-      ),
+      this.series.findArtifactRefs(this.objectIdString(artifact.user), [
+        artifact,
+      ]),
     ]);
     const latestAttempt = this.withRunId(artifactId, attempt, runIds);
-    const series =
-      artifact.series && seriesRefs.get(artifact.series.toString());
+    const series = seriesRefs.get(artifactId);
     const failed = version.status === VersionStatus.FAILED;
 
     const detail: ArtifactDetail = {

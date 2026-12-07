@@ -55,6 +55,7 @@ The application runs as **two separate processes**:
    - `workflow` — POST and POLL artifact runs (and DOCUMENT jobs enqueued before the queues split)
    - `workflow-document` — DOCUMENT artifact runs, on their own queue so a burst of documents can't hold up text runs. `WorkflowQueue.addArtifactRunJob` picks the queue with `queueNameFor(type)`; one `ArtifactRunProcessor` serves both
    - `post-schedule` — publishes LinkedIn posts at scheduled times
+   - `memory-entry` — writes a published Artifact’s Memory Entry. The API and scheduled publisher can enqueue a write. The worker makes five attempts with exponential backoff from 30 seconds, and Marquill pays for the LLM calls
    - `linkedin-avatar-refresh` — refreshes expiring LinkedIn profile photos
    - `email` — transactional email via Resend
    - `media-upload` — uploads post media to LinkedIn
@@ -129,6 +130,7 @@ Key schemas in `src/database/schemas/`:
 - `Usage` — metered usage counters per `(user_id, feature, periodStart)`
 - `StorageUsage` — one storage counter per user (`storage_usages`), written only by `StorageService`
 - `Series` — a user's named run of Artifacts, with an optional brief; at most 50 per user (`docs/series-spec.md`). `SeriesService` owns the Series itself. `Artifact.series` is set at launch and changed only by `SeriesMembershipService`, in a transaction that leaves the Artifact's `updatedAt` alone
+- `StoredMemoryEntry` — one Memory Entry per published Artifact in a Series, plus entries for pasted Posts, in `memory_entries`. `SeriesMemoryService.sync` keeps the entry in step with membership and publication; the worker writes text only while it owns the current `writeId`
 - `DesignSystem` — one immutable Design System Version per `(id, version)` in `design_systems`, written only by `seed:design-systems`; only `status` changes after insert
 
 ## Conventions
@@ -154,9 +156,10 @@ Copy `.env.example` and fill in real values. Required keys not in the example:
 - `GENERATION_MODEL`, `RESEARCH_MODEL` — model identifiers used by `AgentRunnerService`: OpenRouter slugs, or, with `LLM_PROVIDER=anthropic`, Claude slugs (`anthropic/claude-haiku-5.5` becomes `claude-haiku-5-5`) or Anthropic API ids
 
 Optional keys in the example (worker):
+- `MEMORY_ENTRY_MODEL` (default `RESEARCH_MODEL`; unset or blank falls back) — the model for writing a Memory Entry and its inline validation repair. The worker checks the selected model at boot when `LLM_PROVIDER=anthropic`.
 - `POST_GENERATION_MODEL`, `POLL_GENERATION_MODEL` (default `GENERATION_MODEL`; unset or blank falls back) — the model (on the `LLM_PROVIDER` provider) for POST or POLL generation and its Zod repair turn (`resolveTextGenerationModels`, `src/agent/generation-model.ts`). DOCUMENT always uses `GENERATION_MODEL`. Pick them with `bun run eval:text` (`docs/text-eval-runbook.md`).
 - `STREAM_POST_COMMENTARY` (default `false`; `true`/`1` or `false`/`0`, anything else fails boot) — POST and POLL `generate` streams the model's answer (`CompletionOptions.onTextDelta`, same per-try timeout and retry loop), `extractStringField` reads the partial `commentary` out of the JSON so far, and `GENERATE` emits it as `step.progress { phase: 'writing', partial: { commentary } }` at most every 250 ms (`commentaryPreview`, `src/workflow/steps/commentary-preview.ts`), with `phase: 'rewrite'` before a Zod repair. Off changes nothing.
-- `LLM_PROVIDER` (default `openrouter`, or `anthropic`; anything else fails worker boot) — the provider every `AgentRunnerService` call goes to (`readLlmProvider`, `src/llm/llm-provider.ts`). With `anthropic`, the worker also fails boot without `ANTHROPIC_API_KEY` or when `GENERATION_MODEL`, `POST_GENERATION_MODEL`, `POLL_GENERATION_MODEL` or `RESEARCH_MODEL` is not a Claude model. Unset changes nothing.
+- `LLM_PROVIDER` (default `openrouter`, or `anthropic`; anything else fails worker boot) — the provider every `AgentRunnerService` call goes to (`readLlmProvider`, `src/llm/llm-provider.ts`). With `anthropic`, the worker also fails boot without `ANTHROPIC_API_KEY` or when `GENERATION_MODEL`, `POST_GENERATION_MODEL`, `POLL_GENERATION_MODEL`, `RESEARCH_MODEL` or `MEMORY_ENTRY_MODEL` is not a Claude model. Unset changes nothing.
 - `ANTHROPIC_API_KEY` (needed only with `LLM_PROVIDER=anthropic`; `AnthropicStrategy` never fails boot without it), `ANTHROPIC_BASE_URL` (default `https://api.anthropic.com`), `ANTHROPIC_VERSION` (default `2026-10-21`; `temperature` is never sent) — `AnthropicStrategy` (`src/llm/strategies/anthropic.strategy.ts`). `ANTHROPIC_PROMPT_CACHE` (default `false`; `true`/`1` or `false`/`0`, anything else fails boot) turns on prompt caching for every Anthropic request: a 5-minute breakpoint closes the system prompt, and top-level automatic caching covers the rest (see "Prompt caching" in `docs/anthropic-provider-design.md`). It computes `Usage.cost` from `src/llm/anthropic-pricing.ts` (cache reads and writes, Haiku's over-100K-token rates, $0.01 per web search); a model missing from that table costs `0` and logs a warning once, so the meter's token fallback applies. See `docs/anthropic-provider-design.md`.
 - `TAVILY_TIMEOUT_S` (default `10`) — per-search Tavily timeout in seconds
 - `TAVILY_SEARCH_DEPTH` (default `advanced`, or `basic`) — Tavily search depth

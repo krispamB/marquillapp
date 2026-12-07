@@ -1,3 +1,3 @@
 export * from './create-series.dto';
-export * from './list-upcoming-query.dto';
+export * from './series-page-query.dto';
 export * from './update-series.dto';

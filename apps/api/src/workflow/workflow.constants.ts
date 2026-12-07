@@ -130,3 +130,5 @@ export const FAILURE_REASONS: Partial<Record<FailureCode, string>> = {
   [FailureCode.ARTIFACT_SOURCE_MISSING]:
     "This version can't be refined. Refine the current version again or create a new document.",
 };
+
+export const MEMORY_ENTRY_QUEUE_NAME = 'memory-entry';

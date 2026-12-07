@@ -5,6 +5,7 @@ import {
   LINKEDIN_AVATAR_REFRESH_QUEUE_NAME,
   DOCUMENT_QUEUE_NAME,
   MEDIA_UPLOAD_QUEUE_NAME,
+  MEMORY_ENTRY_QUEUE_NAME,
   QUEUE_NAME,
   SCHEDULE_QUEUE_NAME,
   STORAGE_MAINTENANCE_QUEUE_NAME,
@@ -58,6 +59,15 @@ import { processStorageMaintenanceJob } from './storage-maintenance.worker.handl
 import { BillingMaintenanceQueue } from '../billing-maintenance.queue';
 import { processBillingMaintenanceJob } from './billing-maintenance.worker.handler';
 import { PaymentService } from '../../payment/payment.service';
+import { ConfigService } from '@nestjs/config';
+import { Artifact } from '../../database/schemas/artifact.schema';
+import { StoredMemoryEntry } from '../../database/schemas/memory-entry.schema';
+import { Post } from '../../database/schemas/post.schema';
+import { Series } from '../../database/schemas/series.schema';
+import { LLMService } from '../../llm/llm.service';
+import { ResponseParserService } from '../../llm/parsers/responseParser.service';
+import type { MemoryEntryJob } from '../memory-entry.queue';
+import { MemoryEntryProcessor } from './memory-entry.worker.handler';
 
 async function bootstrapWorker() {
   const logger = new Logger(
@@ -141,6 +151,36 @@ async function bootstrapWorker() {
     runWorkers.push(worker);
     runEvents.push(events);
   }
+
+  const memoryEntries = new MemoryEntryProcessor({
+    entries: app.get(getModelToken(StoredMemoryEntry.name)),
+    artifacts: app.get(getModelToken(Artifact.name)),
+    posts: app.get(getModelToken(Post.name)),
+    series: app.get(getModelToken(Series.name)),
+    objects: createDocumentObjectStore({ upload: uploadFile, find: findFile }),
+    llm: app.get(LLMService),
+    parser: app.get(ResponseParserService),
+    config: app.get(ConfigService),
+    logger,
+  });
+  const memoryWorker = new Worker(
+    MEMORY_ENTRY_QUEUE_NAME,
+    (job: Job<MemoryEntryJob>) => memoryEntries.process(job),
+    { connection: runConnection },
+  );
+  const memoryFailures = new Set<Promise<void>>();
+  // The local failed event carries job data even though removeOnFail removed
+  // the Redis record, including when BullMQ fails an exhausted stalled job.
+  memoryWorker.on('failed', (job, error) => {
+    if (!job) return;
+    const failure = memoryEntries
+      .onFailed(job, error)
+      .catch((err) => logger.error(err))
+      .finally(() => memoryFailures.delete(failure));
+    memoryFailures.add(failure);
+  });
+  memoryWorker.on('error', (error) => logger.error(error));
+  logger.log(`Worker on ${MEMORY_ENTRY_QUEUE_NAME}`);
 
   const scheduleWorker = new Worker(
     SCHEDULE_QUEUE_NAME,
@@ -324,6 +364,7 @@ async function bootstrapWorker() {
     closables: [
       ...runWorkers,
       scheduleWorker,
+      memoryWorker,
       avatarRefreshWorker,
       emailWorker,
       mediaUploadWorker,
@@ -331,7 +372,9 @@ async function bootstrapWorker() {
       billingMaintenanceWorker,
     ],
     listeners: runEvents,
-    idle: () => artifactRuns.idle(),
+    idle: async () => {
+      await Promise.all([artifactRuns.idle(), ...memoryFailures]);
+    },
     app,
     exit: (code) => process.exit(code),
     timeoutMs: shutdownTimeoutMs,

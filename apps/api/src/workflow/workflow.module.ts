@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { WorkflowQueue } from './workflow.queue';
+import { MemoryEntryQueue } from './memory-entry.queue';
 import { ScheduleQueue } from './schedule.queue';
 import { LinkedinAvatarRefreshQueue } from './linkedin-avatar-refresh.queue';
 import { EmailQueue } from './email.queue';
@@ -15,6 +16,7 @@ import { InflightRunLimiter } from './inflight-run-limiter';
   providers: [
     WorkflowQueue,
     ScheduleQueue,
+    MemoryEntryQueue,
     LinkedinAvatarRefreshQueue,
     EmailQueue,
     MediaUploadQueue,
@@ -25,6 +27,7 @@ import { InflightRunLimiter } from './inflight-run-limiter';
   exports: [
     WorkflowQueue,
     ScheduleQueue,
+    MemoryEntryQueue,
     LinkedinAvatarRefreshQueue,
     EmailQueue,
     MediaUploadQueue,

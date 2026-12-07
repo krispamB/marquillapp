@@ -6,7 +6,23 @@ import {
   Artifact,
   ArtifactSchema,
   ArtifactType,
+  VersionStatus,
 } from '../database/schemas/artifact.schema';
+import {
+  ConnectedAccount,
+  ConnectedAccountSchema,
+} from '../database/schemas/connected-account.schema';
+import {
+  MemoryEntrySchema,
+  MemoryEntryStatus,
+  StoredMemoryEntry,
+} from '../database/schemas/memory-entry.schema';
+import type {
+  MemoryEntryJob,
+  MemoryEntryQueue,
+} from '../workflow/memory-entry.queue';
+import { SeriesEntriesService } from './series-entries.service';
+import { SeriesMemoryService } from './series-memory.service';
 import { Post, PostSchema, PostStatus } from '../database/schemas/post.schema';
 import { Series, SeriesSchema } from '../database/schemas/series.schema';
 import { User, UserSchema } from '../database/schemas/user.schema';
@@ -38,6 +54,13 @@ describe('Series membership against Mongo', () => {
   let posts: Model<Post>;
   let membership: SeriesMembershipService;
   let series: SeriesService;
+  let memory: SeriesMemoryService;
+  let timeline: SeriesEntriesService;
+  let entries: Model<StoredMemoryEntry>;
+  const enqueue = jest
+    .fn<Promise<void>, [MemoryEntryJob]>()
+    .mockResolvedValue(undefined);
+  const queue = { enqueue } as unknown as MemoryEntryQueue;
 
   beforeAll(async () => {
     connection = await mongoose
@@ -60,11 +83,43 @@ describe('Series membership against Mongo', () => {
       User.name,
       UserSchema,
     ) as unknown as Model<User>;
-    await Promise.all([artifacts.init(), seriesModel.init(), posts.init()]);
+    const accounts = connection.model(
+      ConnectedAccount.name,
+      ConnectedAccountSchema.clone().set('autoIndex', false),
+    ) as unknown as Model<ConnectedAccount>;
+    entries = connection.model(
+      StoredMemoryEntry.name,
+      MemoryEntrySchema,
+    ) as unknown as Model<StoredMemoryEntry>;
+    await Promise.all([
+      artifacts.init(),
+      seriesModel.init(),
+      posts.init(),
+      entries.init(),
+      accounts.init(),
+    ]);
+    memory = new SeriesMemoryService(
+      artifacts,
+      seriesModel,
+      posts,
+      entries,
+      connection,
+      queue,
+    );
+    timeline = new SeriesEntriesService(
+      entries,
+      seriesModel,
+      artifacts,
+      posts,
+      accounts,
+      queue,
+    );
     membership = new SeriesMembershipService(
       artifacts,
       seriesModel,
       connection,
+      memory,
+      queue,
     );
     series = new SeriesService(
       seriesModel,
@@ -72,12 +127,16 @@ describe('Series membership against Mongo', () => {
       connection,
       membership,
       new SeriesUpcomingService(artifacts, posts),
+      timeline,
+      entries,
     );
   });
 
   afterAll(async () => {
-    await connection.dropDatabase();
-    await connection.close();
+    if (connection) {
+      await connection.dropDatabase();
+      await connection.close();
+    }
   });
 
   const addSeries = async (name: string, user = owner) =>
@@ -99,6 +158,248 @@ describe('Series membership against Mongo', () => {
     artifacts.findById(id).lean<Artifact & { updatedAt: Date }>().orFail();
   const seriesOf = async (id: string) => (await read(id)).series?.toString();
 
+  const publish = (
+    id: string,
+    iso: string,
+    fields: Partial<
+      Pick<Post, 'channelPostId' | 'status' | 'scheduledAt'>
+    > = {},
+  ): Promise<Post> =>
+    posts.create({
+      user: owner,
+      connectedAccount: new Types.ObjectId(),
+      artifacts: [{ artifact: new Types.ObjectId(id), version: 1 }],
+      status: PostStatus.PUBLISHED,
+      publishedAt: new Date(iso),
+      ...fields,
+    });
+  const entryFor = (id: string): Promise<StoredMemoryEntry | null> =>
+    entries
+      .findOne({ artifact: new Types.ObjectId(id) })
+      .lean<StoredMemoryEntry>()
+      .exec();
+  const user = owner.toString();
+
+  beforeEach(() => enqueue.mockClear());
+
+  it('should create on join, preserve edits on a move, and remove on leaving', async () => {
+    const first = await addSeries('First');
+    const second = await addSeries('Second');
+    const id = await addArtifact();
+    const post = await publish(id, '2026-01-12');
+
+    await expect(membership.change(user, id, first)).resolves.toMatchObject({
+      series: { id: first, hasEntry: true },
+    });
+    const created = await entryFor(id);
+    expect(created).toMatchObject({
+      series: new Types.ObjectId(first),
+      source: { post: post._id, version: 1 },
+      status: MemoryEntryStatus.WRITING,
+      publishedAt: post.publishedAt,
+    });
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(enqueue).toHaveBeenCalledWith({
+      entryId: created?._id.toString(),
+      writeId: created?.writeId,
+    });
+    const editedAt = new Date();
+    await entries.updateOne(
+      { _id: created?._id },
+      {
+        status: MemoryEntryStatus.WRITTEN,
+        whatItSaid: 'User text',
+        editedAt,
+      },
+    );
+
+    await membership.change(user, id, second);
+    expect(await entryFor(id)).toMatchObject({
+      _id: created?._id,
+      series: new Types.ObjectId(second),
+      status: MemoryEntryStatus.WRITTEN,
+      whatItSaid: 'User text',
+      editedAt,
+    });
+    expect(
+      (await series.findArtifactRefs(user, [await read(id)])).get(id),
+    ).toMatchObject({ hasEntry: true });
+    expect(enqueue).toHaveBeenCalledTimes(1);
+
+    await membership.change(user, id, null);
+    expect(await entryFor(id)).toBeNull();
+    expect((await read(id)).updatedAt).toEqual(LAST_EDIT);
+  });
+
+  it('should replace a deleted marker when the Artifact moves to another Series', async () => {
+    const first = await addSeries('First');
+    const second = await addSeries('Second');
+    const id = await addArtifact();
+    await publish(id, '2026-01-12');
+    await membership.change(user, id, first);
+    const marker = await entryFor(id);
+    await entries.updateOne(
+      { _id: marker?._id },
+      { status: MemoryEntryStatus.DELETED },
+    );
+
+    expect(
+      (await series.findArtifactRefs(user, [await read(id)])).get(id),
+    ).toMatchObject({ hasEntry: false });
+    await membership.change(user, id, second);
+    const replacement = await entryFor(id);
+    expect(replacement).toMatchObject({
+      status: MemoryEntryStatus.WRITING,
+      series: new Types.ObjectId(second),
+    });
+    expect(replacement?._id).not.toEqual(marker?._id);
+    expect(enqueue).toHaveBeenCalledTimes(2);
+  });
+
+  it('should keep the first write and derive both publications when cross-posted', async () => {
+    const seriesId = await addSeries('Cross-posted');
+    const id = await addArtifact({ series: new Types.ObjectId(seriesId) });
+    const first = await publish(id, '2026-01-12', {
+      channelPostId: 'urn:li:share:123',
+    });
+    await Promise.all([
+      memory.sync(new Types.ObjectId(id)),
+      memory.sync(new Types.ObjectId(id)),
+    ]);
+    const written = await entryFor(id);
+    expect(written?.source?.post).toEqual(first._id);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const second = await publish(id, '2026-01-13');
+    await memory.sync(new Types.ObjectId(id));
+
+    expect(await entryFor(id)).toEqual(written);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const page = await timeline.list(user, seriesId);
+    expect(page).toMatchObject({
+      page: 1,
+      pages: 1,
+      data: [
+        {
+          status: MemoryEntryStatus.WRITING,
+          artifact: { id, deleted: false },
+          publishedAt: '2026-01-12T00:00:00.000Z',
+          publications: [
+            {
+              postId: first._id.toString(),
+              url: 'https://www.linkedin.com/feed/update/urn:li:share:123/',
+            },
+            { postId: second._id.toString(), accountName: 'LinkedIn account' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('should retry with a fresh write ID when the pinned content can be read', async () => {
+    const seriesId = await addSeries('Retry');
+    const id = await addArtifact({
+      series: new Types.ObjectId(seriesId),
+      versions: [
+        {
+          version: 1,
+          status: VersionStatus.READY,
+          content: { commentary: 'Approved text' },
+        },
+      ],
+    });
+    await publish(id, '2026-01-12');
+    await memory.sync(new Types.ObjectId(id));
+    const original = await entries
+      .findOneAndUpdate(
+        { artifact: new Types.ObjectId(id) },
+        { status: MemoryEntryStatus.FAILED },
+      )
+      .orFail();
+    const entryId = original._id.toString();
+
+    expect(await timeline.get(user, seriesId, entryId)).toMatchObject({
+      canRetry: true,
+    });
+    const results = await Promise.allSettled([
+      timeline.retry(user, seriesId, entryId),
+      timeline.retry(user, seriesId, entryId),
+    ]);
+
+    const winner = results.find((result) => result.status === 'fulfilled');
+    const loser = results.find((result) => result.status === 'rejected');
+    expect(winner?.value).toMatchObject({
+      id: entryId,
+      status: MemoryEntryStatus.WRITING,
+      canRetry: false,
+    });
+    expect(loser?.reason).toMatchObject({
+      response: { code: 'series.entry_not_failed' },
+    });
+    const retried = await entryFor(id);
+    expect(retried?.writeId).not.toBe(original.writeId);
+    expect(enqueue).toHaveBeenCalledTimes(2);
+    expect(enqueue).toHaveBeenLastCalledWith({
+      entryId,
+      writeId: retried?.writeId,
+    });
+  });
+
+  it('should count and list only visible markers, and keep ordinary entries in Trash', async () => {
+    const seriesId = await addSeries('Counts');
+    const seriesRef = new Types.ObjectId(seriesId);
+    const row = async (
+      date: string,
+      status: MemoryEntryStatus,
+      deletedAt?: Date,
+    ) => {
+      const id = await addArtifact({
+        series: seriesRef,
+        ...(deletedAt ? { deletedAt } : {}),
+      });
+      await publish(id, date);
+      await memory.sync(new Types.ObjectId(id));
+      await entries.updateOne({ artifact: new Types.ObjectId(id) }, { status });
+      return id;
+    };
+    const failed = await row(
+      '2026-01-12',
+      MemoryEntryStatus.FAILED,
+      new Date(),
+    );
+    const visible = await row('2026-01-13', MemoryEntryStatus.DELETED);
+    await row('2026-01-14', MemoryEntryStatus.DELETED, new Date());
+    const last = await row('2026-01-15', MemoryEntryStatus.WRITTEN);
+    const removed = await row('2026-01-16', MemoryEntryStatus.DELETED);
+    await posts.deleteOne({
+      'artifacts.artifact': new Types.ObjectId(removed),
+    });
+    await memory.sync(new Types.ObjectId(removed));
+    expect(await entryFor(removed)).not.toHaveProperty('publishedAt');
+
+    const scheduled = await addArtifact({ series: seriesRef });
+    await publish(scheduled, '2026-01-20', {
+      status: PostStatus.SCHEDULED,
+      scheduledAt: new Date('2027-01-20'),
+    });
+    expect(
+      (await timeline.list(user, seriesId)).data.map(
+        (entry) => entry.artifact?.id,
+      ),
+    ).toEqual([last, visible, failed]);
+    expect(await series.get(user, seriesId)).toMatchObject({
+      entryCount: 2,
+      pastedCount: 0,
+      reads: { read: 1, skipped: 1, scheduled: 1 },
+    });
+    expect(
+      (await series.list(user)).find(({ id }) => id === seriesId),
+    ).toMatchObject({
+      postCount: 3,
+      failedCount: 1,
+      lastPublishedAt: new Date('2026-01-15'),
+    });
+  });
+
   it('should join, move and take out without touching updatedAt', async () => {
     const releases = await addSeries('Weekly releases');
     const calls = await addSeries('Customer calls');
@@ -107,7 +408,7 @@ describe('Series membership against Mongo', () => {
 
     await expect(membership.change(user, id, releases)).resolves.toEqual({
       id,
-      series: { id: releases, name: 'Weekly releases' },
+      series: { id: releases, name: 'Weekly releases', hasEntry: false },
     });
     await membership.change(user, id, calls);
     expect(await seriesOf(id)).toBe(calls);
@@ -151,7 +452,21 @@ describe('Series membership against Mongo', () => {
     });
     const elsewhere = await addArtifact({ series: new Types.ObjectId(other) });
 
+    await publish(live, '2026-01-12');
+    await publish(trashed, '2026-01-13');
+    await memory.sync(new Types.ObjectId(live));
+    await memory.sync(new Types.ObjectId(trashed));
+    expect(await entries.countDocuments({ series: doomed })).toBe(2);
+
     await series.delete(owner.toString(), doomed.toString());
+    expect(await entries.countDocuments({ series: doomed })).toBe(0);
+    expect(
+      await posts.countDocuments({
+        'artifacts.artifact': {
+          $in: [live, trashed].map((id) => new Types.ObjectId(id)),
+        },
+      }),
+    ).toBe(2);
 
     for (const id of [live, trashed]) {
       const stored = await read(id);

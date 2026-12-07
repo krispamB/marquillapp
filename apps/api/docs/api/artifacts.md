@@ -137,7 +137,7 @@ Search treats punctuation and regular-expression characters literally. It can be
         "status": "GENERATING",
         "runId": "665f1a7f8f1e2c3d4a5b6c80"
       },
-      "series": { "id": "665f1a7f8f1e2c3d4a5b6c90", "name": "Weekly releases" },
+      "series": { "id": "665f1a7f8f1e2c3d4a5b6c90", "name": "Weekly releases", "hasEntry": true },
       "updatedAt": "2026-07-14T10:20:30.000Z",
       "preview": {
         "commentary": "The safest deploy is the one you can undo…",
@@ -158,7 +158,7 @@ Search treats punctuation and regular-expression characters literally. It can be
 
 `preview.commentary` is a short snippet. `preview.pdfUrl`, `preview.pageCount` and `preview.coverUrl` are present only for documents. `coverUrl` is a PNG of page 1 and is absent when its capture failed. Both URLs are signed for one hour per read; do not persist them. The preview is built from the Current Version only, so it is `{}` while an artifact has none.
 
-`series` is the Series the artifact is in, absent when it is in none. An artifact whose Series was deleted is in none. `GET /artifacts/:id` carries the same field.
+`series` is `{ id, name, hasEntry }` on both Artifact reads. It is omitted when the Artifact has no Series or the Series was deleted. `hasEntry` is true when the Artifact has a Memory Entry in that Series with a status other than `DELETED`. Use it to decide whether taking the Artifact out needs confirmation.
 
 ### Current Version, latest Attempt, and status
 
@@ -309,7 +309,7 @@ The response is the same artifact detail shape as `GET /artifacts/:id`, inside `
 
 ## `PUT /artifacts/:id/series`
 
-Puts an artifact in a [Series](./series.md), moves it there from another, or takes it out. An artifact is in at most one Series. Only membership changes: the content, its Posts and `updatedAt` stay as they are, so the library does not reorder.
+Puts an artifact in a [Series](./series.md), moves it there from another, or takes it out. An artifact is in at most one Series. An already published Artifact gets a Memory Entry on joining. Its entry moves with it and is removed when the Artifact leaves. Its content, Posts, and `updatedAt` are preserved.
 
 ```json
 { "seriesId": "665f1a7f8f1e2c3d4a5b6c90" }
@@ -325,7 +325,7 @@ Puts an artifact in a [Series](./series.md), moves it there from another, or tak
   "message": "Artifact series updated successfully",
   "data": {
     "id": "665f1a7f8f1e2c3d4a5b6c7d",
-    "series": { "id": "665f1a7f8f1e2c3d4a5b6c90", "name": "Weekly releases" }
+    "series": { "id": "665f1a7f8f1e2c3d4a5b6c90", "name": "Weekly releases", "hasEntry": true }
   }
 }
 ```

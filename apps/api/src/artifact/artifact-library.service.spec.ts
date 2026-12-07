@@ -51,7 +51,7 @@ const makeService = () => {
   const designSystems = {
     resolve: jest.fn().mockResolvedValue({ name: 'Margin' }),
   };
-  const series = { findRefs: jest.fn().mockResolvedValue(new Map()) };
+  const series = { findArtifactRefs: jest.fn().mockResolvedValue(new Map()) };
   return {
     service: new ArtifactService(
       artifactModel as never,
@@ -118,11 +118,15 @@ describe('ArtifactService library API', () => {
 
   describe('the Series an Artifact is in', () => {
     const seriesId = new Types.ObjectId();
-    const ref = { id: seriesId.toString(), name: 'Weekly releases' };
+    const ref = {
+      id: seriesId.toString(),
+      name: 'Weekly releases',
+      hasEntry: true,
+    };
     const read = async (known: boolean) => {
       const { service, artifactModel, series } = makeService();
-      series.findRefs.mockResolvedValue(
-        new Map(known ? [[seriesId.toString(), ref]] : []),
+      series.findArtifactRefs.mockResolvedValue(
+        new Map(known ? [[ids.artifact.toString(), ref]] : []),
       );
       const stored = readyPost({ series: seriesId });
       artifactModel.findById.mockResolvedValue(stored);

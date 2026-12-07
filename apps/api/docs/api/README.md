@@ -49,6 +49,7 @@ Authenticated routes are rate-limited per user and per route. The default is 120
 | --- | --- |
 | `POST /artifacts`, `POST /artifacts/:id/refine` | 10 per minute |
 | `PUT /artifacts/:id/series` | 60 per hour |
+| `POST /series/:id/entries/:entryId/retry` | 30 per hour |
 | `POST /auth/linkedin` | 10 per minute |
 | `POST /payment/checkout` | 10 per minute |
 | `POST /payment/change-plan` | 10 per minute |

@@ -52,6 +52,7 @@ import {
   VERSION_DELETED_MESSAGE,
   VersionContentDeletedException,
 } from '../artifact/version-deletion.errors';
+import { SeriesMemoryService } from '../series/series-memory.service';
 
 interface PostFilters {
   availableMonths: string[];
@@ -143,6 +144,7 @@ export class PostService {
     private readonly encryptionService: EncryptionService,
     private readonly featureGatingService: FeatureGatingService,
     private readonly linkedinMediaService: LinkedinMediaService,
+    private readonly seriesMemory: SeriesMemoryService,
   ) {}
 
   async createPost(user: User, dto: CreatePostDto): Promise<Post> {
@@ -217,11 +219,24 @@ export class PostService {
       throw error;
     }
 
-    return this.holdingPin(
+    const published = await this.holdingPin(
       post,
       (fence) => this.publishPinnedPost(post, connectedAccount, fence),
       { onVersionDeleted: () => this.failPost(post, VERSION_DELETED_MESSAGE) },
     );
+    for (const { artifact } of published.artifacts) {
+      try {
+        await this.seriesMemory.sync(artifact);
+      } catch (error: unknown) {
+        this.logger.error({
+          event: 'series.memory_sync_failed',
+          postId,
+          artifactId: artifact.toString(),
+          error,
+        });
+      }
+    }
+    return published;
   }
 
   private async publishPinnedPost(

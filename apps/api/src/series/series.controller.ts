@@ -4,12 +4,15 @@ import {
   Delete,
   Get,
   HttpStatus,
+  HttpCode,
   Param,
   Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle, hours } from '@nestjs/throttler';
+import { SeriesEntriesService } from './series-entries.service';
 // Direct file import (not the ../auth/clerk barrel) to avoid a require cycle:
 // the barrel loads ClerkAuthModule, which imports WorkflowModule.
 import { ClerkAuthGuard } from '../auth/clerk/clerk-auth.guard';
@@ -17,13 +20,16 @@ import { GetUser } from '../common/decorators';
 import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import type { IAppResponse } from '../common/interfaces';
 import { User } from '../database/schemas/user.schema';
-import { CreateSeriesDto, ListUpcomingQueryDto, UpdateSeriesDto } from './dto';
+import { CreateSeriesDto, SeriesPageQueryDto, UpdateSeriesDto } from './dto';
 import { SeriesService } from './series.service';
 
 @UseGuards(ClerkAuthGuard, UserThrottlerGuard)
 @Controller('series')
 export class SeriesController {
-  constructor(private readonly series: SeriesService) {}
+  constructor(
+    private readonly series: SeriesService,
+    private readonly entries: SeriesEntriesService,
+  ) {}
 
   @Get()
   async list(@GetUser() user: User): Promise<IAppResponse> {
@@ -62,12 +68,53 @@ export class SeriesController {
   async listUpcoming(
     @GetUser() user: User,
     @Param('id') id: string,
-    @Query() { page }: ListUpcomingQueryDto,
+    @Query() { page }: SeriesPageQueryDto,
   ): Promise<IAppResponse> {
     return {
       statusCode: HttpStatus.OK,
       message: 'Upcoming artifacts retrieved successfully',
       ...(await this.series.listUpcoming(user._id.toString(), id, page)),
+    };
+  }
+
+  @Get(':id/entries')
+  async listEntries(
+    @GetUser() user: User,
+    @Param('id') id: string,
+    @Query() { page }: SeriesPageQueryDto,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Memory Entries retrieved successfully',
+      ...(await this.entries.list(user._id.toString(), id, page)),
+    };
+  }
+
+  @Get(':id/entries/:entryId')
+  async getEntry(
+    @GetUser() user: User,
+    @Param('id') id: string,
+    @Param('entryId') entryId: string,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Memory Entry retrieved successfully',
+      data: await this.entries.get(user._id.toString(), id, entryId),
+    };
+  }
+
+  @Post(':id/entries/:entryId/retry')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle({ default: { limit: 30, ttl: hours(1) } })
+  async retryEntry(
+    @GetUser() user: User,
+    @Param('id') id: string,
+    @Param('entryId') entryId: string,
+  ): Promise<IAppResponse> {
+    return {
+      statusCode: HttpStatus.ACCEPTED,
+      message: 'Memory Entry queued successfully',
+      data: await this.entries.retry(user._id.toString(), id, entryId),
     };
   }
 

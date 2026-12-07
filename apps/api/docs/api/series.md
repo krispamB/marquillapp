@@ -4,7 +4,7 @@ Base path: `/api/v1`. All endpoints require authentication and are owner-scoped:
 
 A Series is a named run of Artifacts with an optional brief. An Artifact of any type is in at most one. Put one in with `seriesId` on [`POST /artifacts`](./artifacts.md#post-artifacts), and add, move or take one out later with [`PUT /artifacts/:id/series`](./artifacts.md#put-artifactsidseries).
 
-Publishing leaves no Memory Entries yet, so every count below except `reads.scheduled` is `0` and `lastPublishedAt` is absent.
+Publishing an Artifact in a Series adds a Memory Entry. Adding an already published Artifact also adds an entry. A cross-post adds a publication to the same entry.
 
 | Limit           | Value                              |
 | --------------- | ---------------------------------- |
@@ -18,7 +18,7 @@ Text is trimmed before it is measured. Names need not be unique.
 type SeriesSummary = {
   id: string;
   name: string;
-  postCount: number;
+  postCount: number; // rows in the published timeline
   lastPublishedAt?: string; // absent when nothing is published
   failedCount: number; // Memory Entries Mark could not write
 };
@@ -27,17 +27,17 @@ type Series = {
   id: string;
   name: string;
   brief?: string; // absent when there is none, never empty
-  entryCount: number; // Memory Entries
+  entryCount: number; // Memory Entries other than DELETED markers
   pastedCount: number; // those pasted in by the user
   reads: { read: number; skipped: number; scheduled: number };
 };
 ```
 
-`reads` is what Mark reads for the next Artifact in the Series: the entries he reads, the ones he skips because they have no text, and the scheduled Artifacts that are not included yet: live, with a `SCHEDULED` Post and no published one.
+`reads.read` counts `WRITTEN` entries up to 50. `reads.skipped` counts `WRITING` and `FAILED` entries. `reads.scheduled` counts live Artifacts with a `SCHEDULED` Post and no published Post.
 
 ## `GET /series`
 
-Every Series the caller has, newest first. There are at most 50, so the list is not paged.
+Returns all Series owned by the caller, up to 50, sorted newest first by `lastPublishedAt`. A Series without published entries sorts by its creation date.
 
 ### Response: `200 OK`
 
@@ -99,6 +99,41 @@ An omitted or blank `brief` is stored as none.
 
 `200 OK` with a `Series` in `data`.
 
+## `GET /series/:id/entries?page=`
+
+Returns the published timeline in `data`, newest `publishedAt` first, breaking ties by entry ID descending. Pages contain 20 entries. `page` is optional and one-based. The response includes `page` and `pages`. An empty timeline has `pages: 0`.
+
+```ts
+type MemoryEntry = {
+  id: string;
+  status: 'WRITING' | 'FAILED' | 'WRITTEN' | 'DELETED';
+  publishedAt: string;
+  whatItSaid?: string;
+  howItWasTold?: string;
+  canRetry: boolean;
+  artifact?: { id: string; type: ArtifactType; title?: string; deleted: boolean };
+  publications: { postId: string; accountName: string; publishedAt: string; url?: string }[];
+  pasted?: { link?: string }; // present only for a pasted post
+};
+```
+
+- `ArtifactType` is `POST`, `POLL`, or `DOCUMENT`. `publishedAt` is an ISO timestamp. It uses the earliest published Post for the Artifact.
+- `publications` contains the Artifact's published Posts, earliest first, with a LinkedIn URL when available. If the account name is unavailable, it reads `LinkedIn account`.
+- A `DELETED` marker appears only while the Artifact is live and has a published Post. A regular entry can remain in the timeline after its Artifact is deleted, with `artifact.deleted: true`.
+- `whatItSaid` and `howItWasTold` are limited to 600 and 400 characters. A failed entry can show `canRetry: true` while its pinned source is available.
+
+## `GET /series/:id/entries/:entryId`
+
+Returns `200 OK` with one `MemoryEntry` in `data`. Use this route to poll a `WRITING` entry. An entry outside the caller's Series or hidden from the timeline returns `404`.
+
+## `POST /series/:id/entries/:entryId/retry`
+
+Queues a fresh write for a failed entry and returns `202 Accepted` with the `WRITING` entry in `data`. This route accepts up to 30 requests per hour per user.
+
+- `404` when the Series or entry does not belong to the caller.
+- `409 series.entry_not_failed` when the entry is no longer eligible for retry.
+- `409 series.source_unavailable` when the source can no longer be read, including when its Candidate Source was removed.
+
 ## `GET /series/:id/upcoming`
 
 What is still to come in the Series: its live Artifacts with no published Post. Scheduled ones come first, by date, then drafts, oldest first. 20 per page; `page` is optional and one-based.
@@ -149,7 +184,7 @@ Send only the fields you are changing. A blank `brief` clears it. `null` is refu
 
 ## `DELETE /series/:id`
 
-Deletes the Series permanently; it does not go to Trash. Its Artifacts and Posts stay. The Artifacts, including those in Trash, are then in no Series, and their `updatedAt` does not change.
+Permanently deletes the Series and its Memory Entries. It clears membership from its Artifacts, including those in Trash, and preserves their content, Posts, and `updatedAt`.
 
 ### Response: `200 OK`
 

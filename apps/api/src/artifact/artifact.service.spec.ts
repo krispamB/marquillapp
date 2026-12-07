@@ -59,7 +59,7 @@ const makeService = () => {
     designSystems as any,
     storage as never,
     objects as never,
-    { findRefs: jest.fn().mockResolvedValue(new Map()) } as never,
+    { findArtifactRefs: jest.fn().mockResolvedValue(new Map()) } as never,
   );
 
   const userId = new Types.ObjectId().toString();
