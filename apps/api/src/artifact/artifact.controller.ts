@@ -150,7 +150,7 @@ export class ArtifactController {
 
   // Apart from PATCH, which edits content and refuses pinned versions and
   // in-flight runs. Neither stops an Artifact from changing Series.
-  // Joining a Series will start a paid write (#309), hence the tighter limit.
+  // Joining a Series can start a paid write, hence the tighter limit.
   @Throttle({ default: { limit: 60, ttl: hours(1) } })
   @Put(':id/series')
   async setSeries(

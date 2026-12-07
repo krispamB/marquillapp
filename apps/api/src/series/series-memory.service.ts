@@ -155,7 +155,7 @@ export class SeriesMemoryService {
       return;
     }
 
-    // Additions contend with a Series delete (and, later, with a paste).
+    // Additions contend with a Series delete and with a paste.
     await this.series.updateOne(
       { _id: target },
       { $inc: { revision: 1 } },

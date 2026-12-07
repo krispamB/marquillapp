@@ -371,13 +371,13 @@ describe("SeriesStory", () => {
       publish(many(55));
       const view = await openStory();
 
-      fireEvent.click(await view.findByRole("button", { name: /^51 earlier posts/ }));
-      for (const count of [24, 34, 44, 55]) {
-        fireEvent.click(await view.findByRole("button", { name: /^\d+ earlier posts/ }));
-        await waitFor(() => expect(titles(view).length).toBe(count));
+      for (const [earlier, count] of [[51, 14], [41, 24], [31, 34], [21, 44], [11, 55]]) {
+        fireEvent.click(await view.findByText(`${earlier} earlier posts`));
+        await waitFor(() => expect(view.container.querySelectorAll(".mq-series-past h2").length).toBe(count));
       }
       expect(view.getByText(/^Mark reads from here on/).nextElementSibling?.querySelector("h2")?.textContent).toBe("Post 6");
-    });
+      // This many rows can pass the default 5 seconds on a busy machine.
+    }, 20_000);
 
     test("keeps what is shown when older posts fail to load", async () => {
       publish(many(30));

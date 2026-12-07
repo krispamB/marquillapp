@@ -115,7 +115,7 @@ Queue producers (`WorkflowQueue`, `ScheduleQueue`, etc.) live in `src/workflow/`
 
 `SeriesMemoryService.sync(artifactId)` brings an Artifact's Memory Entry in step with its Series and its `PUBLISHED` Posts (the table in `docs/series-spec.md`, section 3). It runs after a publish, after a published Post is deleted, and inside every membership change. Errors from the first two are logged as `series.memory_sync_failed` and swallowed. Any new code that deletes a published Post, or makes one stop being published, must call it too.
 
-- **Lost source.** When an entry without text loses the Post it was to be written from and others remain, `sync` points `source` at the first remaining one. A job that was reading the old Post then fails its attempt, and the next one reads the new Post.
+- **Lost source.** When an entry without text loses the Post it was to be written from and others remain, `sync` points `source` at the first remaining one. A job that was reading or writing from the old Post then fails its attempt without saving, and the next one reads the new Post.
 - **Sweep.** `SeriesMemorySweepService` (`series-maintenance` queue) repairs what those callers missed. It reads every Artifact in a Series and every Artifact's entry in batches, and calls `sync` only where `findOutOfStep` says something would change, so a quiet hour writes nothing. It queues entries `WRITING` for over 30 minutes again with the same `writeId`, moving `writeStartedAt` and counting in `writeRequeues`; after 24 the entry becomes `FAILED`, so the user can try again. A failed item is logged as `series.memory_repair_failed`, the rest go on, and the job throws at the end so BullMQ retries it.
 
 ### Auth flow
