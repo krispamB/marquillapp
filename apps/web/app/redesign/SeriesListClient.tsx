@@ -6,7 +6,7 @@ import type { ConnectedAccount, SubscriptionTier, UserProfile } from "../lib/typ
 import LibrarySwitch from "./LibrarySwitch";
 import RedesignShell from "./Shell";
 import { fetchSeriesList } from "./seriesRequests";
-import { failedEntriesLabel, type SeriesSummary } from "./seriesTypes";
+import { failedEntriesLabel, publishedTimeZone, type SeriesSummary } from "./seriesTypes";
 import { formatDay } from "./types";
 import useAuthedLoad from "./useAuthedLoad";
 
@@ -23,7 +23,7 @@ function SeriesRow({ series }: { series: SeriesSummary }) {
           <strong>{series.name}</strong>
           <small>
             <span>{postCount === 0 ? "No posts yet" : `${postCount} ${postCount === 1 ? "post" : "posts"}`}</span>
-            {lastPublishedAt ? <span>Last published <time dateTime={lastPublishedAt}>{formatDay(lastPublishedAt)}</time></span> : null}
+            {lastPublishedAt ? <span>Last published <time dateTime={lastPublishedAt}>{formatDay(lastPublishedAt, publishedTimeZone(lastPublishedAt))}</time></span> : null}
             {failedCount ? (
               <span className="mq-series-failed">
                 <AlertTriangle size={12} aria-hidden="true" />

@@ -1887,6 +1887,7 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-page-text { display: flex; flex-direction: column; gap: 4px; }
 .mq-page-text-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--ink-500); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
 .mq-page-text-head label { font-weight: 500; }
+.mq-page-text-head .is-over { color: var(--neg); font-weight: 500; }
 .mq-page-text textarea { display: block; width: 100%; padding: 6px 8px; overflow: hidden; resize: none; border: 1px solid var(--line-strong); border-radius: var(--r-md); outline: 0; background: var(--surface); color: var(--ink-900); font: 400 var(--fs-md)/1.6 var(--font-inter); }
 .mq-page-text textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
 .mq-page-text textarea::placeholder { color: var(--ink-400); }
@@ -1895,7 +1896,7 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-in-place-error { margin: 0; color: var(--neg); font-size: var(--fs-xs); line-height: 1.5; }
 .mq-in-place-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mq-quiet-button { display: inline-flex; min-height: var(--ctl-md); align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-600); font: 500 var(--fs-sm) var(--font-inter); cursor: pointer; }
-.mq-quiet-button:hover:not(:disabled) { background: var(--canvas-sub); color: var(--ink-900); }
+.mq-quiet-button:hover:not(:disabled), .mq-quiet-button[aria-expanded="true"] { background: var(--canvas-sub); color: var(--ink-900); }
 .mq-quiet-button:disabled { color: var(--ink-500); cursor: not-allowed; }
 /* A new Series is a blank page, so its fields have no boxes. */
 .mq-series-blank .mq-page-text textarea { padding: 0; border-color: transparent; border-radius: 0; background: transparent; box-shadow: none; }
@@ -1943,7 +1944,18 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-series-none { margin: 0 0 20px; color: var(--ink-500); font-size: var(--fs-md); line-height: 1.6; }
 .mq-series-next { position: relative; padding-left: var(--rail); }
 .mq-series-next-mark { position: absolute; top: 12px; left: -5px; }
-.mq-series-next > .mq-quiet-button { margin: 8px 0 0 -10px; }
+.mq-series-add { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0 -10px; }
+.mq-series-paste { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mq-series-paste > .mq-alert { margin: 0; }
+/* The whole post fits without pushing the rest of the form away. */
+.mq-page-text .mq-series-paste-text { max-height: 240px; overflow-y: auto; }
+.mq-series-paste-facts { display: grid; grid-template: auto auto / 160px minmax(0, 1fr); grid-auto-flow: column; gap: 4px 12px; }
+.mq-series-paste-facts label { color: var(--ink-500); font-size: var(--fs-2xs); font-weight: 500; }
+.mq-series-paste-facts input { width: 100%; min-width: 0; height: var(--ctl-md); padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); outline: 0; background: var(--surface); color: var(--ink-900); font: 400 var(--fs-sm) var(--font-inter); }
+.mq-series-paste-facts input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.mq-series-paste-facts input::placeholder { color: var(--ink-400); }
+.mq-link-button { padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-weight: 500; cursor: pointer; }
+.mq-link-button:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* Scrolled to on opening: the space keeps the tab bar off the composer. */
 .mq-series-end { scroll-margin-bottom: 64px; }
 
@@ -1980,6 +1992,8 @@ dialog.mq-modal-dialog { width: 100%; max-width: none; height: 100%; max-height:
   .mq-library-switch { display: flex; margin-bottom: var(--gap-section); }
   .mq-library-switch a { flex: 1; justify-content: center; }
   .mq-series-page { --rail: 20px; }
+  .mq-series-paste-facts { grid-template: none / minmax(0, 1fr); grid-auto-flow: row; }
+  .mq-series-paste-facts input + label { margin-top: 8px; }
   .mq-series-next .mq-artifact-studio-form { margin-top: 0; }
   .mq-series-end { scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom)); }
   /* The Series gets its own row: beside the other controls there is no room for its name. */

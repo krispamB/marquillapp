@@ -67,7 +67,7 @@ const field = (view: ReturnType<typeof render>, name: string) => view.getByLabel
  * React picks how it notices typing when react-dom loads, which is before this
  * file has a DOM. It then looks for a changed value on keyup, not on input.
  */
-function type(element: HTMLTextAreaElement, value: string) {
+function type(element: HTMLTextAreaElement | HTMLInputElement, value: string) {
   element.focus();
   fireEvent.change(element, { target: { value } });
   fireEvent.keyUp(element);
@@ -612,6 +612,106 @@ describe("SeriesStory", () => {
       await waitFor(() => expect(titles(view)).toEqual(["Post 1", "Post 3"]));
       await waitFor(() => expect(document.activeElement === row(view, "Post 3")).toBe(true));
     });
+
+    describe("pasting one from elsewhere", () => {
+      const input = (view: ReturnType<typeof render>, name: string) => view.getByLabelText(name) as HTMLInputElement;
+      /** A pasted post Mark is writing the entry for. */
+      const pasted = (id: string, day: string): MemoryEntry => ({
+        id, status: "WRITING", publishedAt: `${day}T00:00:00.000Z`, canRetry: false, publications: [], pasted: {},
+      });
+      async function openForm() {
+        const view = await openStory();
+        await waitFor(() => expect(sent.map(({ request }) => request)).toContain("GET /series/s1/upcoming?page=1"));
+        fireEvent.click(view.getByRole("button", { name: "Paste a post from elsewhere" }));
+        return view;
+      }
+      function fill(view: ReturnType<typeof render>, text: string, day: string, link = "") {
+        type(field(view, "Post text"), text);
+        type(input(view, "Published on"), day);
+        type(input(view, "LinkedIn link (optional)"), link);
+      }
+      const add = (view: ReturnType<typeof render>) => fireEvent.click(view.getByRole("button", { name: "Add post" }));
+
+      test("puts it at its date, clears for the next one, and shows one that is folded away", async () => {
+        publish(many(30));
+        const view = await openForm();
+        await view.findByRole("heading", { name: "Post 27" });
+        expect((view.getByRole("button", { name: "Add post" }) as HTMLButtonElement).disabled).toBe(true);
+
+        fill(view, "We shipped search.", "2026-01-29", "https://www.linkedin.com/posts/x");
+        const recent = pasted("n1", "2026-01-29");
+        replies["POST /series/s1/entries"] = { status: 201, body: { data: recent } };
+        publish([entry(30), entry(29), recent, ...many(28)]);
+        add(view);
+        await view.findByText(/^Added the post from Jan 29, 2026/);
+        // It joins what is on screen, and pushes nothing out.
+        expect(titles(view)).toEqual(["Post 27", "Post 28", "Post from elsewhere", "Post 29", "Post 30"]);
+        expect([field(view, "Post text").value, input(view, "Published on").value, input(view, "LinkedIn link (optional)").value]).toEqual(["", "", ""]);
+        expect(document.activeElement).toBe(field(view, "Post text"));
+
+        fill(view, "We started.", "2025-06-01");
+        const old = pasted("n2", "2025-06-01");
+        replies["POST /series/s1/entries"] = { status: 201, body: { data: old } };
+        publish([entry(30), entry(29), recent, ...many(28), old]);
+        add(view);
+        await view.findByText(/^Added the post from Jun 1, 2025/);
+        expect(titles(view).length).toBe(5);
+        fireEvent.click(view.getByRole("button", { name: "Show it" }));
+        await waitFor(() => expect(document.activeElement?.id).toBe("entry-n2"));
+
+        expect(writes()).toEqual([
+          { request: "POST /series/s1/entries", body: { text: "We shipped search.", publishedOn: "2026-01-29", link: "https://www.linkedin.com/posts/x" } },
+          { request: "POST /series/s1/entries", body: { text: "We started.", publishedOn: "2025-06-01", link: "" } },
+        ]);
+      });
+
+      test("refuses a future date, another site's link and a text that is too long, without losing anything", async () => {
+        const view = await openForm();
+
+        fill(view, "We shipped search.", "2999-01-01");
+        add(view);
+        expect((await view.findByRole("alert")).textContent).toContain("in the future");
+        fill(view, "We shipped search.", "2026-01-29", "https://linkedin.com.example.com/x");
+        add(view);
+        await view.findByText(/^That isn't a LinkedIn link/);
+        fill(view, "x".repeat(3_002), "2026-01-29");
+        add(view);
+        await view.findByText(/^The text is 2 characters too long/);
+
+        expect(field(view, "Post text").value.length).toBe(3_002);
+        expect(writes()).toEqual([]);
+      });
+
+      test("keeps the post when the API refuses it, and when the form is closed", async () => {
+        replies["POST /series/s1/entries"] = { status: 429, body: { message: "ThrottlerException: Too Many Requests" } };
+        const view = await openForm();
+
+        fill(view, "We shipped search.", "2026-01-29");
+        add(view);
+        expect((await view.findByRole("alert")).textContent).toContain("Wait a while");
+        fireEvent.click(view.getByRole("button", { name: "Done" }));
+        expect(view.queryByLabelText("Post text")).toBeNull();
+        expect(document.activeElement?.textContent).toContain("Paste a post from elsewhere");
+        fireEvent.click(view.getByRole("button", { name: "Paste a post from elsewhere" }));
+
+        expect(field(view, "Post text").value).toBe("We shipped search.");
+        expect(input(view, "Published on").value).toBe("2026-01-29");
+      });
+
+      test("says the limit when another tab took the last place", async () => {
+        replies["GET /series/s1"] = { body: { data: { ...releases, pastedCount: 49 } } };
+        replies["POST /series/s1/entries"] = { status: 409, body: { code: "series.pasted_limit_reached", limit: 50, message: "Full" } };
+        const view = await openForm();
+        replies["GET /series/s1"] = { body: { data: { ...releases, pastedCount: 50 } } };
+
+        fill(view, "We shipped search.", "2026-01-29");
+        add(view);
+
+        await view.findByText(/^This Series has 50 posts from elsewhere, the most it can keep/);
+        expect((view.getByRole("button", { name: "Add post" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(field(view, "Post text").value).toBe("We shipped search.");
+      });
+    });
   });
 
   test("writes the next one into this Series", async () => {
@@ -657,6 +757,28 @@ describe("SeriesList", () => {
     expect(releasesRow.textContent).toContain("1 entry couldn't be written");
     const callsRow = view.getByRole("link", { name: /Customer calls/ });
     expect(callsRow.textContent).toBe("Customer callsNo posts yet");
+  });
+
+  test("shows a pasted date as the day it is, west of UTC too", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      replies["GET /series"] = {
+        body: {
+          data: [
+            summary("s1", "Pasted", { lastPublishedAt: "2026-01-12T00:00:00.000Z" }),
+            summary("s2", "Published", { lastPublishedAt: "2026-01-12T00:00:00.001Z" }),
+          ],
+        },
+      };
+      const view = render(<SeriesList />);
+
+      expect((await view.findByRole("link", { name: /^Pasted/ })).textContent).toContain("Jan 12, 2026");
+      expect(view.getByRole("link", { name: /^Published/ }).textContent).toContain("Jan 11, 2026");
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 
   test("loads again after a failure", async () => {

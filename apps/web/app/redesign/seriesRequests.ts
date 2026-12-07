@@ -67,6 +67,11 @@ export async function fetchEntry(seriesId: string, entryId: string, signal?: Abo
   return (await readApi<Envelope<MemoryEntry>>(entryUrl(seriesId, entryId), { signal })).data;
 }
 
+/** Has Mark write an entry for a post published outside Marquill. `publishedOn` is a day, as `YYYY-MM-DD`. */
+export async function pasteEntry(seriesId: string, body: { text: string; publishedOn: string; link: string }) {
+  return (await readApi<Envelope<MemoryEntry>>(`${seriesUrl(seriesId)}/entries`, jsonRequest(body, { method: "POST" }))).data;
+}
+
 /** Has Mark write a failed entry again. Returns it as `WRITING`. */
 export async function retryEntry(seriesId: string, entryId: string) {
   return (await readApi<Envelope<MemoryEntry>>(`${entryUrl(seriesId, entryId)}/retry`, { method: "POST" })).data;
