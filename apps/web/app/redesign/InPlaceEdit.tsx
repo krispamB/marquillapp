@@ -17,6 +17,7 @@ export function PageTextField({
   value,
   onChange,
   maxLength,
+  canExceed = false,
   placeholder,
   className = "",
   autoFocus = false,
@@ -28,6 +29,8 @@ export function PageTextField({
   value: string;
   onChange: (value: string) => void;
   maxLength: number;
+  /** Takes longer text and flags the counter, where cutting a pasted text short would go unnoticed. */
+  canExceed?: boolean;
   placeholder?: string;
   className?: string;
   autoFocus?: boolean;
@@ -67,7 +70,7 @@ export function PageTextField({
     <div className="mq-page-text">
       <div className="mq-page-text-head">
         <label htmlFor={id}>{label}</label>
-        <span id={`${id}-count`}>
+        <span id={`${id}-count`} className={value.length > maxLength ? "is-over" : undefined}>
           {value.length.toLocaleString("en-US")} / {maxLength.toLocaleString("en-US")}
         </span>
       </div>
@@ -77,7 +80,7 @@ export function PageTextField({
         rows={1}
         className={className}
         value={value}
-        maxLength={maxLength}
+        maxLength={canExceed ? undefined : maxLength}
         placeholder={placeholder}
         aria-describedby={`${id}-count`}
         onChange={(event) => onChange(singleLine ? event.target.value.replace(/\s*\n\s*/g, " ") : event.target.value)}
@@ -89,12 +92,15 @@ export function PageTextField({
 
 /**
  * Wraps fields edited where they stand: Escape cancels, Ctrl or Cmd + Enter
- * saves. It stays open with the text intact when `onSave` fails; the caller
- * unmounts it when it succeeds.
+ * saves. It stays open with the text intact when `onSave` fails, and shows the
+ * error; the caller unmounts it when it succeeds. While saving, the buttons keep
+ * focus, so it isn't lost if that fails.
  */
 export function InPlaceForm({
   saveLabel = "Save",
   busyLabel = "Saving…",
+  cancelLabel = "Cancel",
+  isSecondary = false,
   canSave = true,
   hint,
   onSave,
@@ -103,6 +109,9 @@ export function InPlaceForm({
 }: {
   saveLabel?: string;
   busyLabel?: string;
+  cancelLabel?: string;
+  /** For a form beside a more important action. */
+  isSecondary?: boolean;
   canSave?: boolean;
   hint?: string;
   onSave: () => Promise<void>;
@@ -127,6 +136,7 @@ export function InPlaceForm({
   return (
     <form
       className="mq-in-place-form"
+      noValidate
       onSubmit={(event) => { event.preventDefault(); void save(); }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
@@ -141,10 +151,10 @@ export function InPlaceForm({
       {hint ? <p className="mq-in-place-hint">{hint}</p> : null}
       {error ? <p className="mq-in-place-error" role="alert">{error}</p> : null}
       <div className="mq-in-place-actions">
-        <button type="submit" className="mq-primary-button" disabled={!canSave || isSaving}>
+        <button type="submit" className={isSecondary ? "mq-secondary-button" : "mq-primary-button"} disabled={!canSave} aria-disabled={isSaving}>
           {isSaving ? busyLabel : saveLabel}
         </button>
-        <button type="button" className="mq-quiet-button" disabled={isSaving} onClick={onCancel}>Cancel</button>
+        <button type="button" className="mq-quiet-button" aria-disabled={isSaving} onClick={() => { if (!isSaving) onCancel(); }}>{cancelLabel}</button>
       </div>
     </form>
   );

@@ -1,9 +1,9 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { ChevronsUpDown } from "lucide-react";
 import type { ActionMenuItem } from "./ActionMenu";
-import SeriesEntry from "./SeriesEntry";
+import SeriesEntry, { type EntryDraft } from "./SeriesEntry";
 import { failedEntriesLabel, SERIES_LIMITS, type MemoryEntry, type SeriesSummary } from "./seriesTypes";
 
 /** Posts shown when a Series opens, and how many each unfold adds. */
@@ -11,6 +11,10 @@ export const RECENT_POSTS = 4;
 const UNFOLD = 10;
 /** Folding away one or two posts saves nothing. */
 const MIN_FOLDED = 3;
+
+/** How many of the loaded posts are on screen when the user has asked to see `shown`. */
+export const visiblePosts = (loaded: number, hasMore: boolean, shown: number) =>
+  (hasMore || loaded - shown >= MIN_FOLDED ? Math.min(loaded, shown) : loaded);
 
 /** The story so far, oldest first: older posts folded away, then the newest. */
 export default function SeriesTimeline({
@@ -23,6 +27,7 @@ export default function SeriesTimeline({
   onShow,
   actionsFor,
   onChange,
+  onRemove,
 }: {
   seriesId: string;
   /** Newest first, as the API lists them. */
@@ -38,10 +43,13 @@ export default function SeriesTimeline({
   onShow: (shown: number) => void;
   actionsFor: (entry: MemoryEntry) => ActionMenuItem[];
   onChange: (entryId: string, entry: MemoryEntry | null) => void;
+  onRemove: (entryId: string) => void;
 }) {
-  const isFolded = hasMore || items.length - shown >= MIN_FOLDED;
+  /** Text being written, by entry. Kept here, so folding an entry away doesn't lose it. */
+  const [drafts, setDrafts] = useState<Record<string, EntryDraft | undefined>>({});
+  const visible = items.slice(0, visiblePosts(items.length, hasMore, shown));
+  const isFolded = hasMore || visible.length < items.length;
   const isLoading = hasMore && shown > items.length;
-  const visible = isFolded ? items.slice(0, shown) : items;
   const isFailed = ({ status }: MemoryEntry) => status === "FAILED";
   const foldedCount = (hasMore ? counts?.postCount ?? 0 : items.length) - visible.length;
   const foldedFailed = hasMore
@@ -80,8 +88,11 @@ export default function SeriesTimeline({
             <SeriesEntry
               seriesId={seriesId}
               entry={entry}
+              draft={drafts[entry.id]}
               actions={actionsFor(entry)}
+              onDraft={(draft) => setDrafts((current) => ({ ...current, [entry.id]: draft }))}
               onChange={(changed) => onChange(entry.id, changed)}
+              onRemove={() => onRemove(entry.id)}
             />
           </Fragment>
         ))}

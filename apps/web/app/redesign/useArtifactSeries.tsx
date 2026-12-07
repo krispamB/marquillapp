@@ -7,7 +7,7 @@ import type { ActionMenuItem } from "./ActionMenu";
 import type { SeriesRef } from "./artifactTypes";
 import ChooseSeriesDialog from "./ChooseSeriesDialog";
 import ConfirmDialog from "./ConfirmDialog";
-import { setArtifactSeries } from "./seriesRequests";
+import { fetchArtifactSeries, setArtifactSeries } from "./seriesRequests";
 
 /** The artifact an action is about. `title` is what the user sees, so never empty. */
 export type SeriesTarget = { id: string; title: string; series?: SeriesRef };
@@ -59,6 +59,26 @@ export default function useArtifactSeries({
     }
   }
 
+  /** Asks first when there is an entry to lose. The page may be behind: the artifact can have been published since it loaded. */
+  async function takeOut(artifact: SeriesTarget, from: SeriesRef) {
+    if (from.hasEntry) return setTakingOut(artifact);
+    setNotice(null);
+    let series: SeriesRef | undefined;
+    try {
+      series = await fetchArtifactSeries(artifact.id);
+    } catch {
+      setNotice({ text: `“${artifact.title}” wasn't taken out, because we couldn't check whether that deletes a memory entry. Try again in a moment.`, isError: true });
+      return;
+    }
+    if (series?.id !== from.id) {
+      onChange(artifact.id, series);
+      setNotice({ text: `“${artifact.title}” had already left ${from.name}.` });
+    } else if (series.hasEntry) {
+      onChange(artifact.id, series);
+      setTakingOut({ ...artifact, series });
+    } else await change(artifact, null);
+  }
+
   function actions(artifact: SeriesTarget): ActionMenuItem[] {
     const { series } = artifact;
     if (!series) {
@@ -66,7 +86,7 @@ export default function useArtifactSeries({
     }
     return [
       { label: "Move to another Series", icon: <ArrowRight size={14} />, onSelect: () => setChoosingFor(artifact) },
-      { label: "Take out of Series", icon: <Undo2 size={14} />, onSelect: () => (series.hasEntry ? setTakingOut(artifact) : void change(artifact, null)) },
+      { label: "Take out of Series", icon: <Undo2 size={14} />, onSelect: () => void takeOut(artifact, series) },
     ];
   }
 

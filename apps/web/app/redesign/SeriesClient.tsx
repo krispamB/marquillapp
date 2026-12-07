@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PenLine, Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -12,14 +12,14 @@ import ArtifactComposer from "./ArtifactComposer";
 import ConfirmDialog from "./ConfirmDialog";
 import { InPlaceForm, PageTextField } from "./InPlaceEdit";
 import PostArtifactPicker from "./PostArtifactPicker";
-import { entryTitle } from "./SeriesEntry";
-import SeriesTimeline, { RECENT_POSTS } from "./SeriesTimeline";
+import { entryElementId, entryTitle } from "./SeriesEntry";
+import SeriesPasteForm, { BLANK_PASTE } from "./SeriesPasteForm";
+import SeriesTimeline, { RECENT_POSTS, visiblePosts } from "./SeriesTimeline";
 import SeriesUpcoming from "./SeriesUpcoming";
 import RedesignShell from "./Shell";
 import StorageQuotaBanner from "./StorageQuotaBanner";
-import { ApiRequestError } from "./api";
 import { artifactDisplayTitle } from "./artifactPresentation";
-import { deleteSeries, fetchEntries, fetchSeries, fetchSeriesList, fetchUpcoming, updateSeries } from "./seriesRequests";
+import { deleteSeries, fetchEntries, fetchSeries, fetchSeriesList, fetchUpcoming, isNotFound, updateSeries } from "./seriesRequests";
 import { BRIEF_HINT, SERIES_LIMITS, studioHref, type MemoryEntry, type SeriesDetail, type SeriesSummary } from "./seriesTypes";
 import { canUseResearch } from "./tier-access";
 import useArtifactComposer from "./useArtifactComposer";
@@ -29,8 +29,6 @@ import useAuthedLoad from "./useAuthedLoad";
 const NEW_SERIES = "new";
 /** The API's page size. */
 const ENTRIES_PER_PAGE = 20;
-
-const isNotFound = (reason: unknown) => reason instanceof ApiRequestError && reason.status === 404;
 
 /** What deleting the Series takes with it. */
 function deleteConsequence({ brief, entryCount }: SeriesDetail) {
@@ -202,6 +200,7 @@ function SeriesPosts({
   counts,
   researchAvailable,
   onCountsChange,
+  onPastedFull,
 }: {
   series: SeriesDetail;
   /** This Series in the list, once loaded. */
@@ -209,13 +208,21 @@ function SeriesPosts({
   researchAvailable: boolean;
   /** Called when what the Series holds has changed, so its counts have to be read again. */
   onCountsChange: () => void;
+  /** Called when the API refuses a pasted post because the Series has no room for it. */
+  onPastedFull: () => void;
 }) {
   const { id, name } = series;
   const [shown, setShown] = useState(RECENT_POSTS);
   const [upcomingPages, setUpcomingPages] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
+  const [isPasting, setIsPasting] = useState(false);
+  const [pasteDraft, setPasteDraft] = useState(BLANK_PASTE);
+  const pasteButtonRef = useRef<HTMLButtonElement>(null);
+  const lineRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const hasOpened = useRef(false);
+  /** Takes focus to its new place once the timeline has changed. Returns false while that isn't there yet. */
+  const moveFocus = useRef<(() => boolean) | null>(null);
   const entryPages = Math.ceil(shown / ENTRIES_PER_PAGE);
   const loadEntries = useCallback((signal: AbortSignal) => fetchEntries(id, entryPages, signal), [entryPages, id]);
   const loadUpcoming = useCallback((signal: AbortSignal) => fetchUpcoming(id, upcomingPages, signal), [id, upcomingPages]);
@@ -246,6 +253,63 @@ function SeriesPosts({
     onCountsChange();
   }
 
+  function handleEntryRemoved(entryId: string) {
+    const items = published?.items ?? [];
+    const index = items.findIndex((item) => item.id === entryId);
+    // Focus goes to the next post down, or else the one above.
+    const neighbour = items[index - 1] ?? items[index + 1];
+    setPublished((current) => current && { ...current, items: current.items.filter((item) => item.id !== entryId) });
+    moveFocus.current = () => {
+      const passage = neighbour && document.getElementById(entryElementId(neighbour.id));
+      (passage ?? lineRef.current)?.focus({ preventScroll: true });
+      return true;
+    };
+    reloadPublished();
+    onCountsChange();
+  }
+
+  function handlePasted(entry: MemoryEntry) {
+    if (published) {
+      const { items, hasMore } = published;
+      const older = items.findIndex(({ publishedAt }) => publishedAt <= entry.publishedAt);
+      // Otherwise it belongs further back than what is loaded.
+      if (older >= 0 || !hasMore) {
+        const index = older >= 0 ? older : items.length;
+        const visible = visiblePosts(items.length, hasMore, shown);
+        setPublished((current) => current && { ...current, items: [...current.items.slice(0, index), entry, ...current.items.slice(index)] });
+        // One more on screen, so it doesn't fold another away.
+        if (index <= visible) setShown(visible + 1);
+      }
+    }
+    reloadPublished();
+    onCountsChange();
+  }
+
+  /** Goes to an entry, unfolding and loading what is in the way. */
+  function showEntry({ id: entryId }: MemoryEntry) {
+    function goTo() {
+      const passage = document.getElementById(entryElementId(entryId));
+      passage?.scrollIntoView?.({ block: "center" });
+      passage?.focus({ preventScroll: true });
+      return Boolean(passage);
+    }
+    if (goTo()) return;
+    const index = published?.items.findIndex((item) => item.id === entryId) ?? -1;
+    if (index < 0 && !published?.hasMore) return;
+    moveFocus.current = goTo;
+    // It's further back than what is loaded, and only loading the rest finds it.
+    setShown(index >= 0 ? index + 1 : Infinity);
+  }
+
+  useLayoutEffect(() => {
+    if (moveFocus.current?.() || !published?.hasMore) moveFocus.current = null;
+  }, [published, shown]);
+
+  // The form opens below the composer, which is usually at the bottom of the screen already.
+  useEffect(() => {
+    if (isPasting) endRef.current?.scrollIntoView?.({ block: "end" });
+  }, [isPasting]);
+
   // The page opens at the end, where the next post goes, once it has its length.
   const isPublishedSettled = Boolean(published || publishedError);
   const isSettled = isPublishedSettled && Boolean(upcoming || upcomingError);
@@ -258,7 +322,7 @@ function SeriesPosts({
   return (
     <>
       {membership.ui}
-      <div className="mq-series-line">
+      <div ref={lineRef} tabIndex={-1} className="mq-series-line">
         {publishedError ? <LoadError text="We couldn't load what's published." onRetry={reloadPublished} /> : null}
         {published?.items.length ? (
           <SeriesTimeline
@@ -269,6 +333,7 @@ function SeriesPosts({
             canUnfold={!publishedError}
             onShow={setShown}
             onChange={handleEntryChange}
+            onRemove={handleEntryRemoved}
             actionsFor={(entry) => (entry.artifact && !entry.artifact.deleted
               ? membership.actions({
                 id: entry.artifact.id,
@@ -280,7 +345,7 @@ function SeriesPosts({
         ) : published ? (
           <p className="mq-series-none">
             Nothing in this Series is published yet.
-            {upcoming?.items.length ? null : " Write the first post below, or add an artifact you already have."}
+            {upcoming?.items.length ? null : " Write the first post below, or add ones you've already published so Mark knows the story so far."}
           </p>
         ) : publishedError ? null : <p className="mq-series-none" role="status">Loading the posts in this Series…</p>}
 
@@ -293,7 +358,7 @@ function SeriesPosts({
             actionsFor={(artifact) => membership.actions({
               id: artifact.id,
               title: artifactDisplayTitle(artifact),
-              // Nothing is published, so there is no entry to lose.
+              // As far as the page knows. Taking it out checks first.
               series: { id, name, hasEntry: false },
             })}
           />
@@ -305,7 +370,27 @@ function SeriesPosts({
       <section className="mq-series-next" aria-label="Write the next one">
         <span className="mq-series-next-mark"><MarquillMark size={20} theme="auto" title="" /></span>
         <SeriesComposer seriesId={id} researchAvailable={researchAvailable} />
-        <button type="button" className="mq-quiet-button" onClick={() => setIsAdding(true)}>Add an existing artifact</button>
+        <div className="mq-series-add">
+          <button ref={pasteButtonRef} type="button" className="mq-quiet-button" aria-expanded={isPasting} onClick={() => setIsPasting(!isPasting)}>
+            Paste a post from elsewhere
+          </button>
+          <button type="button" className="mq-quiet-button" onClick={() => setIsAdding(true)}>Add an existing artifact</button>
+        </div>
+        {isPasting ? (
+          <SeriesPasteForm
+            seriesId={id}
+            pastedCount={series.pastedCount}
+            draft={pasteDraft}
+            onDraft={setPasteDraft}
+            onAdd={handlePasted}
+            onFull={onPastedFull}
+            onShow={showEntry}
+            onClose={() => {
+              setIsPasting(false);
+              pasteButtonRef.current?.focus({ preventScroll: true });
+            }}
+          />
+        ) : null}
       </section>
       <div ref={endRef} className="mq-series-end" />
 
@@ -363,6 +448,10 @@ export function SeriesStory({
             onCountsChange={() => {
               retry();
               reloadAll();
+            }}
+            onPastedFull={() => {
+              setSeries((current) => current && { ...current, pastedCount: SERIES_LIMITS.pasted });
+              retry();
             }}
           />
         </>

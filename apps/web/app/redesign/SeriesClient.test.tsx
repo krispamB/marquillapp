@@ -67,7 +67,7 @@ const field = (view: ReturnType<typeof render>, name: string) => view.getByLabel
  * React picks how it notices typing when react-dom loads, which is before this
  * file has a DOM. It then looks for a changed value on keyup, not on input.
  */
-function type(element: HTMLTextAreaElement, value: string) {
+function type(element: HTMLTextAreaElement | HTMLInputElement, value: string) {
   element.focus();
   fireEvent.change(element, { target: { value } });
   fireEvent.keyUp(element);
@@ -174,6 +174,9 @@ describe("SeriesStory", () => {
     const draft: UpcomingArtifact = { id: "a2", type: "POLL", status: "GENERATING", createdAt: "2026-12-02T09:00:00.000Z" };
     const upcoming = (data: UpcomingArtifact[], page = 1, pages = 1): Reply => ({ body: { data, page, pages } });
     const page = (number: number) => `GET /series/s1/upcoming?page=${number}`;
+    /** The artifact as it is now, which taking it out reads first. */
+    const current = (hasEntry: boolean): Reply =>
+      ({ body: { data: { id: "a1", series: { id: "s1", name: "Weekly releases", hasEntry } } } });
 
     test("lists them in the API's order, a page at a time", async () => {
       replies[page(1)] = upcoming([launch], 1, 2);
@@ -204,6 +207,7 @@ describe("SeriesStory", () => {
 
     test("takes one out without asking", async () => {
       replies[page(1)] = upcoming([launch]);
+      replies["GET /artifacts/a1"] = current(false);
       replies["PUT /artifacts/a1/series"] = { body: { data: { id: "a1" } } };
       const view = await openStory();
       await view.findByRole("link", { name: "Launch day" });
@@ -235,6 +239,7 @@ describe("SeriesStory", () => {
 
     test("says so when a change fails, and keeps the row", async () => {
       replies[page(1)] = upcoming([launch]);
+      replies["GET /artifacts/a1"] = current(false);
       replies["PUT /artifacts/a1/series"] = { status: 503, body: { message: "Try again soon." } };
       const view = await openStory();
 
@@ -242,6 +247,39 @@ describe("SeriesStory", () => {
 
       expect((await view.findByRole("alert")).textContent).toContain("“Launch day” wasn't changed. Try again soon.");
       expect(view.getByRole("link", { name: "Launch day" })).toBeTruthy();
+    });
+
+    test("asks before taking one out that was published after the page loaded", async () => {
+      replies[page(1)] = upcoming([launch]);
+      replies["GET /artifacts/a1"] = current(true);
+      const view = await openStory();
+
+      await act(view, "Launch day", "Take out of Series");
+
+      expect((await view.findByRole("dialog")).textContent).toContain("This deletes its memory entry");
+      expect(writes()).toEqual([]);
+    });
+
+    test("changes nothing when it can't check for an entry", async () => {
+      replies[page(1)] = upcoming([launch]);
+      replies["GET /artifacts/a1"] = { status: 503, body: {} };
+      const view = await openStory();
+
+      await act(view, "Launch day", "Take out of Series");
+
+      expect((await view.findByRole("alert")).textContent).toContain("“Launch day” wasn't taken out");
+      expect(writes()).toEqual([]);
+    });
+
+    test("leaves an artifact alone that has moved to another Series meanwhile", async () => {
+      replies[page(1)] = upcoming([launch]);
+      replies["GET /artifacts/a1"] = { body: { data: { id: "a1", series: { id: "s2", name: "Customer calls", hasEntry: false } } } };
+      const view = await openStory();
+
+      await act(view, "Launch day", "Take out of Series");
+
+      await view.findByText("“Launch day” had already left Weekly releases.");
+      expect(writes()).toEqual([]);
     });
 
     test("adds an existing artifact, even from another Series, but not one already here", async () => {
@@ -369,25 +407,34 @@ describe("SeriesStory", () => {
       ]);
       const view = await openStory();
       await view.findByRole("heading", { name: "Post 3" });
+      /** What the row's menu offers. */
+      const menu = (title: string) => {
+        const trigger = within(row(view, title)).getByRole("button", { name: `Actions for ${title}` });
+        fireEvent.click(trigger);
+        const items = view.getAllByRole("menuitem").map((item) => item.textContent?.trim());
+        fireEvent.click(trigger);
+        return items;
+      };
 
       expect(row(view, "Post 6").textContent).toContain("Mark is writing this entry.");
       expect(row(view, "Post 5").textContent).toContain("Mark couldn't write this entry, so he skips it.");
       expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
       expect(row(view, "Post 4").textContent).toContain("Entry deleted. Mark doesn't read this post.");
-      expect(within(row(view, "Post 4")).getByRole("button", { name: "Actions for Post 4" })).toBeTruthy();
+      expect(menu("Post 6")).toEqual(["Move to another Series", "Take out of Series", "Delete entry"]);
+      expect(menu("Post 4")).toEqual(["Move to another Series", "Take out of Series"]);
 
       // Gone from the library, so it can't be opened, moved or taken out.
       expect(row(view, "Post 3").textContent).toContain("Artifact deleted");
       expect(row(view, "Post 3").textContent).toContain("Said 3.");
       expect(within(row(view, "Post 3")).queryByRole("link", { name: "Post 3" })).toBeNull();
-      expect(within(row(view, "Post 3")).queryByRole("button")).toBeNull();
+      expect(menu("Post 3")).toEqual(["Edit entry", "Delete entry"]);
 
       const pasted = row(view, "Post from elsewhere");
       expect(pasted.textContent).toContain("Added by hand");
       expect(pasted.querySelector("time")?.textContent).toBe(
         new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date("2026-01-02")),
       );
-      expect(within(pasted).queryByRole("button")).toBeNull();
+      expect(menu("Post from elsewhere")).toEqual(["Edit entry", "Delete entry"]);
     });
 
     test("links each account a post was published to", async () => {
@@ -454,6 +501,7 @@ describe("SeriesStory", () => {
 
     test("takes out a post whose entry is deleted without asking, and moves one with an entry without asking", async () => {
       publish([entry(2), entry(1, { status: "DELETED", whatItSaid: undefined })]);
+      replies["GET /artifacts/a1"] = { body: { data: { id: "a1", series: { id: "s1", name: "Weekly releases", hasEntry: false } } } };
       replies["PUT /artifacts/a1/series"] = { body: { data: { id: "a1" } } };
       replies["PUT /artifacts/a2/series"] = { body: { data: { id: "a2", series: { id: "s2", name: "Customer calls", hasEntry: true } } } };
       const view = await openStory();
@@ -463,6 +511,206 @@ describe("SeriesStory", () => {
       await act(view, "Post 2", "Move to another Series");
       fireEvent.click(await within(view.getByRole("dialog")).findByRole("button", { name: "Customer calls" }));
       await view.findByText("“Post 2” is now in Customer calls.");
+    });
+
+    test("edits both texts in place, and requires what it said", async () => {
+      publish([entry(1)]);
+      replies["PATCH /series/s1/entries/e1"] = { body: { data: entry(1, { whatItSaid: "Search shipped.", howItWasTold: undefined }) } };
+      const view = await openStory();
+
+      fireEvent.click(await view.findByRole("button", { name: /Told 1\./ }));
+      expect(document.activeElement).toBe(field(view, "How it was told (optional)"));
+      type(field(view, "How it was told (optional)"), "");
+      type(field(view, "What it said"), "  ");
+      expect((view.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+      type(field(view, "What it said"), "Search shipped.");
+      expect(view.getByText("15 / 600")).toBeTruthy();
+      fireEvent.click(view.getByRole("button", { name: "Save" }));
+
+      await view.findByRole("button", { name: /Search shipped\./ });
+      expect(writes()).toEqual([
+        { request: "PATCH /series/s1/entries/e1", body: { whatItSaid: "Search shipped.", howItWasTold: "" } },
+      ]);
+      await waitFor(() => expect(document.activeElement?.textContent).toBe("Add how it was told."));
+    });
+
+    test("leaves the entry as it was on Escape, and gives focus back", async () => {
+      publish([entry(1)]);
+      const view = await openStory();
+
+      fireEvent.click(await view.findByRole("button", { name: /Said 1\./ }));
+      type(field(view, "What it said"), "Never mind");
+      fireEvent.keyDown(field(view, "What it said"), { key: "Escape" });
+
+      await waitFor(() => expect(document.activeElement?.textContent).toContain("Said 1."));
+      expect(writes()).toEqual([]);
+    });
+
+    test("keeps what the user types when Mark finishes meanwhile, and their save wins", async () => {
+      publish([entry(2, { status: "FAILED", whatItSaid: undefined, howItWasTold: undefined }), entry(1, { status: "WRITING", whatItSaid: undefined, howItWasTold: undefined })]);
+      replies["PATCH /series/s1/entries/e1"] = { body: { data: entry(1, { whatItSaid: "Mine.", howItWasTold: undefined }) } };
+      replies["PUT /artifacts/a2/series"] = { body: { data: { id: "a2", series: { id: "s2", name: "Customer calls", hasEntry: true } } } };
+      const view = await openStory();
+      await view.findByRole("heading", { name: "Post 1" });
+
+      fireEvent.click(within(row(view, "Post 1")).getByRole("button", { name: "Write it yourself" }));
+      expect(field(view, "What it said").value).toBe("");
+      type(field(view, "What it said"), "Mine.");
+      // Moving another post reads the timeline again, with Mark's finished text in it.
+      publish([entry(1, { whatItSaid: "Mark's." })]);
+      await act(view, "Post 2", "Move to another Series");
+      fireEvent.click(await within(view.getByRole("dialog")).findByRole("button", { name: "Customer calls" }));
+      await waitFor(() => expect(row(view, "Post 1").className).toContain("is-written"));
+      expect(field(view, "What it said").value).toBe("Mine.");
+      fireEvent.click(view.getByRole("button", { name: "Save" }));
+
+      await view.findByRole("button", { name: /Mine\./ });
+      expect(writes().at(-1)?.body).toEqual({ whatItSaid: "Mine.", howItWasTold: "" });
+    });
+
+    test("keeps the typed text through a fold, and when the entry was deleted somewhere else", async () => {
+      publish(many(8));
+      replies["PATCH /series/s1/entries/e1"] = { status: 404, body: { message: "Memory Entry not found" } };
+      const view = await openStory();
+      fireEvent.click(await view.findByRole("button", { name: /^4 earlier posts/ }));
+      fireEvent.click(view.getByRole("button", { name: /Said 1\./ }));
+      type(field(view, "What it said"), "Mine.");
+      fireEvent.click(view.getByRole("button", { name: "Fold earlier posts" }));
+      fireEvent.click(view.getByRole("button", { name: /^4 earlier posts/ }));
+
+      fireEvent.click(view.getByRole("button", { name: "Save" }));
+      expect((await view.findByRole("alert")).textContent).toContain("deleted somewhere else");
+      expect(field(view, "What it said").value).toBe("Mine.");
+    });
+
+    test("deletes an artifact's entry after asking, and keeps its post", async () => {
+      publish([entry(1)]);
+      replies["DELETE /series/s1/entries/e1"] = { body: { data: { id: "e1" } } };
+      const view = await openStory();
+
+      await act(view, "Post 1", "Delete entry");
+      const dialog = view.getByRole("dialog");
+      expect(dialog.textContent).toContain("The post stays, and Mark won't know about it");
+      expect(writes()).toEqual([]);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete entry" }));
+
+      await view.findByText("Entry deleted. Mark doesn't read this post.");
+      expect(view.queryByText("Said 1.")).toBeNull();
+      expect(view.queryByRole("dialog")).toBeNull();
+    });
+
+    test("takes a pasted post off the page with its entry, even if it was already deleted", async () => {
+      const pasted = (n: number) => entry(n, { artifact: undefined, publications: [], pasted: {} });
+      publish([entry(3), pasted(2), entry(1)]);
+      replies["DELETE /series/s1/entries/e2"] = { status: 404, body: { message: "Memory Entry not found" } };
+      const view = await openStory();
+
+      await act(view, "Post from elsewhere", "Delete entry");
+      publish([entry(3), entry(1)]);
+      fireEvent.click(within(view.getByRole("dialog")).getByRole("button", { name: "Delete entry" }));
+
+      await waitFor(() => expect(titles(view)).toEqual(["Post 1", "Post 3"]));
+      await waitFor(() => expect(document.activeElement === row(view, "Post 3")).toBe(true));
+    });
+
+    describe("pasting one from elsewhere", () => {
+      const input = (view: ReturnType<typeof render>, name: string) => view.getByLabelText(name) as HTMLInputElement;
+      /** A pasted post Mark is writing the entry for. */
+      const pasted = (id: string, day: string): MemoryEntry => ({
+        id, status: "WRITING", publishedAt: `${day}T00:00:00.000Z`, canRetry: false, publications: [], pasted: {},
+      });
+      async function openForm() {
+        const view = await openStory();
+        await waitFor(() => expect(sent.map(({ request }) => request)).toContain("GET /series/s1/upcoming?page=1"));
+        fireEvent.click(view.getByRole("button", { name: "Paste a post from elsewhere" }));
+        return view;
+      }
+      function fill(view: ReturnType<typeof render>, text: string, day: string, link = "") {
+        type(field(view, "Post text"), text);
+        type(input(view, "Published on"), day);
+        type(input(view, "LinkedIn link (optional)"), link);
+      }
+      const add = (view: ReturnType<typeof render>) => fireEvent.click(view.getByRole("button", { name: "Add post" }));
+
+      test("puts it at its date, clears for the next one, and shows one that is folded away", async () => {
+        publish(many(30));
+        const view = await openForm();
+        await view.findByRole("heading", { name: "Post 27" });
+        expect((view.getByRole("button", { name: "Add post" }) as HTMLButtonElement).disabled).toBe(true);
+
+        fill(view, "We shipped search.", "2026-01-29", "https://www.linkedin.com/posts/x");
+        const recent = pasted("n1", "2026-01-29");
+        replies["POST /series/s1/entries"] = { status: 201, body: { data: recent } };
+        publish([entry(30), entry(29), recent, ...many(28)]);
+        add(view);
+        await view.findByText(/^Added the post from Jan 29, 2026/);
+        // It joins what is on screen, and pushes nothing out.
+        expect(titles(view)).toEqual(["Post 27", "Post 28", "Post from elsewhere", "Post 29", "Post 30"]);
+        expect([field(view, "Post text").value, input(view, "Published on").value, input(view, "LinkedIn link (optional)").value]).toEqual(["", "", ""]);
+        expect(document.activeElement).toBe(field(view, "Post text"));
+
+        fill(view, "We started.", "2025-06-01");
+        const old = pasted("n2", "2025-06-01");
+        replies["POST /series/s1/entries"] = { status: 201, body: { data: old } };
+        publish([entry(30), entry(29), recent, ...many(28), old]);
+        add(view);
+        await view.findByText(/^Added the post from Jun 1, 2025/);
+        expect(titles(view).length).toBe(5);
+        fireEvent.click(view.getByRole("button", { name: "Show it" }));
+        await waitFor(() => expect(document.activeElement?.id).toBe("entry-n2"));
+
+        expect(writes()).toEqual([
+          { request: "POST /series/s1/entries", body: { text: "We shipped search.", publishedOn: "2026-01-29", link: "https://www.linkedin.com/posts/x" } },
+          { request: "POST /series/s1/entries", body: { text: "We started.", publishedOn: "2025-06-01", link: "" } },
+        ]);
+      });
+
+      test("refuses a future date, another site's link and a text that is too long, without losing anything", async () => {
+        const view = await openForm();
+
+        fill(view, "We shipped search.", "2999-01-01");
+        add(view);
+        expect((await view.findByRole("alert")).textContent).toContain("in the future");
+        fill(view, "We shipped search.", "2026-01-29", "https://linkedin.com.example.com/x");
+        add(view);
+        await view.findByText(/^That isn't a LinkedIn link/);
+        fill(view, "x".repeat(3_002), "2026-01-29");
+        add(view);
+        await view.findByText(/^The text is 2 characters too long/);
+
+        expect(field(view, "Post text").value.length).toBe(3_002);
+        expect(writes()).toEqual([]);
+      });
+
+      test("keeps the post when the API refuses it, and when the form is closed", async () => {
+        replies["POST /series/s1/entries"] = { status: 429, body: { message: "ThrottlerException: Too Many Requests" } };
+        const view = await openForm();
+
+        fill(view, "We shipped search.", "2026-01-29");
+        add(view);
+        expect((await view.findByRole("alert")).textContent).toContain("Wait a while");
+        fireEvent.click(view.getByRole("button", { name: "Done" }));
+        expect(view.queryByLabelText("Post text")).toBeNull();
+        expect(document.activeElement?.textContent).toContain("Paste a post from elsewhere");
+        fireEvent.click(view.getByRole("button", { name: "Paste a post from elsewhere" }));
+
+        expect(field(view, "Post text").value).toBe("We shipped search.");
+        expect(input(view, "Published on").value).toBe("2026-01-29");
+      });
+
+      test("says the limit when another tab took the last place", async () => {
+        replies["GET /series/s1"] = { body: { data: { ...releases, pastedCount: 49 } } };
+        replies["POST /series/s1/entries"] = { status: 409, body: { code: "series.pasted_limit_reached", limit: 50, message: "Full" } };
+        const view = await openForm();
+        replies["GET /series/s1"] = { body: { data: { ...releases, pastedCount: 50 } } };
+
+        fill(view, "We shipped search.", "2026-01-29");
+        add(view);
+
+        await view.findByText(/^This Series has 50 posts from elsewhere, the most it can keep/);
+        expect((view.getByRole("button", { name: "Add post" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(field(view, "Post text").value).toBe("We shipped search.");
+      });
     });
   });
 
@@ -509,6 +757,28 @@ describe("SeriesList", () => {
     expect(releasesRow.textContent).toContain("1 entry couldn't be written");
     const callsRow = view.getByRole("link", { name: /Customer calls/ });
     expect(callsRow.textContent).toBe("Customer callsNo posts yet");
+  });
+
+  test("shows a pasted date as the day it is, west of UTC too", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      replies["GET /series"] = {
+        body: {
+          data: [
+            summary("s1", "Pasted", { lastPublishedAt: "2026-01-12T00:00:00.000Z" }),
+            summary("s2", "Published", { lastPublishedAt: "2026-01-12T00:00:00.001Z" }),
+          ],
+        },
+      };
+      const view = render(<SeriesList />);
+
+      expect((await view.findByRole("link", { name: /^Pasted/ })).textContent).toContain("Jan 12, 2026");
+      expect(view.getByRole("link", { name: /^Published/ }).textContent).toContain("Jan 11, 2026");
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 
   test("loads again after a failure", async () => {
