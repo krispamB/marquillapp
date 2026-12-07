@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Job, UnrecoverableError } from 'bullmq';
 import type { AgentRunner } from '../../agent/agent-runner.interface';
 import type { ArtifactWriter } from '../../artifact/artifact-writer.interface';
+import type { SeriesContextReader } from '../../series/series-context.interface';
 import type { CreditMeterService } from '../../feature-gating/credit-meter.service';
 import type { FeatureGatingService } from '../../feature-gating/feature-gating.service';
 import { FeatureGateForbiddenException } from '../../feature-gating/feature-gating.exception';
@@ -46,6 +47,7 @@ export interface RunRecordStore {
 export interface ArtifactRunDeps {
   agent: AgentRunner;
   artifacts: ArtifactWriter;
+  series: SeriesContextReader;
   designSystems: DesignSystemResolver;
   renderer: DocumentRenderer;
   fonts: DocumentFontInliner;
@@ -84,7 +86,7 @@ export const isTerminalJobFailure = (job: Job, error: Error): boolean =>
   isUnrecoverableFailure(error) || job.attemptsMade >= (job.opts.attempts ?? 1);
 
 /**
- * The `workflow` queue's consumer: it builds a `StepContext` out of the six role
+ * The `workflow` queue's consumer: it builds a `StepContext` out of its role
  * interfaces and hands the job to the engine.
  *
  * It is a class rather than the free functions the other handlers use because
@@ -159,6 +161,7 @@ export class ArtifactRunProcessor {
       logger,
       agent: this.deps.agent,
       artifacts: this.deps.artifacts,
+      series: this.deps.series,
       designSystems: this.deps.designSystems,
       renderer: this.deps.renderer,
       fonts: this.deps.fonts,

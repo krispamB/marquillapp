@@ -136,6 +136,7 @@ const makeProcessor = () => {
   const processor = new ArtifactRunProcessor({
     agent: agent as any,
     artifacts: artifacts as any,
+    series: { readForArtifact: jest.fn().mockResolvedValue(undefined) },
     designSystems: stubDesignSystems as never,
     renderer: stubRenderer as any,
     fonts: { inlineCss: jest.fn().mockResolvedValue(null) },
@@ -688,6 +689,7 @@ describe('ArtifactRunProcessor', () => {
       const gated = new ArtifactRunProcessor({
         agent: mocks.agent as never,
         artifacts: mocks.artifacts as never,
+        series: { readForArtifact: jest.fn().mockResolvedValue(undefined) },
         designSystems: stubDesignSystems as never,
         renderer: stubRenderer as never,
         fonts: { inlineCss: jest.fn().mockResolvedValue(null) },

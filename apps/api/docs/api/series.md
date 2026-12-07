@@ -6,6 +6,8 @@ A Series is a named run of Artifacts with an optional brief. An Artifact of any 
 
 Publishing an Artifact in a Series adds a Memory Entry. Adding an already published Artifact also adds an entry. A cross-post adds a publication to the same entry. The user can also paste in a post published outside Marquill, which gets an entry of its own. The user can edit an entry's text or delete it. A deleted entry stays deleted when its Artifact is published again; moving the Artifact to another Series, or taking it out and adding it back, writes a new entry.
 
+Mark reads the Series when he generates or refines an Artifact in it: the name, the brief, and the newest 50 `WRITTEN` entries other than the Artifact's own. He reads the Series the Artifact is in when the run starts, so a move or a delete before then counts. Research does not use it. The extra prompt tokens are part of the run's credits.
+
 | Limit           | Value                              |
 | --------------- | ---------------------------------- |
 | Series per user | 50, the same on every plan         |
@@ -34,7 +36,7 @@ type Series = {
 };
 ```
 
-`reads.read` counts `WRITTEN` entries up to 50. `reads.skipped` counts `WRITING` and `FAILED` entries. `reads.scheduled` counts live Artifacts with a `SCHEDULED` Post and no published Post.
+`reads.read` counts `WRITTEN` entries up to 50. `reads.skipped` counts `WRITING` and `FAILED` entries. `reads.scheduled` counts live Artifacts with a `SCHEDULED` Post and no published Post. `reads` describes a new Artifact's run. A refine of a published Artifact leaves out that Artifact's own entry.
 
 ## `GET /series`
 
