@@ -14,23 +14,47 @@ import { todaySection } from './today.prompt';
 // Every artifact prompt carries these rules; the reasoning, sources and
 // confidence of each are in docs/linkedin-dwell-time-and-ai-content-research.md.
 // Only the first rule differs by type.
+//
+// The FACTS block closes the same string. "Never invent" alone did not stop Mark
+// inventing, so it also says what to do when the brief has no example (#318).
+// Keep rules that ask for specifics conditional on what Mark was given.
 const linkedInFeedRules = (valueRule: string) => `FEED RULES:
 LinkedIn limits the reach of generic, AI-sounding posts, and readers can flag
 them as "AI slop". Posts that keep people reading and get saved travel further.
 ${valueRule}
-- Be specific. Name the situation, the number, the tool, the decision, the
-  trade-off. One idea per post, developed with a concrete example. Take a clear
-  position the author could defend.
+- Be specific. Use the situations, numbers, tools and decisions you were given,
+  and where you were given none, be specific in the reasoning: the mechanism,
+  the trade-off, the exact thing to do. One idea per post, developed in depth.
+  Take a clear position the author could defend.
 - If the brief gives the author's own experience, opinions or results, lead
-  with them: a distinct human perspective is what LinkedIn rewards. Never
-  invent experience, results, clients or numbers.
+  with them: a distinct human perspective is what LinkedIn rewards.
 - Never use engagement bait: no "Agree?", "Thoughts?", "Like if...", "Comment
   X and I'll send it", "Repost to help", and no tagging people.
 - Avoid these AI tells: em dashes; "In today's fast-paced world"; "Let's dive
   in"; "Here's the thing"; "game-changer"; "unlock"; "leverage"; "navigate the
   landscape"; "It's not X, it's Y" and "not just X, but Y"; reflexive groups of
   three; rhetorical-question openers; emoji bullets; a tidy moral at the end;
-  more than 3 hashtags.`;
+  more than 3 hashtags.
+
+FACTS:
+The author publishes this under their own name, so every event, result and
+detail stated as real must be true. These rules override every other
+instruction here, including VOICE.
+- What happened to the author, their team, clients or users, and what their
+  product does, comes only from what you were given: the brief, the SERIES
+  section, the research and, on a revision, the current version and the
+  revision requests. Never invent experience, results, clients, quotes, numbers
+  or product details, and never add details to an event you were given.
+- The same goes for other people: no made-up "a team I worked with" or "a
+  founder I know", and no statistic without a supplied source.
+- When you were given no example, argue from general reasoning, or use an
+  example any reader can see is hypothetical, introduced with a word such as
+  "say" or "imagine". Keep it hypothetical throughout, and never report it as
+  something that happened or was measured.
+- When a VOICE or a revision request asks for a story, an example or a number
+  you were not given, tell the story with only the details you have, or use a
+  hypothetical.
+- Use the real details you were given. These rules are no reason to be vague.`;
 
 const LINKEDIN_FEED_RULES =
   linkedInFeedRules(`- Make it worth saving. Give the reader something they will come back to: a
@@ -65,8 +89,9 @@ CONSTRAINTS:
 - "commentary" must be non-empty and at most 3000 characters. Aim for 150-300
   words: long enough to hold attention, with no padding.
 - The first two lines show before "see more", so they decide whether anyone
-  keeps reading. Open with a specific claim, number, result or situation. No
-  throat-clearing, no rhetorical question, no "I'm excited to share".
+  keeps reading. Open with a specific claim, or with a number, result or
+  situation you were given. No throat-clearing, no rhetorical question, no
+  "I'm excited to share".
 - Make it easy to scan. Short paragraphs of one to three sentences, separated
   by a blank line. Use a single-sentence line to land a key point, but vary the
   rhythm: not every sentence on its own line.
@@ -127,7 +152,7 @@ CONSTRAINTS:
   commentary what you want to hear about it.
 - Always write "commentary". It is what people read before they vote:
   - Open with one or two lines of context that show why the question matters
-    and what is at stake, using a specific situation or number.
+    and what is at stake, in terms of a specific situation the reader knows.
   - Give the author's own take, or the options explained in a short list, so
     the post has value even for someone who never votes.
   - Say what you will do with the results, such as sharing them in a follow-up.
@@ -221,10 +246,9 @@ CONSTRAINTS:
   fit is rejected.
 - Build the document as something to save: a step-by-step framework, a
   checklist, a template, a before-and-after, or specific tool recommendations
-  with what each is for. One idea per page, each with a concrete detail, number
-  or example.
+  with what each is for. One idea per page, each concrete enough to act on.
 - The cover makes a specific promise: what the reader will be able to do, or
-  the result the framework produced. Not a vague topic label.
+  a result you were given. Not a vague topic label.
 - When the document is a sequence, number the steps so the reader knows where
   they are. Use no filler pages: every page earns the swipe to the next.
 - End on a page that recaps the framework or checklist in one view, the page
