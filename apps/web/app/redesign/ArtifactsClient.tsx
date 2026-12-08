@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   BarChart3,
+  BookOpen,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -17,13 +18,18 @@ import {
   type LucideProps,
 } from "lucide-react";
 import MarquillMark from "../../components/brand/MarquillMark";
+import { isSeriesEnabled } from "../lib/flags";
+import ActionMenu, { type ActionMenuItem } from "./ActionMenu";
 import ArtifactDeleteConfirmModal from "./ArtifactDeleteConfirmModal";
 import ConnectedAccountPicker, {
   resolveAttachAccountChoice,
 } from "./ConnectedAccountPicker";
+import LibrarySwitch from "./LibrarySwitch";
 import RedesignShell from "./Shell";
 import { API_BASE, deleteArtifactRequest, readApi } from "./api";
 import useDebouncedSearch from "./useDebouncedSearch";
+import { artifactDisplayTitle } from "./artifactPresentation";
+import useArtifactSeries from "./useArtifactSeries";
 import useArtifactPostDraft from "./useArtifactPostDraft";
 import { formatRelativeDate } from "./types";
 import type {
@@ -176,6 +182,7 @@ export function ArtifactCard({
   attachError,
   isAttachDisabled,
   isAttaching,
+  seriesActions,
   onAttach,
   onDelete,
 }: {
@@ -183,6 +190,8 @@ export function ArtifactCard({
   attachError?: string | null;
   isAttachDisabled: boolean;
   isAttaching: boolean;
+  /** What can be done with its Series. Without them, as when Series is off, Delete needs no menu. */
+  seriesActions?: ActionMenuItem[];
   onAttach: (artifact: ArtifactSummary) => void;
   onDelete: (artifact: ArtifactSummary) => void;
 }) {
@@ -200,15 +209,25 @@ export function ArtifactCard({
           <span className={`mq-artifact-state mq-artifact-state-${artifact.status.toLowerCase()}`}>
             <i /> {statusLabel(artifact.status)}
           </span>
-          <button
-            type="button"
-            className="mq-artifact-card-delete"
-            onClick={() => onDelete(artifact)}
-            aria-label={`Delete ${artifact.title?.trim() || format.label.toLowerCase()}`}
-            title="Delete artifact"
-          >
-            <Trash2 size={14} />
-          </button>
+          {seriesActions ? (
+            <ActionMenu
+              label={`Actions for ${artifactDisplayTitle(artifact)}`}
+              items={[
+                ...seriesActions,
+                { label: "Delete artifact", icon: <Trash2 size={14} />, isDanger: true, onSelect: () => onDelete(artifact) },
+              ]}
+            />
+          ) : (
+            <button
+              type="button"
+              className="mq-artifact-card-delete"
+              onClick={() => onDelete(artifact)}
+              aria-label={`Delete ${artifact.title?.trim() || format.label.toLowerCase()}`}
+              title="Delete artifact"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -216,9 +235,15 @@ export function ArtifactCard({
 
       <h2 className="mq-artifact-card-title">
         <Link href={`/artifacts/${encodeURIComponent(artifact.id)}`} className="mq-artifact-card-link">
-          {artifact.title?.trim() || `Untitled ${format.label.toLowerCase()}`}
+          {artifactDisplayTitle(artifact)}
         </Link>
       </h2>
+      {seriesActions && artifact.series ? (
+        <Link href={`/series/${encodeURIComponent(artifact.series.id)}`} className="mq-artifact-card-series">
+          <BookOpen size={12} aria-hidden="true" />
+          <span><span className="mq-sr-only">Series: </span>{artifact.series.name}</span>
+        </Link>
+      ) : null}
 
       {artifact.status === "READY" && attachError ? (
         <p className="mq-artifact-card-error" role="alert">{attachError}</p>
@@ -385,6 +410,10 @@ export default function ArtifactsRedesignClient({
   );
   const attachableAccounts = attachAccountChoice.accounts;
   const attachError = prepareAttachError ?? draftError;
+  const artifactSeries = useArtifactSeries({
+    // In place: changing Series doesn't reorder the library.
+    onChange: (id, series) => setArtifacts((current) => current.map((item) => (item.id === id ? { ...item, series } : item))),
+  });
   const prepareSearch = useCallback(() => {
     setIsLoading(true);
     setError(null);
@@ -541,6 +570,8 @@ export default function ArtifactsRedesignClient({
       )}
       showAccountSelector={false}
     >
+      {artifactSeries.ui}
+      <LibrarySwitch active="artifacts" />
       <div className="mq-toolbar mq-artifact-toolbar">
         <div className="mq-segmented" role="tablist" aria-label="Artifact type">
           {filterLabels.map((item) => (
@@ -613,6 +644,9 @@ export default function ArtifactsRedesignClient({
                 attachError={attachErrorId === artifact.id ? attachError : null}
                 isAttachDisabled={Boolean(deleteArtifact) || isDeleting}
                 isAttaching={attachSourceId === artifact.id || (isAttaching && attachTarget?.id === artifact.id)}
+                seriesActions={isSeriesEnabled()
+                  ? artifactSeries.actions({ id: artifact.id, title: artifactDisplayTitle(artifact), series: artifact.series })
+                  : undefined}
                 onAttach={(selectedArtifact) => void prepareAttach(selectedArtifact)}
                 onDelete={(selectedArtifact) => {
                   setDeleteError(null);

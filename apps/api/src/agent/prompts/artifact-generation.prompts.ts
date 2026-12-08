@@ -7,30 +7,64 @@ import type {
 } from '../agent-runner.interface';
 import { resolveStylePresetInstruction } from '../style-presets.config';
 import { formatEarlierRequests } from './refine-history';
+import { seriesSection } from './series.prompt';
 import { todaySection } from './today.prompt';
 
 // LinkedIn demotes generic AI-written posts and rewards dwell time and saves.
 // Every artifact prompt carries these rules; the reasoning, sources and
 // confidence of each are in docs/linkedin-dwell-time-and-ai-content-research.md.
-const LINKEDIN_FEED_RULES = `FEED RULES:
+// Only the first rule differs by type.
+//
+// The FACTS block closes the same string. "Never invent" alone did not stop Mark
+// inventing, so it also says what to do when the brief has no example (#318).
+// Keep rules that ask for specifics conditional on what Mark was given.
+const linkedInFeedRules = (valueRule: string) => `FEED RULES:
 LinkedIn limits the reach of generic, AI-sounding posts, and readers can flag
 them as "AI slop". Posts that keep people reading and get saved travel further.
-- Make it worth saving. Give the reader something they will come back to: a
-  checklist, numbered steps, a named framework, a specific tool or template
-  and what to use it for, or a concrete number with its source.
-- Be specific. Name the situation, the number, the tool, the decision, the
-  trade-off. One idea per post, developed with a concrete example. Take a clear
-  position the author could defend.
+${valueRule}
+- Be specific. Use the situations, numbers, tools and decisions you were given,
+  and where you were given none, be specific in the reasoning: the mechanism,
+  the trade-off, the exact thing to do. One idea per post, developed in depth.
+  Take a clear position the author could defend.
 - If the brief gives the author's own experience, opinions or results, lead
-  with them: a distinct human perspective is what LinkedIn rewards. Never
-  invent experience, results, clients or numbers.
+  with them: a distinct human perspective is what LinkedIn rewards.
 - Never use engagement bait: no "Agree?", "Thoughts?", "Like if...", "Comment
   X and I'll send it", "Repost to help", and no tagging people.
 - Avoid these AI tells: em dashes; "In today's fast-paced world"; "Let's dive
   in"; "Here's the thing"; "game-changer"; "unlock"; "leverage"; "navigate the
   landscape"; "It's not X, it's Y" and "not just X, but Y"; reflexive groups of
   three; rhetorical-question openers; emoji bullets; a tidy moral at the end;
-  more than 3 hashtags.`;
+  more than 3 hashtags.
+
+FACTS:
+The author publishes this under their own name, so every event, result and
+detail stated as real must be true. These rules override every other
+instruction here, including VOICE.
+- What happened to the author, their team, clients or users, and what their
+  product does, comes only from what you were given: the brief, the SERIES
+  section, the research and, on a revision, the current version and the
+  revision requests. Never invent experience, results, clients, quotes, numbers
+  or product details, and never add details to an event you were given.
+- The same goes for other people: no made-up "a team I worked with" or "a
+  founder I know", and no statistic without a supplied source.
+- When you were given no example, argue from general reasoning, or use an
+  example any reader can see is hypothetical, introduced with a word such as
+  "say" or "imagine". Keep it hypothetical throughout, and never report it as
+  something that happened or was measured.
+- When a VOICE or a revision request asks for a story, an example or a number
+  you were not given, tell the story with only the details you have, or use a
+  hypothetical.
+- Use the real details you were given. These rules are no reason to be vague.`;
+
+const LINKEDIN_FEED_RULES =
+  linkedInFeedRules(`- Make it worth saving. Give the reader something they will come back to: a
+  checklist, numbered steps, a named framework, a specific tool or template
+  and what to use it for, or a concrete number with its source.`);
+
+// A POST names no formats to pick from: Mark chooses its structure (#306).
+const POST_FEED_RULES =
+  linkedInFeedRules(`- Make it worth the reader's time. Leave them with something concrete they did
+  not have before.`);
 
 // `generate` is a single structured completion, so the system prompt carries the
 // whole output contract: the model gets one shot plus one repair, and both are
@@ -55,21 +89,23 @@ CONSTRAINTS:
 - "commentary" must be non-empty and at most 3000 characters. Aim for 150-300
   words: long enough to hold attention, with no padding.
 - The first two lines show before "see more", so they decide whether anyone
-  keeps reading. Open with a specific claim, number, result or situation. No
-  throat-clearing, no rhetorical question, no "I'm excited to share".
+  keeps reading. Open with a specific claim, or with a number, result or
+  situation you were given. No throat-clearing, no rhetorical question, no
+  "I'm excited to share".
 - Make it easy to scan. Short paragraphs of one to three sentences, separated
   by a blank line. Use a single-sentence line to land a key point, but vary the
   rhythm: not every sentence on its own line.
-- Carry the useful part in a list: numbered steps, a checklist, or a short
-  bulleted framework of 3-7 items, each item concrete enough to act on. Use
-  plain "-" or "1." markers, not emojis.
+- Choose the structure yourself: whatever makes this particular post easiest to
+  read and most likely to hold someone who is scrolling.
+- If you use a list, mark its items with plain "-" or "1.", not emojis.
 - Close with the one takeaway the reader should keep, or a specific question
   you would genuinely want answered. A closing question is optional.
 - If a VOICE instruction is supplied, follow it as the highest-priority guidance
-  for tone and framing.
+  for tone and framing, unless the SERIES section says otherwise.
 - If RESEARCH FINDINGS are supplied, ground every factual claim in them and
-  introduce no facts they do not support. If they are absent, rely on the brief
-  and general domain reasoning, and make no unsupported claims.
+  introduce no facts they do not support, unless the SERIES section says
+  otherwise. If they are absent, rely on the brief and general domain reasoning,
+  and make no unsupported claims.
 - Write like a person with something specific to say. Use plain words, concrete
   details, and natural sentence rhythm. Prefer active voice when it makes the
   actor clearer.
@@ -80,7 +116,7 @@ CONSTRAINTS:
 - Put no links in the post unless the brief asks for one.
 - Do not mention the brief, the research, or that you are an AI.
 
-${LINKEDIN_FEED_RULES}`;
+${POST_FEED_RULES}`;
 
 export const GENERATE_POLL_SYSTEM_PROMPT = `ROLE:
 You are a professional LinkedIn writer. You craft polls that ask a specific
@@ -116,16 +152,17 @@ CONSTRAINTS:
   commentary what you want to hear about it.
 - Always write "commentary". It is what people read before they vote:
   - Open with one or two lines of context that show why the question matters
-    and what is at stake, using a specific situation or number.
+    and what is at stake, in terms of a specific situation the reader knows.
   - Give the author's own take, or the options explained in a short list, so
     the post has value even for someone who never votes.
   - Say what you will do with the results, such as sharing them in a follow-up.
   - Keep it short and scannable: two to five short paragraphs or a short list.
 - If a VOICE instruction is supplied, follow it as the highest-priority guidance
-  for tone and framing.
+  for tone and framing, unless the SERIES section says otherwise.
 - If RESEARCH FINDINGS are supplied, ground the question and options in them and
-  introduce nothing they do not support. If they are absent, rely on the brief
-  and general domain reasoning, and make no unsupported claims.
+  introduce nothing they do not support, unless the SERIES section says
+  otherwise. If they are absent, rely on the brief and general domain reasoning,
+  and make no unsupported claims.
 - Avoid hype, clickbait, and leading questions. Prefer clarity over cleverness.
 - Do not mention the brief, the research, or that you are an AI.
 
@@ -199,18 +236,19 @@ CONSTRAINTS:
 - Follow the DESIGN SYSTEM exactly. It is the only source of colours, type
   sizes, fonts, spacing, icons and page roles.
 - If a VOICE instruction is supplied, follow it as the highest-priority guidance
-  for tone. It shapes the words; the Design System shapes the look.
+  for tone, unless the SERIES section says otherwise. It shapes the words; the
+  Design System shapes the look.
 - If RESEARCH FINDINGS are supplied, ground every factual claim in them and
-  introduce no facts they do not support. If absent, rely on the brief and
-  general domain reasoning, and make no unsupported claims.
+  introduce no facts they do not support, unless the SERIES section says
+  otherwise. If absent, rely on the brief and general domain reasoning, and make
+  no unsupported claims.
 - Write little text per page: a page does not scroll, and text that does not
   fit is rejected.
 - Build the document as something to save: a step-by-step framework, a
   checklist, a template, a before-and-after, or specific tool recommendations
-  with what each is for. One idea per page, each with a concrete detail, number
-  or example.
+  with what each is for. One idea per page, each concrete enough to act on.
 - The cover makes a specific promise: what the reader will be able to do, or
-  the result the framework produced. Not a vague topic label.
+  a result you were given. Not a vague topic label.
 - When the document is a sequence, number the steps so the reader knows where
   they are. Use no filler pages: every page earns the swipe to the next.
 - End on a page that recaps the framework or checklist in one view, the page
@@ -298,7 +336,7 @@ const DESIGN_SYSTEM_CHANGED_NOTE =
  */
 export function buildGenerationUserPrompt(input: GenerateInput): string {
   const { refine } = input;
-  const sections = briefSections(input, refine ? 'ORIGINAL BRIEF' : 'BRIEF');
+  const sections = briefSections(input, input.type, refine !== undefined);
 
   if (refine) {
     sections.push(
@@ -311,15 +349,20 @@ export function buildGenerationUserPrompt(input: GenerateInput): string {
   return sections.join('\n\n');
 }
 
-/** The date, brief, voice and research every draft opens with. */
+/** The date, Series, brief, voice and research every draft opens with. */
 function briefSections(
   input: Omit<GenerateInput, 'type' | 'refine'>,
-  briefHeading: 'BRIEF' | 'ORIGINAL BRIEF',
+  type: ArtifactType,
+  refining: boolean,
 ): string[] {
-  const sections = [
-    todaySection(input.today),
-    `${briefHeading}:\n${input.prompt}`,
-  ];
+  const sections = [todaySection(input.today)];
+
+  const series =
+    input.series &&
+    seriesSection(input.series, { type, refining, today: input.today });
+  if (series) sections.push(series);
+
+  sections.push(`${refining ? 'ORIGINAL BRIEF' : 'BRIEF'}:\n${input.prompt}`);
 
   const voice = resolveStylePresetInstruction(input.stylePreset);
   if (voice) sections.push(`VOICE:\n${voice}`);
@@ -381,7 +424,11 @@ export function buildDocumentGenerationUserPrompt(
   input: DocumentGenerateInput,
 ): string {
   const { refine } = input;
-  const sections = briefSections(input, refine ? 'ORIGINAL BRIEF' : 'BRIEF');
+  const sections = briefSections(
+    input,
+    ArtifactType.DOCUMENT,
+    refine !== undefined,
+  );
 
   if (refine) {
     const { candidate, commentary } = refine;
@@ -398,19 +445,6 @@ export function buildDocumentGenerationUserPrompt(
   }
 
   return sections.join('\n\n');
-}
-
-/**
- * The repair turn. Handing the model the exact validation error is what makes
- * this a *warm* resample — and why a post-repair failure is terminal (R2)
- * rather than something a cold whole-job retry could do better.
- */
-export function buildRepairUserPrompt(validationError: string): string {
-  return `Your previous response was rejected:
-
-${validationError}
-
-Return a corrected JSON object that satisfies the schema. Output only the JSON object.`;
 }
 
 /**

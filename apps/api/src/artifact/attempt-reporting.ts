@@ -1,4 +1,5 @@
-import { VersionStatus } from 'src/database/schemas';
+// The schema file, not the barrel, which most specs mock.
+import { VersionStatus } from '../database/schemas/artifact.schema';
 import type { FailureCode } from 'src/workflow/workflow.constants';
 
 /** The statuses an Attempt can have: it has not become `READY`. */

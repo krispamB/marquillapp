@@ -15,6 +15,10 @@ import type {
   ResearchResult,
 } from '../../agent/agent-runner.interface';
 import type { StylePreset } from '../../agent/style-presets.config';
+import type {
+  SeriesContext,
+  SeriesContextReader,
+} from '../../series/series-context.interface';
 import type { UsageRecord } from '../../feature-gating/credit-meter.constants';
 import type { Usage } from '../../llm/interfaces';
 import type { RenderAttemptUsage } from '../../document-render/render-usage.types';
@@ -258,6 +262,12 @@ export interface RunState {
   input: BuildInput;
   research?: ResearchResult;
   refine?: RefineContext;
+  /**
+   * What Mark reads of the Artifact's Series, for `GENERATE`'s draft only:
+   * `RESEARCH` and the DOCUMENT Repairs never see it. Read again by every job
+   * attempt and never saved on the run.
+   */
+  series?: SeriesContext;
   generatedTitle?: string;
   /** POST and POLL: the generated content. */
   content?: ArtifactContent;
@@ -450,6 +460,7 @@ export interface StepContext {
   logger: Logger;
   agent: AgentRunner;
   artifacts: ArtifactWriter;
+  series: SeriesContextReader;
   meter: CreditMeter;
   designSystems: DesignSystemResolver;
   renderer: DocumentRenderer;

@@ -33,6 +33,7 @@ bun run test:e2e         # end-to-end (test/jest-e2e.json)
 CHROME_PATH=<chrome> bun run test:render  # real-browser document render (*.render-spec.ts); not in `check`, required before merging renderer or judge changes
 bun run test:render                       # same, against the compose Browserless when BROWSERLESS_URL/BROWSERLESS_TOKEN are set (see .env.example)
 bun run test:redis                        # Lua scripts against the compose Redis (*.redis-spec.ts, REDIS_URL from .env); not in `check`
+bun run test:mongo                        # transactions against the compose Mongo (*.mongo-spec.ts, MONGO_URI from .env), in a throwaway database; not in `check`
 
 bun run lint             # ESLint, report only (large existing backlog)
 bun run lint:fix         # ESLint --fix; only on files you are changing
@@ -54,13 +55,15 @@ The application runs as **two separate processes**:
    - `workflow` — POST and POLL artifact runs (and DOCUMENT jobs enqueued before the queues split)
    - `workflow-document` — DOCUMENT artifact runs, on their own queue so a burst of documents can't hold up text runs. `WorkflowQueue.addArtifactRunJob` picks the queue with `queueNameFor(type)`; one `ArtifactRunProcessor` serves both
    - `post-schedule` — publishes LinkedIn posts at scheduled times
+   - `memory-entry` — writes the Memory Entry of a published Artifact or a pasted post. The API and scheduled publisher can enqueue a write. The worker makes five attempts with exponential backoff from 30 seconds, and Marquill pays for the LLM calls
    - `linkedin-avatar-refresh` — refreshes expiring LinkedIn profile photos
    - `email` — transactional email via Resend
    - `media-upload` — uploads post media to LinkedIn
    - `storage-maintenance` — the daily storage jobs (see Storage accounting). The worker registers its BullMQ job schedulers at boot and is its only producer
    - `billing-maintenance` — every 10 minutes, `PaymentService.applyDueDowngrades` switches the Paddle price of each pending downgrade whose renewal is within the hour (`do_not_bill`), so the renewal bills the cheaper plan (`docs/plan-changes-design.md`). The worker registers the scheduler at boot and is its only producer; global concurrency 1
+   - `series-maintenance` — hourly at :25, `SeriesMemorySweepService.sweep` repairs Memory Entries (see Series memory). The worker registers the scheduler at boot and is its only producer; global concurrency 1
 
-   **Deploy order:** a release that adds or renames a queue ships the worker first, then the API, so nothing is enqueued on a queue no worker consumes. The release that adds `storage-maintenance` follows it too. Only the worker enqueues there, but its first purge, at 03:00 UTC after it deploys, permanently deletes every Artifact already soft-deleted more than `TRASH_RETENTION_DAYS` ago.
+   **Deploy order:** a release that adds or renames a queue ships the worker first, then the API, so nothing is enqueued on a queue no worker consumes. The release that adds `memory-entry` and `series-maintenance` is one of these: the API enqueues on `memory-entry`. `series-maintenance` alone needs no order, since only the worker uses it. The release that adds `storage-maintenance` follows it too. Only the worker enqueues there, but its first purge, at 03:00 UTC after it deploys, permanently deletes every Artifact already soft-deleted more than `TRASH_RETENTION_DAYS` ago.
 
 ### AI Workflow engine
 
@@ -68,8 +71,9 @@ The workflow system in `src/workflow/` is a pipeline executor:
 
 - **`buildWorkflow`** (`engine/workflow.builder.ts`) composes an ordered `WorkflowStep` list from artifact type, run kind, and the `withResearch` toggle
 - **`runWorkflow`** (`engine/workflow.engine.ts`) iterates those steps and merges each handler's patch into shared typed run state
-- **Step handlers** live in `src/workflow/steps/` and receive `(state, ctx)`, where `ctx` exposes narrow roles for the agent runner, artifact writer, renderer, credit meter, run record, logger, and event emitter
+- **Step handlers** live in `src/workflow/steps/` and receive `(state, ctx)`, where `ctx` exposes narrow roles for the agent runner, artifact writer, Series reader, renderer, credit meter, run record, logger, and event emitter
 - Workflows are named `artifact:<type>` and contain `RESOLVE_INPUT`, optional `RESEARCH`, `GENERATE`, optional `RENDER_PDF`, and `PERSIST_VERSION`
+- **Series.** `RESOLVE_INPUT` reads what Mark is told of the Artifact's Series through `ctx.series` (`SeriesContextService`) into the `series` slot, on INITIAL and REFINE runs of every type. It reads the Artifact's current `series`, takes the newest 50 `WRITTEN` entries without the Artifact's own, and keeps `howItWasTold` on the newest 10. No Series, or a deleted one, leaves the slot empty; a failed read is retryable. Only `GENERATE`'s draft uses it, as the SERIES section of the user message (`src/agent/prompts/series.prompt.ts`, wording in `docs/series-spec.md` section 5). Never pass it to `RESEARCH` or a Repair, and never save it on the run. `SeriesEntriesService.counts` must count the entries this reads, because the Studio shows `reads` as what Mark will read
 
 Queue producers (`WorkflowQueue`, `ScheduleQueue`, etc.) live in `src/workflow/` and are imported by feature modules. The worker consumes from the same queues.
 
@@ -104,8 +108,15 @@ Queue producers (`WorkflowQueue`, `ScheduleQueue`, etc.) live in `src/workflow/`
   - The queue's global concurrency is 1 (`setGlobalConcurrency`, set in `upsertSchedules` at every worker boot), so a purge and a reconcile never run at once across replicas.
 - **Failed Attempts.** After a run's verdict is written, `handleTerminalFailure` calls `ArtifactService.discardFailedAttempt` (a deleted-mid-run Artifact included), which deletes the objects under the version's prefix only if the stored version is `FAILED`. They were never counted, so the counter is untouched.
 - **Backfill and reconcile.** `bun run db:backfill:storage` (`src/scripts/backfill-storage.ts`, logic in `storage-backfill.ts`) runs `reconcileUser` for every owner of a DOCUMENT Artifact and every user with a counter: a dry-run report by default, `-- --apply` to write `storedObjects`/`sizeBytes` onto unmeasured versions and correct the counters. It is safe to repeat, and must run with `--apply` before the storage gate matters, since versions stored before accounting count nothing until measured.
-- **Account deletion.** `bun run db:purge:account-storage -- --user <id or email>` (`src/scripts/purge-account-storage.ts`, logic in `account-storage-purge.ts`) is a dry run; `--apply` purges every Artifact of that user with `ArtifactPurgeService` (no Trash window), deletes anything left under each prefix, and zeroes the counter once all succeeded. It deletes no User or other record, and not the user's pending Post media uploads (`media-uploads/{postId}/`).
+- **Account deletion.** `bun run db:purge:account-storage -- --user <id or email>` (`src/scripts/purge-account-storage.ts`, logic in `account-storage-purge.ts`) is a dry run; `--apply` purges every Artifact of that user with `ArtifactPurgeService` (no Trash window), deletes anything left under each prefix, and zeroes the counter once all succeeded. It also deletes the user's Series and Memory Entries (`account-series-store.ts`), which the dry run counts, and takes their Artifacts out of those Series. It deletes no User or other record, and not the user's pending Post media uploads (`media-uploads/{postId}/`).
 - **Interface.** `add(userId, deltaBytes)` (negative to free space; clamps at 0 with a `storage.drift` warning), `usage(userId)`, `reset(userId)` (zero the counter, for the account purge and the eval account), `reserve(userId, bytes, limitBytes)` / `release(userId, bytes)` for future direct uploads, `reconcileUser(userId, { apply })`, which recomputes `usedBytes` from the READY DOCUMENT versions in Mongo (Trash included) plus tombstones whose free is still pending, measures unmeasured versions with `HeadObject`, and sets the counter only if it did not move meanwhile, and `clearPendingFree` / `finishPendingFrees` (above).
+
+### Series memory
+
+`SeriesMemoryService.sync(artifactId)` brings an Artifact's Memory Entry in step with its Series and its `PUBLISHED` Posts (the table in `docs/series-spec.md`, section 3). It runs after a publish, after a published Post is deleted, and inside every membership change. Errors from the first two are logged as `series.memory_sync_failed` and swallowed. Any new code that deletes a published Post, or makes one stop being published, must call it too.
+
+- **Lost source.** When an entry without text loses the Post it was to be written from and others remain, `sync` points `source` at the first remaining one. A job that was reading or writing from the old Post then fails its attempt without saving, and the next one reads the new Post.
+- **Sweep.** `SeriesMemorySweepService` (`series-maintenance` queue) repairs what those callers missed. It reads every Artifact in a Series and every Artifact's entry in batches, and calls `sync` only where `findOutOfStep` says something would change, so a quiet hour writes nothing. It queues entries `WRITING` for over 30 minutes again with the same `writeId`, moving `writeStartedAt` and counting in `writeRequeues`; after 24 the entry becomes `FAILED`, so the user can try again. A failed item is logged as `series.memory_repair_failed`, the rest go on, and the job throws at the end so BullMQ retries it.
 
 ### Auth flow
 
@@ -127,6 +138,8 @@ Key schemas in `src/database/schemas/`:
 - `Tier` — holds feature `limits` map (keyed by `FeatureKey`); one tier has `isDefault: true`
 - `Usage` — metered usage counters per `(user_id, feature, periodStart)`
 - `StorageUsage` — one storage counter per user (`storage_usages`), written only by `StorageService`
+- `Series` — a user's named run of Artifacts, with an optional brief; at most 50 per user (`docs/series-spec.md`). `SeriesService` owns the Series itself. `Artifact.series` is set at launch and changed only by `SeriesMembershipService`, in a transaction that leaves the Artifact's `updatedAt` alone
+- `StoredMemoryEntry` — one Memory Entry per published Artifact in a Series, plus entries for pasted Posts, in `memory_entries`. `SeriesMemoryService.sync` keeps the entry in step with membership and publication; the worker writes text only while it owns the current `writeId`
 - `DesignSystem` — one immutable Design System Version per `(id, version)` in `design_systems`, written only by `seed:design-systems`; only `status` changes after insert
 
 ## Conventions
@@ -152,9 +165,10 @@ Copy `.env.example` and fill in real values. Required keys not in the example:
 - `GENERATION_MODEL`, `RESEARCH_MODEL` — model identifiers used by `AgentRunnerService`: OpenRouter slugs, or, with `LLM_PROVIDER=anthropic`, Claude slugs (`anthropic/claude-haiku-5.5` becomes `claude-haiku-5-5`) or Anthropic API ids
 
 Optional keys in the example (worker):
+- `MEMORY_ENTRY_MODEL` (default `RESEARCH_MODEL`; unset or blank falls back) — the model for writing a Memory Entry and its inline validation repair. The worker checks the selected model at boot when `LLM_PROVIDER=anthropic`.
 - `POST_GENERATION_MODEL`, `POLL_GENERATION_MODEL` (default `GENERATION_MODEL`; unset or blank falls back) — the model (on the `LLM_PROVIDER` provider) for POST or POLL generation and its Zod repair turn (`resolveTextGenerationModels`, `src/agent/generation-model.ts`). DOCUMENT always uses `GENERATION_MODEL`. Pick them with `bun run eval:text` (`docs/text-eval-runbook.md`).
 - `STREAM_POST_COMMENTARY` (default `false`; `true`/`1` or `false`/`0`, anything else fails boot) — POST and POLL `generate` streams the model's answer (`CompletionOptions.onTextDelta`, same per-try timeout and retry loop), `extractStringField` reads the partial `commentary` out of the JSON so far, and `GENERATE` emits it as `step.progress { phase: 'writing', partial: { commentary } }` at most every 250 ms (`commentaryPreview`, `src/workflow/steps/commentary-preview.ts`), with `phase: 'rewrite'` before a Zod repair. Off changes nothing.
-- `LLM_PROVIDER` (default `openrouter`, or `anthropic`; anything else fails worker boot) — the provider every `AgentRunnerService` call goes to (`readLlmProvider`, `src/llm/llm-provider.ts`). With `anthropic`, the worker also fails boot without `ANTHROPIC_API_KEY` or when `GENERATION_MODEL`, `POST_GENERATION_MODEL`, `POLL_GENERATION_MODEL` or `RESEARCH_MODEL` is not a Claude model. Unset changes nothing.
+- `LLM_PROVIDER` (default `openrouter`, or `anthropic`; anything else fails worker boot) — the provider every `AgentRunnerService` call goes to (`readLlmProvider`, `src/llm/llm-provider.ts`). With `anthropic`, the worker also fails boot without `ANTHROPIC_API_KEY` or when `GENERATION_MODEL`, `POST_GENERATION_MODEL`, `POLL_GENERATION_MODEL`, `RESEARCH_MODEL` or `MEMORY_ENTRY_MODEL` is not a Claude model. Unset changes nothing.
 - `ANTHROPIC_API_KEY` (needed only with `LLM_PROVIDER=anthropic`; `AnthropicStrategy` never fails boot without it), `ANTHROPIC_BASE_URL` (default `https://api.anthropic.com`), `ANTHROPIC_VERSION` (default `2026-10-21`; `temperature` is never sent) — `AnthropicStrategy` (`src/llm/strategies/anthropic.strategy.ts`). `ANTHROPIC_PROMPT_CACHE` (default `false`; `true`/`1` or `false`/`0`, anything else fails boot) turns on prompt caching for every Anthropic request: a 5-minute breakpoint closes the system prompt, and top-level automatic caching covers the rest (see "Prompt caching" in `docs/anthropic-provider-design.md`). It computes `Usage.cost` from `src/llm/anthropic-pricing.ts` (cache reads and writes, Haiku's over-100K-token rates, $0.01 per web search); a model missing from that table costs `0` and logs a warning once, so the meter's token fallback applies. See `docs/anthropic-provider-design.md`.
 - `TAVILY_TIMEOUT_S` (default `10`) — per-search Tavily timeout in seconds
 - `TAVILY_SEARCH_DEPTH` (default `advanced`, or `basic`) — Tavily search depth
@@ -233,14 +247,19 @@ beforeEach(() => {
 
 ### Mocking modules
 
-Use `jest.mock` with `{ virtual: true }` for all module-path mocks (required for Bun compatibility):
+Mock relative paths and installed packages with a plain `jest.mock`. Pass `{ virtual: true }` only for `src/...` paths, which Jest cannot resolve (it does not read tsconfig's `baseUrl`):
 
 ```typescript
+jest.mock('@clerk/backend', () => ({ verifyToken: jest.fn() }));
+jest.mock('../common/HelperFn', () => ({ apiFetch: jest.fn() }));
+
 jest.mock('src/database/schemas', () => ({
   PostStatus: { SCHEDULED: 'SCHEDULED', PUBLISHED: 'PUBLISHED', FAILED: 'FAILED' },
   AccountProvider: { LINKEDIN: 'LINKEDIN' },
 }), { virtual: true });
 ```
+
+Never make a mock virtual when Jest can resolve the module. A virtual mock gets a different module ID from the real file, and Jest caches IDs per importing file for the life of a worker. If an earlier suite in that worker loaded the same importer without the mock, the importer silently gets the real module, so the suite fails only in some full runs and can make real network calls. ESLint enforces this in spec files.
 
 ### Mongoose query chains
 

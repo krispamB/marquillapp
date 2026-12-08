@@ -47,3 +47,13 @@ _Avoid_: Edit, fix, patch
 **Repair**:
 A backend-initiated model turn, inside one Attempt, that produces a revised Candidate Source, as edits or in full, to fix the violations the app found in it. Bounded by a shared budget, never requested by the user, and never creates a version.
 _Avoid_: Refinement, retry, revision
+
+## Series
+
+**Series**:
+A named, user-owned run of Artifacts meant to be read as one continuing story, such as one post per weekly release. An Artifact belongs to at most one Series, whatever its type. A Series belongs to no connected account. It carries a brief and the memory its published Posts leave behind, and Mark reads both when generating or refining an Artifact in it.
+_Avoid_: Campaign, Collection, Thread, Project, Memory
+
+**Memory Entry**:
+A Series' short record of one published Artifact, or of one post published outside Marquill that the user pasted in: what it said and how it was told, plus when and where it was published. For an Artifact, it is created at the first publish, or on joining the Series if already published, and later publishes add to it. It lasts while the Artifact stays in the Series and has a published Post, even if the Artifact itself is deleted. The user can edit or delete it; it is never the published text itself.
+_Avoid_: Digest, summary, Series entry, memory

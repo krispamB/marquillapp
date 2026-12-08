@@ -1,11 +1,7 @@
-jest.mock(
-  '../../database/schemas',
-  () => ({
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-    RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
-  }),
-  { virtual: true },
-);
+jest.mock('../../database/schemas', () => ({
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+  RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
+}));
 
 jest.mock('../../document-source/candidate-check', () => ({
   check: jest.fn(),
@@ -138,7 +134,7 @@ describe('generateStep', () => {
     });
   });
 
-  it('should pass the research and refine slots, and the run id as the session, to the agent', async () => {
+  it('should pass the Series, research and refine slots, and the run id as the session, to the agent', async () => {
     mocks.agent.generate.mockResolvedValue({
       content: { commentary: 'ok' },
     });
@@ -150,13 +146,16 @@ describe('generateStep', () => {
       handEdited: false,
     };
 
-    await generateStep({ ...fixtures.state, research, refine }, ctx);
+    const series = { name: 'Weekly releases', entries: [] };
+
+    await generateStep({ ...fixtures.state, series, research, refine }, ctx);
 
     expect(mocks.agent.generate).toHaveBeenCalledWith(
       {
         type: 'POST',
         prompt: 'Why staff engineers should write more',
         stylePreset: 'contrarian',
+        series,
         research,
         refine,
         today: '2026-10-25',

@@ -7,7 +7,7 @@ import MarquillSelect from "../../components/ui/MarquillSelect";
 import { API_BASE, readApi } from "./api";
 import useDebouncedSearch from "./useDebouncedSearch";
 import type { ArtifactSummary, ArtifactType, ArtifactsListResponse } from "./artifactTypes";
-import { artifactTypeIcons } from "./artifactPresentation";
+import { artifactDisplayTitle, artifactTypeIcons } from "./artifactPresentation";
 import { useBodyScrollLock } from "../lib/bodyScrollLock";
 
 type ArtifactFilter = "ALL" | ArtifactType;
@@ -25,25 +25,38 @@ function monthLabel(value: string) {
   return new Date(year, month - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
 }
 
+const unreadyCopy = {
+  GENERATING: "Mark is still working on this one.",
+  FAILED: "This one needs attention.",
+};
+
 export function previewCopy(artifact: ArtifactSummary) {
   if (artifact.preview?.commentary?.trim()) return artifact.preview.commentary.trim();
   if (artifact.preview?.pageCount) return `${artifact.preview.pageCount}-page document`;
   return "Open this artifact to review its latest READY version.";
 }
 
+/** Searches the library for one artifact: content for a Post, unless `purpose` says it is for a Series. */
 export default function PostArtifactPicker({
   isOpen,
-  hasMedia,
-  busy,
+  hasMedia = false,
+  busy = false,
+  purpose = "post",
+  seriesId,
   onClose,
   onSelect,
 }: {
   isOpen: boolean;
-  hasMedia: boolean;
-  busy: boolean;
+  hasMedia?: boolean;
+  busy?: boolean;
+  /** A Post needs READY content. A Series takes any artifact that isn't in it already. */
+  purpose?: "post" | "series";
+  /** For a Series: the one being added to. */
+  seriesId?: string;
   onClose: () => void;
   onSelect: (artifact: ArtifactSummary) => void;
 }) {
+  const isForSeries = purpose === "series";
   useBodyScrollLock(isOpen);
   const dialogRef = useRef<HTMLElement | null>(null);
   const [artifacts, setArtifacts] = useState<ArtifactSummary[]>([]);
@@ -65,7 +78,7 @@ export default function PostArtifactPicker({
   useEffect(() => {
     if (!isOpen) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({ status: "READY", page: String(page) });
+    const params = new URLSearchParams({ ...(isForSeries ? {} : { status: "READY" }), page: String(page) });
     if (filter !== "ALL") params.set("type", filter);
     if (month !== "ALL") params.set("month", month);
     if (search) params.set("search", search);
@@ -86,7 +99,7 @@ export default function PostArtifactPicker({
         if (!controller.signal.aborted) setIsLoading(false);
       });
     return () => controller.abort();
-  }, [filter, isOpen, month, page, search]);
+  }, [filter, isForSeries, isOpen, month, page, search]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -121,7 +134,7 @@ export default function PostArtifactPicker({
     <div className="mq-artifact-picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section ref={dialogRef} className="mq-artifact-picker" role="dialog" aria-modal="true" aria-labelledby="artifact-picker-title">
         <header>
-          <div><span className="mq-eyebrow">Attach artifact</span><h2 id="artifact-picker-title">Choose ready content</h2></div>
+          <div><span className="mq-eyebrow">{isForSeries ? "Series" : "Attach artifact"}</span><h2 id="artifact-picker-title">{isForSeries ? "Add an existing artifact" : "Choose ready content"}</h2></div>
           <button type="button" className="mq-icon-button" onClick={onClose} aria-label="Close artifact picker"><X size={18} /></button>
         </header>
 
@@ -147,13 +160,14 @@ export default function PostArtifactPicker({
           {isLoading ? Array.from({ length: 4 }, (_, index) => <div className="mq-artifact-pick-skeleton" key={index}><span /><span /><span /></div>) : null}
           {!isLoading && !error && artifacts.map((artifact) => {
             const incompatible = hasMedia && artifact.type !== "POST";
+            const isAdded = isForSeries && artifact.series?.id === seriesId;
             const ArtifactIcon = artifactTypeIcons[artifact.type];
             return (
               <button
                 type="button"
                 className="mq-artifact-pick-row"
                 key={artifact.id}
-                disabled={busy || incompatible}
+                disabled={busy || incompatible || isAdded}
                 onClick={() => onSelect(artifact)}
                 title={incompatible ? "Remove media before selecting this artifact type" : undefined}
               >
@@ -167,15 +181,18 @@ export default function PostArtifactPicker({
                   )}
                 </span>
                 <span className="mq-artifact-pick-copy">
-                  <span><strong>{artifact.title?.trim() || "Untitled artifact"}</strong><b>{artifact.type}</b></span>
-                  <small>{previewCopy(artifact)}</small>
+                  <span><strong>{artifactDisplayTitle(artifact)}</strong><b>{artifact.type}</b></span>
+                  <small>{isForSeries && artifact.status !== "READY" ? unreadyCopy[artifact.status] : previewCopy(artifact)}</small>
+                  {isForSeries && artifact.series ? (
+                    <em>{isAdded ? "Already in this Series" : `In ${artifact.series.name}. Choosing it moves it here.`}</em>
+                  ) : null}
                   <em><CalendarDays size={12} /> {artifact.updatedAt ? new Date(artifact.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "Ready"}</em>
                 </span>
               </button>
             );
           })}
           {!isLoading && !error && artifacts.length === 0 ? (
-            <div className="mq-artifact-picker-empty"><FileText size={24} /><strong>No READY artifacts found</strong><p>Adjust the search or filters, or create an artifact first.</p><Link href="/artifacts/new" className="mq-primary-button">Create artifact</Link></div>
+            <div className="mq-artifact-picker-empty"><FileText size={24} />{isForSeries ? <><strong>No artifacts found</strong><p>Adjust the search or filters.</p></> : <><strong>No READY artifacts found</strong><p>Adjust the search or filters, or create an artifact first.</p><Link href="/artifacts/new" className="mq-primary-button">Create artifact</Link></>}</div>
           ) : null}
         </div>
 

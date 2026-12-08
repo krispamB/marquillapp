@@ -17,3 +17,8 @@ export const artifactTypeLabels: Record<ArtifactType, string> = {
   POLL: "Poll",
   DOCUMENT: "Carousel",
 };
+
+/** An artifact has no title until its first version is ready. */
+export function artifactDisplayTitle({ title, type }: { title?: string; type: ArtifactType }) {
+  return title?.trim() || `Untitled ${artifactTypeLabels[type].toLowerCase()}`;
+}

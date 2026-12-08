@@ -3,6 +3,7 @@ import { WorkflowModule } from '../workflow/workflow.module';
 import { WorkflowRunModule } from '../workflow/workflow-run.module';
 import { FeatureGatingModule } from '../feature-gating';
 import { DesignSystemModule } from '../design-system/design-system.module';
+import { SeriesModule } from '../series/series.module';
 import { StorageModule } from '../storage/storage.module';
 import { ArtifactService } from './artifact.service';
 import { ArtifactGenerationService } from './artifact-generation.service';
@@ -22,6 +23,7 @@ import { RunEventsController } from './run-events.controller';
     FeatureGatingModule,
     DesignSystemModule,
     StorageModule,
+    SeriesModule,
   ],
   controllers: [ArtifactController, RunEventsController],
   providers: [

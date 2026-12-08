@@ -48,6 +48,7 @@ export const generateStep: StepHandler = async (state, ctx) => {
         type,
         prompt,
         stylePreset,
+        series: state.series,
         research: state.research,
         refine: state.refine,
         today: runDate(ctx),
@@ -132,6 +133,7 @@ async function generateDocument(
       {
         prompt,
         stylePreset,
+        series: state.series,
         research: state.research,
         fragment,
         includeTitle,

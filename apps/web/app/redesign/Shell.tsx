@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   CalendarDays,
   ChevronDown,
   Coins,
@@ -27,6 +28,7 @@ import type {
   SubscriptionTier,
   UserProfile,
 } from "../lib/types";
+import { isSeriesEnabled } from "../lib/flags";
 import MarquillLockup from "../../components/brand/MarquillLockup";
 import LinkedInIcon from "../../components/brand/LinkedInIcon";
 import FeedbackModal from "./FeedbackModal";
@@ -47,11 +49,14 @@ import {
 const navItems: Array<{ key: WorkspacePage; label: string; href: string; icon: ReactNode }> = [
   { key: "dashboard", label: "Dashboard", href: "/dashboard", icon: <Home size={18} /> },
   { key: "artifacts", label: "Artifacts", href: "/artifacts", icon: <Layers3 size={18} /> },
+  { key: "series", label: "Series", href: "/series", icon: <BookOpen size={18} /> },
   { key: "posts", label: "Posts", href: "/posts", icon: <PenLine size={18} /> },
   { key: "calendar", label: "Calendar", href: "/calendar", icon: <CalendarDays size={18} /> },
   { key: "billing", label: "Billing", href: "/billing", icon: <CreditCard size={18} /> },
   { key: "settings", label: "Settings", href: "/settings", icon: <Settings size={18} /> },
 ];
+/** The tab bar has no Series tab: Series shares the Artifacts tab (see LibrarySwitch). */
+const mobileTabFor = (page: WorkspacePage) => (page === "series" ? "artifacts" : page);
 const mobileNavItems = navItems.filter((item) =>
   ["dashboard", "artifacts", "posts", "settings"].includes(item.key),
 );
@@ -100,6 +105,7 @@ export default function RedesignShell({
   showAccountSelector = true,
   includeWorkspaceOption = false,
   hideMobileNav = false,
+  newArtifactHref = "/artifacts/new",
   subscription,
   initialUsage,
   children,
@@ -115,6 +121,8 @@ export default function RedesignShell({
   showAccountSelector?: boolean;
   includeWorkspaceOption?: boolean;
   hideMobileNav?: boolean;
+  /** Where the phone's + goes. */
+  newArtifactHref?: string;
   subscription?: SubscriptionTier | null;
   initialUsage?: PaymentUsageResponse["data"] | null;
   children: ReactNode;
@@ -185,7 +193,7 @@ export default function RedesignShell({
         <div className="mq-sidebar-section">
           <span className="mq-eyebrow">Workspace</span>
           <nav className="mq-sidebar-nav" aria-label="Workspace">
-            {navItems.map((item) => (
+            {navItems.filter((item) => item.key !== "series" || isSeriesEnabled()).map((item) => (
               <Link
                 key={item.key}
                 href={item.href}
@@ -357,14 +365,14 @@ export default function RedesignShell({
 
       {!hideMobileNav ? <nav className="mq-mobile-tabbar" aria-label="Mobile navigation">
         {mobileNavItems.slice(0, 2).map((item) => (
-          <Link key={item.key} href={item.href} className={item.key === active ? "is-active" : ""}>
+          <Link key={item.key} href={item.href} className={item.key === mobileTabFor(active) ? "is-active" : ""}>
             {item.icon}
             <span>{item.key === "dashboard" ? "Home" : item.label}</span>
           </Link>
         ))}
-        <Link href="/artifacts/new" className="mq-mobile-fab" aria-label="New artifact"><span>+</span></Link>
+        <Link href={newArtifactHref} className="mq-mobile-fab" aria-label="New artifact"><span>+</span></Link>
         {mobileNavItems.slice(2).map((item) => (
-          <Link key={item.key} href={item.href} className={item.key === active ? "is-active" : ""}>
+          <Link key={item.key} href={item.href} className={item.key === mobileTabFor(active) ? "is-active" : ""}>
             {item.icon}
             <span>{item.label}</span>
           </Link>

@@ -13,28 +13,18 @@ jest.mock(
   }),
   { virtual: true },
 );
-jest.mock(
-  '../s3',
-  () => ({
-    getSignedUrl: jest
-      .fn()
-      .mockResolvedValue('https://signed.example/document.pdf'),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../design-system/design-systems.service',
-  () => ({ DesignSystemsService: class {} }),
-  { virtual: true },
-);
-jest.mock('../storage/storage.service', () => ({ StorageService: class {} }), {
-  virtual: true,
-});
-jest.mock(
-  '../storage/artifact-objects.service',
-  () => ({ ArtifactObjectsService: class {} }),
-  { virtual: true },
-);
+jest.mock('../s3', () => ({
+  getSignedUrl: jest
+    .fn()
+    .mockResolvedValue('https://signed.example/document.pdf'),
+}));
+jest.mock('../design-system/design-systems.service', () => ({
+  DesignSystemsService: class {},
+}));
+jest.mock('../storage/storage.service', () => ({ StorageService: class {} }));
+jest.mock('../storage/artifact-objects.service', () => ({
+  ArtifactObjectsService: class {},
+}));
 jest.mock(
   'src/workflow/workflow-run.service',
   () => ({ WorkflowRunService: class {} }),
@@ -69,6 +59,7 @@ const makeService = () => {
     designSystems as any,
     storage as never,
     objects as never,
+    { findArtifactRefs: jest.fn().mockResolvedValue(new Map()) } as never,
   );
 
   const userId = new Types.ObjectId().toString();
@@ -115,6 +106,20 @@ describe('ArtifactService', () => {
         source: { prompt: 'Write about TDD', withResearch: false },
         versions: [{ version: 1, status: VersionStatus.GENERATING }],
       });
+    });
+
+    it('should put the Artifact in its Series when one is given', async () => {
+      mocks.artifactModel.create.mockResolvedValue({});
+      const seriesId = new Types.ObjectId();
+
+      await service.createArtifact(fixtures.userId, {
+        ...fixtures.createInput,
+        seriesId: seriesId.toString(),
+      });
+
+      expect(mocks.artifactModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ series: seriesId }),
+      );
     });
 
     it('should stamp stylePreset onto the source when provided', async () => {

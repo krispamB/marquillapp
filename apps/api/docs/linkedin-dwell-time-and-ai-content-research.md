@@ -48,26 +48,52 @@ LinkedIn does not publish its ranking weights. Anything more precise than "Linke
 
 ## How the prompts changed
 
-The three prompts now share a `FEED RULES` block (`LINKEDIN_FEED_RULES`), and each prompt has its own format rules for dwell time and saves.
+The three prompts share a `FEED RULES` block, and each prompt has its own format rules for dwell time and saves. The block is the same for all three except its first rule: POLL and DOCUMENT ask for something to save, and POST has its own wording since [#306](https://github.com/krispamB/marquillapp/issues/306) (see [Why POST no longer asks for a list](#why-post-no-longer-asks-for-a-list)).
 
-### Shared `FEED RULES` (post, poll, document)
+### `FEED RULES`
 
 | Rule | Why |
 | --- | --- |
-| Give the reader something to save: a checklist, numbered steps, a named framework, a specific tool and what it's for, or a sourced number | Saves are reported as the strongest signal (finding 5). Matches LinkedIn's stated preference for "actionable ideas" (finding 1). |
-| Be specific, one idea per post, take a defensible position | LinkedIn's classifier targets generic content with no point of view (finding 1). |
-| Lead with the author's experience when the brief gives it, and never invent any | "Represent your voice and your perspectives" (finding 1). Inventing experience is still forbidden, as it was before. |
+| POLL and DOCUMENT only: give the reader something to save: a checklist, numbered steps, a named framework, a specific tool and what it's for, or a sourced number | Saves are reported as the strongest signal (finding 5). Matches LinkedIn's stated preference for "actionable ideas" (finding 1). |
+| POST only: make it worth the reader's time, and leave them with something concrete they did not have before | Keeps the aim of useful, "actionable" content (finding 1) without naming formats, so Mark chooses the structure. |
+| Be specific with the details Mark was given, or in the reasoning when there are none; one idea per post; take a defensible position | LinkedIn's classifier targets generic content with no point of view (finding 1). |
+| Lead with the author's experience when the brief gives it | "Represent your voice and your perspectives" (finding 1). The `FACTS` block forbids inventing any. |
 | No engagement bait: "Agree?", "Thoughts?", "Like if...", comment-for-link gates, tagging | Officially reduced (finding 2). |
 | Avoid the listed AI tells, including em dashes, "It's not X, it's Y", reflexive triads, rhetorical openers, emoji bullets, tidy morals and more than 3 hashtags | Proxies for "generic" that readers react to with the slop button (finding 1, speculative). The old post prompt banned only em dashes and "not just X, but Y"; polls and documents now get the same list. |
 
+### `FACTS`
+
+All three prompts, for first drafts and refinements, end with a `FACTS` block ([#318](https://github.com/krispamB/marquillapp/issues/318)). "Never invent experience, results, clients or numbers" was already a rule, but Mark still presented invented teams, results and product details as fact. The likely cause, not confirmed, is that other rules asked for a number, a situation or a concrete example whatever the brief contained, and nothing said what to do without one.
+
+- **What the owner allows when the brief has no example:** general reasoning, or an example any reader can see is hypothetical. Never an invented event, client, result or product detail, and no bracketed gap for the user to fill in.
+- **It overrides everything else in the prompt,** including a style preset such as `storytelling` that asks for a personal narrative.
+- **The rules that asked for specifics now depend on what Mark was given:** the shared "be specific" rule, the POST opening, the POLL context line, and the DOCUMENT page and cover rules.
+
+The effect has not been measured. The owner chose to ship the wording without a paid before-and-after run and judge it in use. If Mark still invents, the next step to consider is a check of the draft against the brief, not more wording.
+
 ### Post
 
-- **Hook above the fold.** The first two lines must state a specific claim, number, result or situation. No throat-clearing and no rhetorical question. (Finding 5.)
+- **Hook above the fold.** The first two lines must state a specific claim, or a number, result or situation Mark was given. No throat-clearing and no rhetorical question. (Finding 5.)
 - **Scannable layout.** Paragraphs of one to three sentences with blank lines between them. A single-sentence line can land a key point, but not every line: post-wide one-line-per-sentence "broetry" is itself a known tell. This is how the prompt reconciles scannability with finding 1.
-- **A list carries the value.** Numbered steps, a checklist or a 3-7 item framework, with plain markers instead of emojis. This is what makes a post worth saving.
+- **Mark chooses the structure.** Whatever makes this particular post easiest to read and most likely to hold someone who is scrolling. A list is still allowed, and if Mark uses one its items get plain "-" or "1." markers, not emojis. This replaced a rule that put the useful part of every post in a list; the next section says why.
 - **Length 150-300 words.** Long enough to hold attention, with no padding. Speculative target.
 - **Closing.** One takeaway, or a specific question the author would really want answered. The old "close with a takeaway" rule invited the tidy moral, so the question is now optional and the generic one is banned.
 - **No links** unless the brief asks for one (finding 2, speculative).
+
+#### Why POST no longer asks for a list
+
+The first version of these rules told Mark to carry the useful part of every post in a list of numbered steps, a checklist or a 3-7 item framework, and the shared save rule named the same formats. The reasoning was that a list makes a post worth saving. That was an inference from the third-party save figures in finding 5, not something LinkedIn has said.
+
+The Series prototype ([#299](https://github.com/krispamB/marquillapp/issues/299)) showed what the two rules did in practice. In its first round, all 72 posts written with them contained a list, and none of the 72 written with the wording above did. The rules fixed the structure of every post, whatever it was about. The owner wants Mark to choose the structure for readability and for holding a scrolling reader, so #306 replaced both rules for POST with the wording the prototype tested. It then added the line about list markers, because a sample post written without it had a list with no markers.
+
+What the prototype does not show:
+
+- **It was small and narrow.** It used one model (Haiku 5.5) and one set of six weekly product-feature briefs, with three runs per condition.
+- **It did not measure reach, saves or dwell time.** Nothing was published, so it is not evidence that posts without lists perform better on LinkedIn.
+- **It did not show that structures become varied.** Removing the rules removed the lists, but structures barely changed between the memory conditions it compared.
+- **It did not show that Mark still uses a list when one fits.** None of the 72 posts had one, and no brief was written to call for one.
+
+POLL and DOCUMENT keep the save rule, word for word, because the prototype did not test them.
 
 ### Poll
 
@@ -78,8 +104,8 @@ The three prompts now share a `FEED RULES` block (`LINKEDIN_FEED_RULES`), and ea
 
 ### Document (carousel)
 
-- **Built to be saved.** A framework, checklist, template, before-and-after or tool list, with one idea and one concrete detail per page (findings 4 and 5).
-- **Specific cover.** The cover states what the reader will be able to do, not a topic label.
+- **Built to be saved.** A framework, checklist, template, before-and-after or tool list, with one idea per page, concrete enough to act on (findings 4 and 5).
+- **Specific cover.** The cover states what the reader will be able to do, or a result Mark was given, not a topic label.
 - **Numbered steps and no filler pages**, so each page earns the swipe. This aims at completion rate (finding 4). The page count is still set by the Design System.
 - **Recap page at the end**, for screenshots and saves. No "comment for the PDF" page and no "follow for more" page (finding 2).
 - **Short commentary.** Two to four short paragraphs with a specific opener and no bait.

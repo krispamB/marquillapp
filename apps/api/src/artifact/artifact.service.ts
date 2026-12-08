@@ -23,6 +23,10 @@ import { StorageService } from '../storage/storage.service';
 import { ArtifactObjectsService } from '../storage/artifact-objects.service';
 import { sumSizes } from '../storage/stored-size';
 import {
+  SeriesService,
+  type ArtifactSeriesRef,
+} from '../series/series.service';
+import {
   DesignSystemVersionRef,
   DesignSystemsService,
 } from '../design-system/design-systems.service';
@@ -62,6 +66,8 @@ export interface CreateArtifactInput extends ArtifactSourceInput {
    * request. The version itself is pinned at kickoff.
    */
   designSystemId?: string;
+  /** The Series it is generated into, already checked to be the user's. */
+  seriesId?: string;
 }
 
 export interface RefineArtifactInput extends ArtifactSourceInput {
@@ -106,6 +112,8 @@ export interface ArtifactSummary {
   status: VersionStatus;
   currentVersion?: number;
   latestAttempt?: LatestAttempt;
+  /** Absent when it is in none, or its Series was deleted. */
+  series?: ArtifactSeriesRef;
   updatedAt: Date;
   /** Built from the Current Version only; empty while there is none. */
   preview: ArtifactPreview;
@@ -131,6 +139,8 @@ export interface ArtifactDetail {
   title?: string;
   currentVersion?: number;
   latestAttempt?: LatestAttempt;
+  /** Absent when it is in none, or its Series was deleted. */
+  series?: ArtifactSeriesRef;
   /** The returned version and its own status. */
   version: number;
   status: VersionStatus;
@@ -197,6 +207,7 @@ interface ArtifactListRow {
   type: ArtifactType;
   title?: string;
   updatedAt: Date;
+  series?: Types.ObjectId;
   currentVersion?: number | null;
   _attemptInFlight?: boolean;
   _latestVersion: {
@@ -237,6 +248,7 @@ export class ArtifactService implements ArtifactWriter {
     private readonly designSystems: DesignSystemsService,
     private readonly storage: StorageService,
     private readonly objects: ArtifactObjectsService,
+    private readonly series: SeriesService,
   ) {}
 
   async createArtifact(
@@ -254,6 +266,7 @@ export class ArtifactService implements ArtifactWriter {
           ? { designSystemId: input.designSystemId }
           : {}),
       },
+      ...(input.seriesId ? { series: new Types.ObjectId(input.seriesId) } : {}),
       // No currentVersion until v1 is promoted to READY.
       versions: [{ version: 1, status: VersionStatus.GENERATING }],
     });
@@ -734,6 +747,7 @@ export class ArtifactService implements ArtifactWriter {
                 type: 1,
                 title: 1,
                 updatedAt: 1,
+                series: 1,
                 currentVersion: 1,
                 _attemptInFlight: 1,
                 '_latestVersion.version': 1,
@@ -799,13 +813,17 @@ export class ArtifactService implements ArtifactWriter {
         return attempt ? [[row._id.toString(), attempt] as const] : [];
       }),
     );
-    const runIds = await this.findAttemptRunIds(attempts);
+    const [runIds, series] = await Promise.all([
+      this.findAttemptRunIds(attempts),
+      this.series.findArtifactRefs(userId, rows),
+    ]);
     const data = await Promise.all(
       rows.map((row) => {
         const id = row._id.toString();
         return this.toSummary(
           row,
           this.withRunId(id, attempts.get(id), runIds),
+          series.get(id),
         );
       }),
     );
@@ -1029,6 +1047,7 @@ export class ArtifactService implements ArtifactWriter {
   private async toSummary(
     row: ValidArtifactListRow,
     latestAttempt: LatestAttempt | undefined,
+    series: ArtifactSeriesRef | undefined,
   ): Promise<ArtifactSummary> {
     const currentVersion = row.currentVersion ?? undefined;
     const preview =
@@ -1045,6 +1064,7 @@ export class ArtifactService implements ArtifactWriter {
       ),
       ...(currentVersion !== undefined ? { currentVersion } : {}),
       ...(latestAttempt ? { latestAttempt } : {}),
+      ...(series ? { series } : {}),
       updatedAt: row.updatedAt,
       preview,
     };
@@ -1126,13 +1146,14 @@ export class ArtifactService implements ArtifactWriter {
       artifact.currentVersion ?? undefined,
       newestVersion(artifact.versions),
     );
-    const latestAttempt = this.withRunId(
-      artifactId,
-      attempt,
-      await this.findAttemptRunIds(
-        new Map(attempt ? [[artifactId, attempt]] : []),
-      ),
-    );
+    const [runIds, seriesRefs] = await Promise.all([
+      this.findAttemptRunIds(new Map(attempt ? [[artifactId, attempt]] : [])),
+      this.series.findArtifactRefs(this.objectIdString(artifact.user), [
+        artifact,
+      ]),
+    ]);
+    const latestAttempt = this.withRunId(artifactId, attempt, runIds);
+    const series = seriesRefs.get(artifactId);
     const failed = version.status === VersionStatus.FAILED;
 
     const detail: ArtifactDetail = {
@@ -1143,6 +1164,7 @@ export class ArtifactService implements ArtifactWriter {
         ? { currentVersion: artifact.currentVersion }
         : {}),
       ...(latestAttempt ? { latestAttempt } : {}),
+      ...(series ? { series } : {}),
       version: version.version,
       status: version.status,
       ...(failed && version.failureCode

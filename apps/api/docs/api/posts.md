@@ -164,9 +164,17 @@ The Post itself now carries its display `title`. The nested artifact title remai
 
 Returns an owned Post, its `media[]`, its safe connected-account summary, and each artifact reference resolved to the same minimal artifact metadata plus the exact pinned version payload (a [deleted version](./storage.md#posts-that-use-a-deleted-version) has `content: {}` and `contentDeletedAt`). The artifact metadata contains only `_id`, `type`, optional `title`, and `source.prompt`.
 
+`memoryEntryDeletedWithPost` is present when deleting this Post would also delete a [Memory Entry](./series.md): it is the artifact's last published Post, and the artifact has an entry that isn't `DELETED`. Read it before confirming a delete, and say the entry goes too.
+
+```ts
+memoryEntryDeletedWithPost?: { seriesId: string; seriesName: string };
+```
+
 ### `DELETE /posts/:id`
 
 Deletes the Post. Scheduled jobs are removed first. For a published Post, the server also attempts to delete the LinkedIn Post when the account is usable and a `channelPostId` exists.
+
+Deleting the last published Post of an artifact in a Series deletes its Memory Entry, including any text the user edited. While another published Post remains, the entry stays and loses only this Post's account, date and link. A problem with the entry never fails the delete; an hourly job repairs it.
 
 ### `GET /posts/comparison`
 

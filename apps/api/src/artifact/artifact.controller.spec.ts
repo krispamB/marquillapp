@@ -1,47 +1,25 @@
-jest.mock(
-  '../auth/clerk/clerk-auth.guard',
-  () => ({
-    ClerkAuthGuard: class ClerkAuthGuard {},
-  }),
-  { virtual: true },
-);
-jest.mock('../common/decorators', () => ({ GetUser: () => () => undefined }), {
-  virtual: true,
-});
-jest.mock('../database/schemas', () => ({ User: class User {} }), {
-  virtual: true,
-});
-jest.mock(
-  './artifact-generation.service',
-  () => ({
-    ArtifactGenerationService: class ArtifactGenerationService {},
-  }),
-  { virtual: true },
-);
-jest.mock(
-  './artifact.service',
-  () => ({ ArtifactService: class ArtifactService {} }),
-  { virtual: true },
-);
-jest.mock(
-  './version-deletion.service',
-  () => ({ VersionDeletionService: class VersionDeletionService {} }),
-  { virtual: true },
-);
-jest.mock('./trash.service', () => ({ TrashService: class TrashService {} }), {
-  virtual: true,
-});
-jest.mock(
-  './dto',
-  () => ({
-    CreateArtifactDto: class CreateArtifactDto {},
-    GetArtifactQueryDto: class GetArtifactQueryDto {},
-    ListArtifactsQueryDto: class ListArtifactsQueryDto {},
-    RefineArtifactDto: class RefineArtifactDto {},
-    UpdateArtifactDto: class UpdateArtifactDto {},
-  }),
-  { virtual: true },
-);
+jest.mock('../auth/clerk/clerk-auth.guard', () => ({
+  ClerkAuthGuard: class ClerkAuthGuard {},
+}));
+jest.mock('../common/decorators', () => ({ GetUser: () => () => undefined }));
+jest.mock('../database/schemas', () => ({ User: class User {} }));
+jest.mock('./artifact-generation.service', () => ({
+  ArtifactGenerationService: class ArtifactGenerationService {},
+}));
+jest.mock('./artifact.service', () => ({
+  ArtifactService: class ArtifactService {},
+}));
+jest.mock('./version-deletion.service', () => ({
+  VersionDeletionService: class VersionDeletionService {},
+}));
+jest.mock('./trash.service', () => ({ TrashService: class TrashService {} }));
+jest.mock('./dto', () => ({
+  CreateArtifactDto: class CreateArtifactDto {},
+  GetArtifactQueryDto: class GetArtifactQueryDto {},
+  ListArtifactsQueryDto: class ListArtifactsQueryDto {},
+  RefineArtifactDto: class RefineArtifactDto {},
+  UpdateArtifactDto: class UpdateArtifactDto {},
+}));
 
 import { ArtifactController } from './artifact.controller';
 
@@ -58,6 +36,7 @@ describe('ArtifactController', () => {
       const controller = new ArtifactController(
         generation as any,
         {} as any,
+        {} as never,
         {} as never,
         {} as never,
       );

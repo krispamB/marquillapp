@@ -44,6 +44,9 @@ export type LatestAttempt = {
   runId?: string;
 };
 
+/** The Series an artifact is in. `hasEntry` is whether taking it out deletes a memory entry. */
+export type SeriesRef = { id: string; name: string; hasEntry: boolean };
+
 export type CreateArtifactRequest = {
   type: ArtifactType;
   prompt: string;
@@ -52,6 +55,8 @@ export type CreateArtifactRequest = {
   stylePreset?: StylePreset;
   /** DOCUMENT only: the Design System slug. Omitted means `margin`. */
   designSystemId?: string;
+  /** The Series to put it in. Omitted means none. */
+  seriesId?: string;
 };
 
 export type CreateArtifactResponse = {
@@ -154,6 +159,8 @@ export type ArtifactSummary = {
   status: ArtifactStatus;
   currentVersion?: number;
   latestAttempt?: LatestAttempt;
+  /** Absent when it is in no Series. */
+  series?: SeriesRef;
   updatedAt?: string;
   preview?: {
     commentary?: string;
@@ -183,6 +190,8 @@ export type ArtifactDetailData = {
   /** The newest READY version; absent until the first version is READY. */
   currentVersion?: number;
   latestAttempt?: LatestAttempt;
+  /** Absent when it is in no Series. */
+  series?: SeriesRef;
   /** The returned version: the Current Version unless ?version= asked for another, or there is none. */
   version: number;
   /** The returned version's own status, not the artifact's. */

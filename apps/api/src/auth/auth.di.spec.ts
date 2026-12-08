@@ -17,11 +17,9 @@ jest.mock(
   }),
   { virtual: true },
 );
-jest.mock(
-  '../feature-gating/feature-gating.service',
-  () => ({ FeatureGatingService: class FeatureGatingService {} }),
-  { virtual: true },
-);
+jest.mock('../feature-gating/feature-gating.service', () => ({
+  FeatureGatingService: class FeatureGatingService {},
+}));
 
 describe('AuthService DI', () => {
   it('resolves AuthService with workflow-owned LinkedinAvatarRefreshQueue', async () => {

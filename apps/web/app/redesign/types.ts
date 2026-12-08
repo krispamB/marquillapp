@@ -2,7 +2,7 @@ import type { ConnectedAccount, DashboardPost, UserProfile } from "../lib/types"
 
 export type WorkspaceUser = UserProfile;
 
-export type WorkspacePage = "dashboard" | "artifacts" | "posts" | "calendar" | "billing" | "settings";
+export type WorkspacePage = "dashboard" | "artifacts" | "series" | "posts" | "calendar" | "billing" | "settings";
 
 export function getInitials(name: string, email = "") {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -54,6 +54,11 @@ export function formatRelativeDate(value?: string) {
   if (diff < day) return `${Math.floor(diff / hour)}h ago`;
   if (diff < day * 2) return "Yesterday";
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/** A day in the user's locale and time zone, or in `timeZone`. */
+export function formatDay(value: string, timeZone?: string) {
+  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone }).format(new Date(value));
 }
 
 export function formatScheduledDate(value?: string) {

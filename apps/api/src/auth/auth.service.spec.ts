@@ -24,11 +24,9 @@ jest.mock(
     virtual: true,
   },
 );
-jest.mock(
-  '../feature-gating/feature-gating.service',
-  () => ({ FeatureGatingService: class FeatureGatingService {} }),
-  { virtual: true },
-);
+jest.mock('../feature-gating/feature-gating.service', () => ({
+  FeatureGatingService: class FeatureGatingService {},
+}));
 
 import { AuthService } from './auth.service';
 import { User } from '../database/schemas/user.schema';

@@ -12,9 +12,7 @@ jest.mock(
   { virtual: true },
 );
 
-jest.mock('./artifact.service', () => ({ ArtifactService: class {} }), {
-  virtual: true,
-});
+jest.mock('./artifact.service', () => ({ ArtifactService: class {} }));
 jest.mock(
   'src/feature-gating/feature-gating.service',
   () => ({ FeatureGatingService: class {} }),
@@ -25,29 +23,23 @@ jest.mock(
   () => ({ WorkflowRunService: class {} }),
   { virtual: true },
 );
-jest.mock(
-  '../design-system/design-systems.service',
-  () => ({ DesignSystemsService: class {} }),
-  { virtual: true },
-);
+jest.mock('../design-system/design-systems.service', () => ({
+  DesignSystemsService: class {},
+}));
 jest.mock('src/workflow/workflow.queue', () => ({ WorkflowQueue: class {} }), {
   virtual: true,
 });
 
 // The real gate, for counting its reads: its own relative import of the
 // schema barrel, which would otherwise drag in Mongoose.
-jest.mock(
-  '../database/schemas',
-  () => ({
-    SubscriptionStatus: { ACTIVE: 'ACTIVE', PAST_DUE: 'PAST_DUE' },
-    Subscription: class Subscription {},
-    Tier: class Tier {},
-    Usage: class Usage {},
-    Artifact: class Artifact {},
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-  }),
-  { virtual: true },
-);
+jest.mock('../database/schemas', () => ({
+  SubscriptionStatus: { ACTIVE: 'ACTIVE', PAST_DUE: 'PAST_DUE' },
+  Subscription: class Subscription {},
+  Tier: class Tier {},
+  Usage: class Usage {},
+  Artifact: class Artifact {},
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+}));
 
 import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
@@ -82,6 +74,7 @@ describe('ArtifactGenerationService', () => {
       reserve: jest.fn().mockResolvedValue(undefined),
       release: jest.fn().mockResolvedValue(undefined),
     };
+    const series = { assertOwned: jest.fn().mockResolvedValue(undefined) };
     const designSystems = {
       getActive: jest.fn((id: string) => {
         if (id === 'retired') {
@@ -100,6 +93,7 @@ describe('ArtifactGenerationService', () => {
       workflowQueue as any,
       designSystems as any,
       inflight as never,
+      series as never,
     );
 
     const dto = {
@@ -117,6 +111,7 @@ describe('ArtifactGenerationService', () => {
         workflowQueue,
         designSystems,
         inflight,
+        series,
       },
       fixtures: { userId: 'user123', dto },
     };
@@ -156,6 +151,23 @@ describe('ArtifactGenerationService', () => {
       expect(mocks.artifactService.createArtifact).not.toHaveBeenCalled();
       expect(mocks.workflowRunService.createRun).not.toHaveBeenCalled();
       expect(mocks.workflowQueue.addArtifactRunJob).not.toHaveBeenCalled();
+    });
+
+    it('should refuse an unknown Series before it gates, reserves or creates anything', async () => {
+      mocks.series.assertOwned.mockRejectedValue(
+        new NotFoundException('Series s1 not found'),
+      );
+
+      await expect(
+        service.launchInitialRun(fixtures.userId, {
+          ...fixtures.dto,
+          seriesId: 's1',
+        }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(mocks.featureGating.assertLaunch).not.toHaveBeenCalled();
+      expect(mocks.inflight.reserve).not.toHaveBeenCalled();
+      expect(mocks.artifactService.createArtifact).not.toHaveBeenCalled();
     });
 
     it.each([ArtifactType.POST, ArtifactType.POLL, ArtifactType.DOCUMENT])(
@@ -677,6 +689,7 @@ describe('ArtifactGenerationService', () => {
         gated.mocks.workflowQueue as never,
         gated.mocks.designSystems as never,
         gated.mocks.inflight as never,
+        gated.mocks.series as never,
       );
       const reads = () =>
         subscriptionModel.findOne.mock.calls.length +

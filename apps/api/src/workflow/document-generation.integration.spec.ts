@@ -6,19 +6,15 @@ import { join } from 'node:path';
 
 // The builder and steps read these enums at load; the real barrel drags in
 // Mongoose.
-jest.mock(
-  '../database/schemas',
-  () => ({
-    ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
-    RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
-    VersionStatus: {
-      GENERATING: 'GENERATING',
-      READY: 'READY',
-      FAILED: 'FAILED',
-    },
-  }),
-  { virtual: true },
-);
+jest.mock('../database/schemas', () => ({
+  ArtifactType: { POST: 'POST', POLL: 'POLL', DOCUMENT: 'DOCUMENT' },
+  RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
+  VersionStatus: {
+    GENERATING: 'GENERATING',
+    READY: 'READY',
+    FAILED: 'FAILED',
+  },
+}));
 
 // The in-step render retry pauses ~2 s; the tests do not.
 jest.mock('node:timers/promises', () => ({
@@ -38,6 +34,7 @@ import { parseDesignSystemDefinition } from '../design-system/design-system-defi
 import { DESIGN_SYSTEM_SEED_DIR } from '../design-system/design-system.constants';
 import type { RenderFacts } from '../document-render/render-facts';
 import type { RenderSessionResult } from '../document-render/render-session';
+import type { SeriesContext } from '../series/series-context.interface';
 import type { RenderAttemptUsage } from '../document-render/render-usage.types';
 import { NotFoundException } from '@nestjs/common';
 import type {
@@ -202,6 +199,11 @@ const makeRun = () => {
     failVersion: jest.fn().mockResolvedValue('FAILED'),
     discardFailedAttempt: jest.fn().mockResolvedValue(undefined),
   };
+  const series = {
+    readForArtifact: jest
+      .fn<Promise<SeriesContext | undefined>, [string]>()
+      .mockResolvedValue(undefined),
+  };
   const designSystems = {
     resolve: jest
       .fn()
@@ -261,6 +263,7 @@ const makeRun = () => {
   const deps: ArtifactRunDeps = {
     agent: agent as never,
     artifacts: artifacts as never,
+    series,
     designSystems: designSystems as never,
     renderer: renderer as never,
     fonts: { inlineCss: jest.fn().mockResolvedValue(null) },
@@ -287,6 +290,7 @@ const makeRun = () => {
     redis,
     agent,
     artifacts,
+    series,
     designSystems,
     renderer,
     objects,
@@ -520,6 +524,34 @@ describe('DOCUMENT generation, end to end', () => {
         }),
         { title: 'Three fixes', storedObjects: storedObjectsOf(1) },
       );
+    });
+
+    it('should show the Series to the draft, and to nothing else', async () => {
+      const series: SeriesContext = {
+        name: 'Weekly releases',
+        brief: 'SERIES-TEXT for founders',
+        entries: [
+          { publishedAt: new Date('2026-10-18'), whatItSaid: 'SERIES-TEXT' },
+        ],
+      };
+      run.series.readForArtifact.mockResolvedValue(series);
+      run.agent.research.mockResolvedValue({ findings: 'Found.', sources: [] });
+
+      await expect(
+        runJob(run, makeJob({ data: buildInput({ withResearch: true }) })),
+      ).resolves.toBeUndefined();
+
+      expect(run.agent.generateDocument.mock.calls[0][0].series).toBe(series);
+      expect(run.agent.research).toHaveBeenCalledTimes(1);
+      expect(run.agent.repairDocument).toHaveBeenCalledTimes(1);
+      const elsewhere = [
+        run.agent.research,
+        run.agent.repairDocument,
+        run.redis.xadd,
+        ...Object.values(run.runHandle).filter(jest.isMockFunction),
+      ].flatMap((role) => role.mock.calls as unknown[][]);
+      expect(JSON.stringify(elsewhere)).not.toContain('SERIES-TEXT');
+      expectNothingPrivateLogged(run, 'SERIES-TEXT');
     });
 
     it('should bill the draft and the Repair as separate LLM turns, with usage.tick climbing', async () => {

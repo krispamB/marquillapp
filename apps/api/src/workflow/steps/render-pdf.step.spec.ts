@@ -1,8 +1,6 @@
-jest.mock(
-  '../../database/schemas',
-  () => ({ RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' } }),
-  { virtual: true },
-);
+jest.mock('../../database/schemas', () => ({
+  RunKind: { INITIAL: 'INITIAL', REFINE: 'REFINE' },
+}));
 jest.mock('node:timers/promises', () => ({
   setTimeout: jest.fn().mockResolvedValue(undefined),
 }));

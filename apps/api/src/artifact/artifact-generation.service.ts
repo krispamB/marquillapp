@@ -11,6 +11,7 @@ import type {
   BuildInput,
   DesignSystemPin,
 } from 'src/workflow/engine/workflow.types';
+import { SeriesService } from '../series/series.service';
 import { ArtifactService, CreateArtifactInput } from './artifact.service';
 
 export interface LaunchResult {
@@ -38,6 +39,7 @@ export class ArtifactGenerationService {
     private readonly workflowQueue: WorkflowQueue,
     private readonly designSystems: DesignSystemsService,
     private readonly inflight: InflightRunLimiter,
+    private readonly series: SeriesService,
   ) {}
 
   async launchInitialRun(
@@ -47,6 +49,10 @@ export class ArtifactGenerationService {
     // In the request path, before any spend: an unknown, superseded, retired or
     // unlisted slug is a 400.
     const designSystem = this.pinDesignSystem(input);
+    // Likewise a Series that is unknown or not the caller's: a 404.
+    if (input.seriesId) {
+      await this.series.assertOwned(userId, input.seriesId);
+    }
 
     // Pre-check research access and the headroom on one entitlement, so an
     // out-of-credits user gets a fast 403 rather than a queued run that fails

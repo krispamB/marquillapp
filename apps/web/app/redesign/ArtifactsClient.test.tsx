@@ -62,6 +62,41 @@ describe("ArtifactCard attach action", () => {
   });
 });
 
+describe("ArtifactCard menu", () => {
+  const card = (props: Partial<Parameters<typeof ArtifactCard>[0]>) => render(
+    <ArtifactCard
+      artifact={{ ...readyArtifact, series: { id: "s1", name: "Weekly releases", hasEntry: false } }}
+      isAttachDisabled={false}
+      isAttaching={false}
+      onAttach={() => {}}
+      onDelete={() => {}}
+      {...props}
+    />,
+  );
+
+  test("holds the Series actions and Delete, and the card links to its Series", () => {
+    let deletedId = "";
+    const view = card({
+      seriesActions: [{ label: "Take out of Series", icon: null, onSelect: () => {} }],
+      onDelete: (artifact) => { deletedId = artifact.id; },
+    });
+
+    expect(view.getByRole("link", { name: "Series: Weekly releases" }).getAttribute("href")).toBe("/series/s1");
+    fireEvent.click(view.getByRole("button", { name: "Actions for A ready post" }));
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(["Take out of Series", "Delete artifact"]);
+    fireEvent.click(view.getByRole("menuitem", { name: "Delete artifact" }));
+    expect(deletedId).toBe("artifact-1");
+  });
+
+  test("is only a Delete button when Series is off", () => {
+    const view = card({});
+
+    expect(view.getByRole("button", { name: "Delete A ready post" })).toBeTruthy();
+    expect(view.queryByRole("button", { name: /^Actions for/ })).toBeNull();
+    expect(view.queryByRole("link", { name: /Weekly releases/ })).toBeNull();
+  });
+});
+
 describe("versionNote", () => {
   test("names the Current Version when no Attempt is newer", () => {
     expect(versionNote({ ...readyArtifact, currentVersion: 2 })).toBe("Current v2");

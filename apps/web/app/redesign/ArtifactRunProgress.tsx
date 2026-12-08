@@ -130,11 +130,14 @@ export default function ArtifactRunProgress({
   run,
   artifactType,
   artifactId,
+  seriesId,
   onRetryLoad,
 }: {
   run: RunState;
   artifactType?: ArtifactType;
   artifactId: string;
+  /** The Series it is in, so that starting again stays in it. */
+  seriesId?: string;
   onRetryLoad: () => void;
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -145,6 +148,7 @@ export default function ArtifactRunProgress({
   const retryHref = `/artifacts/new?${new URLSearchParams({
     ...(type ? { type } : {}),
     restore: artifactId,
+    ...(seriesId ? { series: seriesId } : {}),
   }).toString()}`;
 
   return (

@@ -527,17 +527,17 @@ html[data-theme="dark"] .mq-schedule-theme { --surface:#161614;--surface-2:#1e1e
 .mq-feedback-result .mq-ghost-button { min-height: var(--ctl-sm); }
 .mq-feedback-error { padding: 10px 12px; border: 1px solid rgba(229,72,77,.2); border-radius: var(--r-md); background: #fff7f7; color: #a62f34 !important; }
 .mq-delete-modal { max-width: 430px; }
-.mq-delete-warning { width: 100%; padding: 10px 12px; border: 1px solid rgba(230,178,62,.3); border-radius: var(--r-md); background: rgba(230,178,62,.12); color: #765b10 !important; }
+.mq-delete-warning { width: 100%; padding: 10px 12px; border: 1px solid rgba(230,178,62,.3); border-radius: var(--r-md); background: rgba(230,178,62,.12); color: #765b10 !important; overflow-wrap: anywhere; }
 .mq-delete-actions { display: flex; justify-content: center; gap: 9px; margin-top: 5px; }
 .mq-delete-button { min-height: var(--ctl-md); padding: 0 12px; border: 1px solid #b3353a; border-radius: var(--r-md); background: #b3353a; color: #fff; font-weight: 500; font-size: var(--fs-sm); cursor: pointer; }
 .mq-delete-button:hover:not(:disabled) { background: #942d32; }
 .mq-delete-button:disabled { cursor: not-allowed; opacity: .5; }
 .mq-toolbar { margin-bottom: var(--gap-section); }
 .mq-segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-md); background: var(--canvas-sub); }
-.mq-segmented button { display: inline-flex; align-items: center; gap: 6px; min-height: calc(var(--ctl-md) - 4px); padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-500); font-weight: 500; font-size: var(--fs-sm); cursor: pointer; }
+.mq-segmented :is(button, a) { display: inline-flex; align-items: center; gap: 6px; min-height: calc(var(--ctl-md) - 4px); padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-500); font-weight: 500; font-size: var(--fs-sm); text-decoration: none; cursor: pointer; }
 .mq-segmented button span { color: var(--ink-500); }
-.mq-segmented button.is-active { background: var(--surface); box-shadow: var(--sh-xs); color: var(--ink-900); font-weight: 500; }
-html[data-theme="dark"] .mq-segmented button.is-active { box-shadow: inset 0 0 0 1px var(--line-strong); background: var(--surface-2); }
+.mq-segmented :is(button, a).is-active { background: var(--surface); box-shadow: var(--sh-xs); color: var(--ink-900); font-weight: 500; }
+html[data-theme="dark"] .mq-segmented :is(button, a).is-active { box-shadow: inset 0 0 0 1px var(--line-strong); background: var(--surface-2); }
 .mq-toolbar-filters { display: flex; align-items: center; gap: 9px; }
 .mq-filter-select { min-height: var(--ctl-md); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-xs); }
 .mq-filter-select input { max-width: 180px; color: var(--ink-700); font-size: var(--fs-sm); }
@@ -763,6 +763,7 @@ html[data-theme="dark"] .mq-artifact-type-options small { color: var(--ink-600);
 html[data-theme="dark"] .mq-artifact-submit:disabled { color: var(--ink-500); }
 html[data-theme="dark"] .mq-artifact-research-toggle, html[data-theme="dark"] .mq-artifact-studio-select { color: var(--ink-600); }
 html[data-theme="dark"] .mq-studio-refine-submit:disabled { background: var(--canvas-sub); color: var(--ink-500); opacity: 1; }
+.mq-studio-series-reads { min-height: 1.5em; margin: 8px 0 0; padding: 0 4px; color: var(--ink-500); font: var(--fs-xs)/1.5 var(--font-inter); }
 .mq-artifact-type-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; border: 0; }
 .mq-artifact-type-options button { display: flex; min-width: 0; min-height: calc(var(--ctl-lg) + 8px); align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface) 74%, transparent); color: var(--ink-500); text-align: left; cursor: pointer; transition: border-color .18s ease, background-color .18s ease, color .18s ease, transform .18s ease; }
 .mq-artifact-type-options button > svg { flex: none; }
@@ -948,6 +949,8 @@ html[data-theme="dark"] .mq-studio-refine-submit:disabled { background: var(--ca
 .mq-more-button { display: none; }
 .mq-post-row-icons { display: flex; align-items: center; gap: 2px; }
 .mq-post-row-menu-list { position: fixed; z-index: 60; width: 188px; padding: 5px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-lg); }
+/* ActionMenu anchors its right edge, so it can grow to fit its longest label. */
+.mq-post-row-menu-list.is-fit { width: max-content; min-width: 188px; max-width: calc(100vw - 16px); }
 .mq-post-row-menu-list > button, .mq-post-row-menu-list > a { display: flex; width: 100%; min-height: var(--ctl-md); align-items: center; gap: 8px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-700); font: 500 var(--fs-sm) var(--font-inter); text-align: left; text-decoration: none; cursor: pointer; }
 .mq-post-row-menu-list > .is-danger { color: var(--neg); }
 .mq-post-row-menu-list > button:hover:not(:disabled), .mq-post-row-menu-list > a:hover, .mq-post-row-menu-list > button:focus-visible, .mq-post-row-menu-list > a:focus-visible { background: var(--surface-2); outline: 0; }
@@ -1300,11 +1303,11 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
   .mq-two-column { gap: var(--gap-section); }
   .mq-toolbar { align-items: flex-start; flex-direction: column; gap: 12px; }
   .mq-segmented { max-width: 100%; overflow-x: auto; }
-  .mq-segmented button { flex: none; padding: 0 8px; }
+  .mq-segmented :is(button, a) { flex: none; padding: 0 8px; }
   .mq-toolbar-filters { width: 100%; }
   .mq-artifact-toolbar { gap: 10px; }
   .mq-artifact-toolbar .mq-segmented { width: 100%; }
-  .mq-artifact-toolbar .mq-segmented button { flex: 1; justify-content: center; }
+  .mq-artifact-toolbar .mq-segmented :is(button, a) { flex: 1; justify-content: center; }
   .mq-artifact-toolbar-actions { width: 100%; }
   .mq-artifact-month-filter { display: none; }
   .mq-artifact-mobile-search { min-width: 0; }
@@ -1359,7 +1362,7 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
   .mq-studio-recent-row time { flex: none; color: var(--ink-500); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
   .mq-artifact-studio-note { display: none; }
   .mq-artifact-prompt-card { padding: 12px 12px 10px; border-radius: var(--r-xl); }
-  /* One line, like a chat composer; it grows with the text (ArtifactStudioClient) up to five lines. */
+  /* One line, like a chat composer; it grows with the text (ArtifactComposer) up to five lines. */
   .mq-artifact-prompt-card textarea { min-height: 1.55em; max-height: 7.75em; }
   .mq-artifact-prompt-footer { align-items: center; gap: 7px; }
   .mq-artifact-prompt-modes, .mq-artifact-prompt-controls { display: contents; }
@@ -1578,10 +1581,10 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
 .mq-create-schedule-card h2 { margin: 0 0 10px; color: var(--ink-900); font-size: var(--fs-sm); font-weight: 500; }
 .mq-create-schedule-card .mq-segmented { display: flex; }
 .mq-create-schedule-card .mq-segmented + * { margin-top: 12px; }
-.mq-create-schedule-card .mq-segmented button { flex: 1; min-height: calc(var(--ctl-md) - 8px); }
+.mq-create-schedule-card .mq-segmented :is(button, a) { flex: 1; min-height: calc(var(--ctl-md) - 8px); }
 @media (max-width: 700px) {
   .mq-segmented, .mq-segmented-small { min-height: var(--ctl-lg); }
-  .mq-segmented button, .mq-segmented-small button, .mq-create-schedule-card .mq-segmented button { min-height: calc(var(--ctl-lg) - 4px); }
+  .mq-segmented :is(button, a), .mq-segmented-small button, .mq-create-schedule-card .mq-segmented :is(button, a) { min-height: calc(var(--ctl-lg) - 4px); }
 }
 .mq-create-post-status { position: fixed; left: -9999px; }
 .mq-preview-poll { display: flex; flex-direction: column; gap: 8px; margin: 13px 14px; padding: 13px; border: 1px solid var(--line); border-radius: var(--r-md); }
@@ -1678,7 +1681,7 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
 .mq-artifact-pick-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 5px; }
 .mq-artifact-pick-copy > span { display: flex; align-items: center; gap: 7px; }
 .mq-artifact-pick-copy strong { overflow: hidden; color: var(--ink-900); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
-.mq-artifact-pick-copy b { padding: 3px 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-ink); font-size: var(--fs-2xs); }
+.mq-artifact-pick-copy b { flex: none; padding: 3px 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-ink); font-size: var(--fs-2xs); }
 .mq-artifact-pick-copy small { display: -webkit-box; overflow: hidden; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mq-artifact-pick-copy em { display: flex; align-items: center; gap: 4px; color: var(--ink-500); font-size: var(--fs-2xs); font-style: normal; }
 .mq-artifact-picker-empty { display: flex; flex: 1; align-items: center; justify-content: center; flex-direction: column; padding: 42px; text-align: center; }
@@ -1754,7 +1757,7 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
 .mq-settings-card > .mq-preference-row:last-child { border-bottom: 0; }
 @media (max-width: 700px) {
   .mq-preference-row > .mq-segmented, .mq-preference-row > .mq-preference-select { grid-column: 2 / -1; justify-self: stretch; margin-top: 10px; }
-  .mq-preference-row > .mq-segmented button { flex: 1; justify-content: center; }
+  .mq-preference-row > .mq-segmented :is(button, a) { flex: 1; justify-content: center; }
   .mq-preference-select { width: 100%; }
   .mq-preference-error { margin: 12px var(--card-pad) 0; }
 }
@@ -1806,9 +1809,11 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
   html.mq-keyboard-open .mq-artifact-studio-logo,
   html.mq-keyboard-open .mq-artifact-studio-heading,
   html.mq-keyboard-open .mq-artifact-studio-note,
-  html.mq-keyboard-open .mq-artifact-type-options { display: none; }
-  /* width: auto, so left and right both apply (width: 100% overflowed the right edge). */
-  html.mq-keyboard-open .mq-artifact-studio-form {
+  html.mq-keyboard-open .mq-studio-series-reads,
+  html.mq-keyboard-open .mq-artifact-studio-form:is(.mq-artifact-studio *, :focus-within) .mq-artifact-type-options { display: none; }
+  /* A Series page has other fields, so its form is pinned only while it is the one in use.
+     width: auto, so left and right both apply (width: 100% overflowed the right edge). */
+  html.mq-keyboard-open .mq-artifact-studio-form:is(.mq-artifact-studio *, :focus-within) {
     position: fixed;
     z-index: 25;
     top: auto;
@@ -1820,6 +1825,10 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
   /* Room left above the keyboard for the text: card chrome is ~90px plus 16px of gaps. */
   html.mq-keyboard-open .mq-artifact-prompt-card textarea {
     max-height: max(1.55em, min(7.75em, calc(var(--mq-visual-height, 100svh) - 170px)));
+  }
+  /* The Series picker adds a row. */
+  html.mq-keyboard-open .mq-artifact-prompt-card:has(.mq-studio-series) textarea {
+    max-height: max(1.55em, min(7.75em, calc(var(--mq-visual-height, 100svh) - 210px)));
   }
   /* The menu opens upward from the pinned card; keep the list inside the visible area. */
   html.mq-keyboard-open .mq-artifact-studio .mq-design-list {
@@ -1840,6 +1849,161 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 @media (max-width: 700px) and (max-height: 700px) {
   .mq-studio-recent-row:nth-of-type(n+3) { display: none; }
   .mq-studio-recent-row:nth-of-type(2) { border-bottom: 0; }
+}
+
+/* Series ---------------------------------------------------------------------
+   The list, and the Series page: one reading column whose text is edited where
+   it stands. */
+.mq-library-switch { display: none; }
+.mq-series-toolbar { display: flex; justify-content: flex-end; margin-bottom: var(--gap-section); }
+.mq-series-list { margin: 0; padding: 0; list-style: none; }
+.mq-series-list > li:last-child > .mq-series-row { border-bottom: 0; }
+.mq-series-row { align-items: center; }
+.mq-series-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-lg); }
+.mq-series-row strong, .mq-modal-dialog h2 { overflow-wrap: anywhere; }
+.mq-series-row small { flex-wrap: wrap; gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.mq-series-failed { display: inline-flex; align-items: center; gap: 4px; color: var(--warn-ink); font-weight: 500; }
+.mq-series-skeleton { display: flex; flex-direction: column; gap: 16px; }
+.mq-series-skeleton.mq-card { padding: 20px var(--card-pad); }
+.mq-series-load-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.mq-series-empty { display: flex; align-items: center; flex-direction: column; gap: 8px; padding: 48px var(--card-pad); color: var(--ink-500); text-align: center; }
+.mq-series-empty :is(h1, h2) { margin: 4px 0 0; color: var(--ink-900); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; }
+.mq-series-empty p { max-width: 52ch; margin: 0 0 8px; font-size: var(--fs-sm); line-height: 1.5; }
+
+.mq-series-page { width: 100%; max-width: 640px; margin: 0 auto; overflow-wrap: anywhere; }
+.mq-series-opening > .mq-in-place-form + *, .mq-series-opening > * + .mq-in-place-form { margin-top: 16px; }
+.mq-series-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.mq-series-title-row h1 { min-width: 0; flex: 1; margin: 0; }
+.mq-select.mq-series-title { max-width: calc(100% + 8px); margin-left: -8px; padding: 0 8px; border-color: transparent; background: transparent; color: var(--ink-900); font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; }
+.mq-select.mq-series-title:hover { background: var(--canvas-sub); }
+/* A long name wraps instead of being cut off. */
+.mq-series-title .mq-select-value { flex: 0 1 auto; overflow: visible; white-space: normal; }
+.mq-series-brief { margin-top: 4px; }
+
+/* Text you read, and click to edit where it stands. */
+.mq-page-text-button { display: block; width: calc(100% + 16px); margin-inline: -8px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-800); font: 400 var(--fs-md)/1.6 var(--font-inter); text-align: left; white-space: pre-wrap; cursor: text; }
+.mq-page-text-button:hover { background: var(--canvas-sub); }
+.mq-page-text-button.is-blank { color: var(--ink-500); }
+.mq-page-text-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.mq-in-place-form { display: flex; flex-direction: column; gap: 12px; }
+.mq-page-text { display: flex; flex-direction: column; gap: 4px; }
+.mq-page-text-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--ink-500); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
+.mq-page-text-head label { font-weight: 500; }
+.mq-page-text-head .is-over { color: var(--neg); font-weight: 500; }
+.mq-page-text textarea { display: block; width: 100%; padding: 8px; overflow: hidden; resize: none; border: 1px solid var(--line-strong); border-radius: var(--r-md); outline: 0; background: var(--surface); color: var(--ink-900); font: 400 var(--fs-md)/1.6 var(--font-inter); }
+.mq-page-text textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.mq-page-text textarea::placeholder { color: var(--ink-400); }
+.mq-page-text .mq-series-title-field { font-size: var(--fs-xl); font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
+.mq-in-place-hint { margin: 0; color: var(--ink-500); font-size: var(--fs-xs); line-height: 1.5; }
+.mq-in-place-error { margin: 0; color: var(--neg); font-size: var(--fs-xs); line-height: 1.5; }
+.mq-in-place-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mq-quiet-button { display: inline-flex; min-height: var(--ctl-md); align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-600); font: 500 var(--fs-sm) var(--font-inter); cursor: pointer; }
+.mq-quiet-button:hover:not(:disabled, [aria-disabled="true"]), .mq-quiet-button[aria-expanded="true"] { background: var(--canvas-sub); color: var(--ink-900); }
+.mq-quiet-button:disabled { color: var(--ink-500); cursor: not-allowed; }
+/* Busy, but still focusable, so the keyboard keeps its place. */
+:is(.mq-primary-button, .mq-secondary-button)[aria-disabled="true"] { border-color: var(--line-strong); background: var(--surface-2); color: var(--ink-500); cursor: not-allowed; }
+:is(.mq-quiet-button, .mq-series-fold)[aria-disabled="true"] { background: transparent; color: var(--ink-500); cursor: not-allowed; }
+/* A new Series is a blank page, so its fields have no boxes. */
+.mq-series-blank .mq-page-text textarea { padding: 0; border-color: transparent; border-radius: 0; background: transparent; box-shadow: none; }
+
+/* The story's time line. Solid is what Mark remembers. Dashed is what he can't yet: scheduled posts and drafts. */
+.mq-series-page { --rail: 24px; }
+.mq-series-line { margin-top: 24px; padding-left: var(--rail); }
+.mq-series-line:focus { outline: 0; }
+.mq-series-past, .mq-series-ahead { position: relative; }
+/* It stops level with the line that says so. */
+.mq-series-past::before { position: absolute; top: 12px; bottom: 24px; left: calc(4px - var(--rail)); border-left: 1px solid var(--line-strong); content: ""; }
+.mq-series-ahead::before { position: absolute; top: 12px; bottom: 0; left: calc(4px - var(--rail)); border-left: 1px dashed var(--ink-400); content: ""; }
+.mq-series-past > ul, .mq-series-ahead > ul { margin: 0; padding: 0; list-style: none; }
+.mq-series-ahead > .mq-quiet-button { margin: -4px 0 16px -12px; }
+.mq-series-passage { position: relative; padding-bottom: 12px; }
+.mq-series-passage.is-published, .mq-series-passage:last-child { padding-bottom: 20px; }
+.mq-series-passage:focus { outline: 0; }
+.mq-series-passage::before { position: absolute; top: calc(var(--icon-btn) / 2 - 4px); left: calc(0px - var(--rail)); width: 9px; height: 9px; border: 1px dashed var(--ink-500); border-radius: var(--r-full); background: var(--canvas); content: ""; }
+.mq-series-passage.is-published::before { border-style: solid; }
+.mq-series-passage.is-written::before { background: var(--ink-500); }
+.mq-series-passage-head { display: flex; min-height: var(--icon-btn); align-items: flex-start; justify-content: space-between; gap: 8px; }
+/* The first line is level with the menu, however many follow. */
+.mq-series-passage-head > .mq-series-meta { padding-top: calc((var(--icon-btn) - 1.6em) / 2); }
+.mq-series-passage h2 { margin: 0; font-size: var(--fs-md); font-weight: 500; line-height: 1.5; letter-spacing: -.01em; }
+.mq-series-passage h2 a { color: var(--ink-700); text-decoration: none; }
+.mq-series-passage.is-published h2, .mq-series-passage.is-published h2 a { color: var(--ink-900); font-weight: 600; }
+.mq-series-passage h2 a:hover { color: var(--ink-900); text-decoration: underline; text-underline-offset: 2px; }
+.mq-series-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
+.mq-series-meta .is-warning { color: var(--warn-ink); font-weight: 500; }
+.mq-series-meta .is-mark { color: var(--ink-700); font-weight: 500; }
+.mq-series-meta a { color: inherit; text-decoration: none; }
+.mq-series-meta a:hover { color: var(--ink-900); text-decoration: underline; text-underline-offset: 2px; }
+.mq-series-meta a > svg { display: inline; vertical-align: -1px; }
+.mq-page-text-button.mq-series-told { padding-block: 2px; color: var(--ink-500); font-size: var(--fs-xs); }
+.mq-series-passage > .mq-in-place-form { margin-top: 8px; }
+.mq-series-entry-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 0; color: var(--ink-500); font-size: var(--fs-sm); line-height: 1.6; }
+.mq-series-entry-note.is-warning { color: var(--warn-ink); }
+.mq-series-fold { display: flex; width: calc(100% + 8px); min-height: var(--ctl-md); align-items: center; gap: 8px; margin: 0 0 12px -8px; padding: 4px 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-500); font: 400 var(--fs-xs)/1.5 var(--font-inter); text-align: left; cursor: pointer; }
+.mq-series-fold:hover:not([aria-disabled="true"]) { background: var(--canvas-sub); }
+.mq-series-fold > svg { flex: none; }
+.mq-series-fold strong { color: var(--ink-800); font-weight: 600; }
+.mq-series-fold em { color: var(--warn-ink); font-style: normal; font-weight: 500; }
+.mq-series-memory-line { display: flex; align-items: center; gap: 12px; margin: 0; padding-bottom: 16px; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.5; list-style: none; }
+.mq-series-memory-line::after { min-width: 12px; flex: 1; border-top: 1px solid var(--line-strong); content: ""; }
+.mq-series-none { margin: 0 0 20px; color: var(--ink-500); font-size: var(--fs-md); line-height: 1.6; }
+.mq-series-next { position: relative; padding-left: var(--rail); }
+.mq-series-next-mark { position: absolute; top: 12px; left: -5px; }
+.mq-series-add { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0 -12px; }
+.mq-series-paste { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mq-series-paste > .mq-alert { margin: 0; }
+/* The whole post fits without pushing the rest of the form away. */
+.mq-page-text .mq-series-paste-text { max-height: 240px; overflow-y: auto; }
+.mq-series-paste-facts { display: grid; grid-template: auto auto / 160px minmax(0, 1fr); grid-auto-flow: column; gap: 4px 12px; }
+.mq-series-paste-facts label { color: var(--ink-500); font-size: var(--fs-2xs); font-weight: 500; }
+.mq-series-paste-facts input { width: 100%; min-width: 0; height: var(--ctl-md); padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); outline: 0; background: var(--surface); color: var(--ink-900); font: 400 var(--fs-sm) var(--font-inter); }
+.mq-series-paste-facts input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.mq-series-paste-facts input::placeholder { color: var(--ink-400); }
+.mq-link-button { padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-weight: 500; cursor: pointer; }
+.mq-link-button:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* Scrolled to on opening: the space keeps the tab bar off the composer. */
+.mq-series-end { scroll-margin-bottom: 64px; }
+
+/* Says what just happened, over the top of the page. */
+.mq-page-notice { position: sticky; top: calc(var(--topbar-h) + 8px); z-index: 20; display: flex; height: 0; justify-content: center; }
+.mq-page-notice > div { display: flex; height: max-content; max-width: min(100%, 560px); align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-lg); color: var(--ink-800); font-size: var(--fs-xs); line-height: 1.5; overflow-wrap: anywhere; }
+.mq-page-notice > .is-error { color: var(--neg); }
+.mq-page-notice a { flex: none; color: var(--accent-ink); font-weight: 500; text-decoration: none; }
+.mq-page-notice a:hover { text-decoration: underline; }
+.mq-page-notice .mq-icon-button { flex: none; }
+
+.mq-choose-series { padding: 0; }
+.mq-choose-series > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 12px 8px var(--card-pad); }
+.mq-choose-series h2 { margin: 4px 0 0; color: var(--ink-900); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.01em; }
+.mq-choose-series > ul { max-height: min(50vh, 360px); margin: 0; padding: 0 8px; overflow-y: auto; list-style: none; }
+.mq-choose-series li > button { display: flex; width: 100%; min-height: var(--ctl-lg); align-items: center; gap: 8px; padding: 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-800); font: 500 var(--fs-sm)/1.4 var(--font-inter); text-align: left; cursor: pointer; }
+.mq-choose-series li > button > svg { flex: none; color: var(--ink-500); }
+.mq-choose-series li > button > span { min-width: 0; overflow-wrap: anywhere; }
+.mq-choose-series li > button:is(:hover, :focus-visible) { background: var(--canvas-sub); outline: 0; }
+.mq-choose-series-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; padding: 4px var(--card-pad) 12px; color: var(--ink-500); font-size: var(--fs-sm); }
+.mq-choose-series > footer { margin-top: 8px; padding: 8px; border-top: 1px solid var(--line); }
+.mq-choose-series > footer > a { text-decoration: none; }
+
+.mq-artifact-card-series { position: relative; z-index: 1; display: flex; width: fit-content; max-width: calc(100% - 24px); align-items: center; gap: 6px; margin: -4px 12px 12px; color: var(--ink-500); font-size: var(--fs-2xs); text-decoration: none; }
+.mq-artifact-card-series > svg { flex: none; }
+.mq-artifact-card-series > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mq-artifact-card-series:hover { color: var(--ink-900); text-decoration: underline; text-underline-offset: 2px; }
+.mq-artifact-card-actions .mq-icon-button { position: relative; z-index: 1; width: var(--ctl-sm); height: var(--ctl-sm); }
+
+dialog.mq-modal-dialog { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; color: inherit; }
+.mq-modal-dialog::backdrop { background: transparent; }
+
+@media (max-width: 700px) {
+  .mq-library-switch { display: flex; margin-bottom: var(--gap-section); }
+  .mq-library-switch a { flex: 1; justify-content: center; }
+  .mq-series-page { --rail: 20px; }
+  .mq-series-paste-facts { grid-template: none / minmax(0, 1fr); grid-auto-flow: row; }
+  .mq-series-paste-facts input + label { margin-top: 8px; }
+  .mq-series-next .mq-artifact-studio-form { margin-top: 0; }
+  .mq-series-end { scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  /* The Series gets its own row: beside the other controls there is no room for its name. */
+  .mq-artifact-prompt-footer:has(.mq-studio-series) { flex-wrap: wrap; }
+  .mq-studio-series { flex: 0 0 100%; order: -1; }
 }
 
 /* MarquillSelect -------------------------------------------------------------

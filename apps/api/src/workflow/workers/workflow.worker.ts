@@ -5,8 +5,10 @@ import {
   LINKEDIN_AVATAR_REFRESH_QUEUE_NAME,
   DOCUMENT_QUEUE_NAME,
   MEDIA_UPLOAD_QUEUE_NAME,
+  MEMORY_ENTRY_QUEUE_NAME,
   QUEUE_NAME,
   SCHEDULE_QUEUE_NAME,
+  SERIES_MAINTENANCE_QUEUE_NAME,
   STORAGE_MAINTENANCE_QUEUE_NAME,
 } from '../workflow.constants';
 import 'dotenv/config';
@@ -26,6 +28,7 @@ import { processEmailJob } from './email.worker.handler';
 import { ArtifactRunProcessor } from './artifact-run.worker.handler';
 import { AgentRunnerService } from '../../agent/agent-runner.service';
 import { ArtifactService } from '../../artifact/artifact.service';
+import { SeriesContextService } from '../../series/series-context.service';
 import { DocumentRendererService } from '../../document-render/document-renderer.service';
 import { FontInlinerService } from '../../document-render/font-inliner.service';
 import { DesignSystemsService } from '../../design-system/design-systems.service';
@@ -57,7 +60,19 @@ import { StorageMaintenanceQueue } from '../storage-maintenance.queue';
 import { processStorageMaintenanceJob } from './storage-maintenance.worker.handler';
 import { BillingMaintenanceQueue } from '../billing-maintenance.queue';
 import { processBillingMaintenanceJob } from './billing-maintenance.worker.handler';
+import { SeriesMaintenanceQueue } from '../series-maintenance.queue';
+import { processSeriesMaintenanceJob } from './series-maintenance.worker.handler';
+import { SeriesMemorySweepService } from '../../series/series-memory-sweep.service';
 import { PaymentService } from '../../payment/payment.service';
+import { ConfigService } from '@nestjs/config';
+import { Artifact } from '../../database/schemas/artifact.schema';
+import { StoredMemoryEntry } from '../../database/schemas/memory-entry.schema';
+import { Post } from '../../database/schemas/post.schema';
+import { Series } from '../../database/schemas/series.schema';
+import { LLMService } from '../../llm/llm.service';
+import { ResponseParserService } from '../../llm/parsers/responseParser.service';
+import type { MemoryEntryJob } from '../memory-entry.queue';
+import { MemoryEntryProcessor } from './memory-entry.worker.handler';
 
 async function bootstrapWorker() {
   const logger = new Logger(
@@ -85,6 +100,7 @@ async function bootstrapWorker() {
   const artifactRuns = new ArtifactRunProcessor({
     agent: app.get(AgentRunnerService),
     artifacts: app.get(ArtifactService),
+    series: app.get(SeriesContextService),
     designSystems: app.get(DesignSystemsService),
     renderer: app.get(DocumentRendererService),
     fonts: app.get(FontInlinerService),
@@ -141,6 +157,36 @@ async function bootstrapWorker() {
     runWorkers.push(worker);
     runEvents.push(events);
   }
+
+  const memoryEntries = new MemoryEntryProcessor({
+    entries: app.get(getModelToken(StoredMemoryEntry.name)),
+    artifacts: app.get(getModelToken(Artifact.name)),
+    posts: app.get(getModelToken(Post.name)),
+    series: app.get(getModelToken(Series.name)),
+    objects: createDocumentObjectStore({ upload: uploadFile, find: findFile }),
+    llm: app.get(LLMService),
+    parser: app.get(ResponseParserService),
+    config: app.get(ConfigService),
+    logger,
+  });
+  const memoryWorker = new Worker(
+    MEMORY_ENTRY_QUEUE_NAME,
+    (job: Job<MemoryEntryJob>) => memoryEntries.process(job),
+    { connection: runConnection },
+  );
+  const memoryFailures = new Set<Promise<void>>();
+  // The local failed event carries job data even though removeOnFail removed
+  // the Redis record, including when BullMQ fails an exhausted stalled job.
+  memoryWorker.on('failed', (job, error) => {
+    if (!job) return;
+    const failure = memoryEntries
+      .onFailed(job, error)
+      .catch((err) => logger.error(err))
+      .finally(() => memoryFailures.delete(failure));
+    memoryFailures.add(failure);
+  });
+  memoryWorker.on('error', (error) => logger.error(error));
+  logger.log(`Worker on ${MEMORY_ENTRY_QUEUE_NAME}`);
 
   const scheduleWorker = new Worker(
     SCHEDULE_QUEUE_NAME,
@@ -319,19 +365,44 @@ async function bootstrapWorker() {
     .upsertSchedules()
     .catch((error) => logger.error(error));
 
+  const seriesMaintenanceWorker = new Worker(
+    SERIES_MAINTENANCE_QUEUE_NAME,
+    async (job: Job) => {
+      try {
+        await processSeriesMaintenanceJob(job, {
+          sweep: app.get(SeriesMemorySweepService),
+          logger,
+        });
+      } catch (error) {
+        logger.error(error);
+        throw error;
+      }
+    },
+    { connection: runConnection },
+  );
+  seriesMaintenanceWorker.on('error', (error) => logger.error(error));
+  app
+    .get(SeriesMaintenanceQueue)
+    .upsertSchedules()
+    .catch((error) => logger.error(error));
+
   installWorkerShutdown({
     signals: process,
     closables: [
       ...runWorkers,
       scheduleWorker,
+      memoryWorker,
       avatarRefreshWorker,
       emailWorker,
       mediaUploadWorker,
       storageMaintenanceWorker,
       billingMaintenanceWorker,
+      seriesMaintenanceWorker,
     ],
     listeners: runEvents,
-    idle: () => artifactRuns.idle(),
+    idle: async () => {
+      await Promise.all([artifactRuns.idle(), ...memoryFailures]);
+    },
     app,
     exit: (code) => process.exit(code),
     timeoutMs: shutdownTimeoutMs,
