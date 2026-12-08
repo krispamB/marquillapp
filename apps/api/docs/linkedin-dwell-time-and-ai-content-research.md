@@ -56,14 +56,24 @@ The three prompts share a `FEED RULES` block, and each prompt has its own format
 | --- | --- |
 | POLL and DOCUMENT only: give the reader something to save: a checklist, numbered steps, a named framework, a specific tool and what it's for, or a sourced number | Saves are reported as the strongest signal (finding 5). Matches LinkedIn's stated preference for "actionable ideas" (finding 1). |
 | POST only: make it worth the reader's time, and leave them with something concrete they did not have before | Keeps the aim of useful, "actionable" content (finding 1) without naming formats, so Mark chooses the structure. |
-| Be specific, one idea per post, take a defensible position | LinkedIn's classifier targets generic content with no point of view (finding 1). |
-| Lead with the author's experience when the brief gives it, and never invent any | "Represent your voice and your perspectives" (finding 1). Inventing experience is still forbidden, as it was before. |
+| Be specific with the details Mark was given, or in the reasoning when there are none; one idea per post; take a defensible position | LinkedIn's classifier targets generic content with no point of view (finding 1). |
+| Lead with the author's experience when the brief gives it | "Represent your voice and your perspectives" (finding 1). The `FACTS` block forbids inventing any. |
 | No engagement bait: "Agree?", "Thoughts?", "Like if...", comment-for-link gates, tagging | Officially reduced (finding 2). |
 | Avoid the listed AI tells, including em dashes, "It's not X, it's Y", reflexive triads, rhetorical openers, emoji bullets, tidy morals and more than 3 hashtags | Proxies for "generic" that readers react to with the slop button (finding 1, speculative). The old post prompt banned only em dashes and "not just X, but Y"; polls and documents now get the same list. |
 
+### `FACTS`
+
+All three prompts, for first drafts and refinements, end with a `FACTS` block ([#318](https://github.com/krispamB/marquillapp/issues/318)). "Never invent experience, results, clients or numbers" was already a rule, but Mark still presented invented teams, results and product details as fact. The likely cause, not confirmed, is that other rules asked for a number, a situation or a concrete example whatever the brief contained, and nothing said what to do without one.
+
+- **What the owner allows when the brief has no example:** general reasoning, or an example any reader can see is hypothetical. Never an invented event, client, result or product detail, and no bracketed gap for the user to fill in.
+- **It overrides everything else in the prompt,** including a style preset such as `storytelling` that asks for a personal narrative.
+- **The rules that asked for specifics now depend on what Mark was given:** the shared "be specific" rule, the POST opening, the POLL context line, and the DOCUMENT page and cover rules.
+
+The effect has not been measured. The owner chose to ship the wording without a paid before-and-after run and judge it in use. If Mark still invents, the next step to consider is a check of the draft against the brief, not more wording.
+
 ### Post
 
-- **Hook above the fold.** The first two lines must state a specific claim, number, result or situation. No throat-clearing and no rhetorical question. (Finding 5.)
+- **Hook above the fold.** The first two lines must state a specific claim, or a number, result or situation Mark was given. No throat-clearing and no rhetorical question. (Finding 5.)
 - **Scannable layout.** Paragraphs of one to three sentences with blank lines between them. A single-sentence line can land a key point, but not every line: post-wide one-line-per-sentence "broetry" is itself a known tell. This is how the prompt reconciles scannability with finding 1.
 - **Mark chooses the structure.** Whatever makes this particular post easiest to read and most likely to hold someone who is scrolling. A list is still allowed, and if Mark uses one its items get plain "-" or "1." markers, not emojis. This replaced a rule that put the useful part of every post in a list; the next section says why.
 - **Length 150-300 words.** Long enough to hold attention, with no padding. Speculative target.
@@ -94,8 +104,8 @@ POLL and DOCUMENT keep the save rule, word for word, because the prototype did n
 
 ### Document (carousel)
 
-- **Built to be saved.** A framework, checklist, template, before-and-after or tool list, with one idea and one concrete detail per page (findings 4 and 5).
-- **Specific cover.** The cover states what the reader will be able to do, not a topic label.
+- **Built to be saved.** A framework, checklist, template, before-and-after or tool list, with one idea per page, concrete enough to act on (findings 4 and 5).
+- **Specific cover.** The cover states what the reader will be able to do, or a result Mark was given, not a topic label.
 - **Numbered steps and no filler pages**, so each page earns the swipe. This aims at completion rate (finding 4). The page count is still set by the Design System.
 - **Recap page at the end**, for screenshots and saves. No "comment for the PDF" page and no "follow for more" page (finding 2).
 - **Short commentary.** Two to four short paragraphs with a specific opener and no bait.

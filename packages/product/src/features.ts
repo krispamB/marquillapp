@@ -20,9 +20,9 @@ export const features: Feature[] = [
     public: { title: 'Posts', body: 'LinkedIn text posts, drafted from your prompt.' },
     board: true,
     since: '2026-01-27',
-    issues: [306],
+    issues: [306, 318],
     docs: ['apps/api/docs/artifact-workflow-prd.md', 'apps/api/docs/api/artifacts.md', 'apps/api/docs/linkedin-dwell-time-and-ai-content-research.md'],
-    notes: ['Not live yet: Mark chooses each post\'s structure instead of always using a list (#306). It ships when feature/series is merged and deployed, with no flag; add its changelog entry that day.'],
+    notes: ['Not live yet: Mark chooses each post\'s structure instead of always using a list (#306). It ships when feature/series is merged and deployed, with no flag; add its changelog entry that day.', 'Not live yet: when a brief has no example, Mark reasons or uses a plainly hypothetical one instead of inventing experiences, numbers or product details (#318). It ships when feature/series is merged and deployed, with no flag; it also covers polls and documents. Add its changelog entry that day.'],
   },
   {
     id: 'style-presets',

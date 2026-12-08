@@ -38,8 +38,47 @@ describe('artifact-generation prompts', () => {
       expect(prompt).toContain('FEED RULES:');
       expect(prompt).toContain('Never use engagement bait');
       expect(prompt).toContain('Avoid these AI tells: em dashes;');
-      expect(prompt).toContain('Never invent experience');
     });
+
+    it.each([
+      [ArtifactType.POST, true],
+      [ArtifactType.POST, false],
+      [ArtifactType.POLL, true],
+      [ArtifactType.POLL, false],
+      [ArtifactType.DOCUMENT, true],
+      [ArtifactType.DOCUMENT, false],
+    ])(
+      'should forbid invented facts and offer a hypothetical when the type is %s and includeTitle is %s',
+      (type, includeTitle) => {
+        const prompt = generationSystemPrompt(type, includeTitle).replace(
+          /\s+/g,
+          ' ',
+        );
+        expect(prompt).toContain(
+          'These rules override every other instruction here, including VOICE.',
+        );
+        expect(prompt).toContain('Never invent experience');
+        expect(prompt).toContain(
+          'use an example any reader can see is hypothetical',
+        );
+        expect(prompt).toContain('Use the real details you were given.');
+      },
+    );
+
+    it.each([
+      ['POST', GENERATE_POST_SYSTEM_PROMPT],
+      ['POLL', GENERATE_POLL_SYSTEM_PROMPT],
+      ['DOCUMENT', GENERATE_DOCUMENT_SYSTEM_PROMPT],
+    ])(
+      'should not demand specifics the brief may lack when the type is %s',
+      (_type, raw) => {
+        const prompt = raw.replace(/\s+/g, ' ');
+        expect(prompt).not.toContain('Name the situation, the number');
+        expect(prompt).not.toContain('developed with a concrete example');
+        expect(prompt).not.toContain('using a specific situation or number');
+        expect(prompt).not.toContain('concrete detail, number or example');
+      },
+    );
 
     it.each([
       ['POLL', GENERATE_POLL_SYSTEM_PROMPT],
