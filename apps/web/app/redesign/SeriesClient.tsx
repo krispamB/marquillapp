@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { PenLine, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ClipboardPaste, FileText, PenLine, Plus, RefreshCw, Trash2 } from "lucide-react";
 import MarquillMark from "../../components/brand/MarquillMark";
 import MarquillSelect from "../../components/ui/MarquillSelect";
 import type { ConnectedAccount, SubscriptionTier, UserProfile } from "../lib/types";
@@ -42,11 +42,14 @@ function SeriesOpening({
   series,
   all,
   onChange,
+  onTitleShown,
 }: {
   series: SeriesDetail;
   /** Every Series, once loaded, for the switcher. */
   all: SeriesSummary[] | null;
   onChange: (series: SeriesDetail) => void;
+  /** Whether the title is on screen, so the top bar can name the Series while it isn't. */
+  onTitleShown?: (isShown: boolean) => void;
 }) {
   const router = useRouter();
   const rootRef = useRef<HTMLElement>(null);
@@ -66,6 +69,17 @@ function SeriesOpening({
     setBrief(null);
     returnFocusTo(".mq-series-brief");
   }
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !onTitleShown || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => onTitleShown(entry.isIntersecting), { rootMargin: "-48px 0px 0px 0px" });
+    observer.observe(root.querySelector(".mq-series-title-row") ?? root);
+    return () => {
+      observer.disconnect();
+      onTitleShown(true);
+    };
+  }, [onTitleShown, name]);
 
   async function confirmDelete() {
     try {
@@ -102,6 +116,7 @@ function SeriesOpening({
             label="Series actions"
             items={[
               { label: "Rename", icon: <PenLine size={14} />, onSelect: () => setName(series.name) },
+              { label: series.brief ? "Edit brief" : "Add a brief", icon: <FileText size={14} />, onSelect: () => setBrief(series.brief ?? "") },
               { label: "Delete Series", icon: <Trash2 size={14} />, isDanger: true, onSelect: () => setIsDeleting(true) },
             ]}
           />
@@ -134,8 +149,14 @@ function SeriesOpening({
           title="Click to edit"
           onClick={() => setBrief(series.brief ?? "")}
         >
-          {series.brief ? <span className="mq-sr-only">Edit the brief: </span> : null}
-          {series.brief ?? "Add a brief: who this Series is for and what it covers."}
+          {series.brief ? (
+            <>
+              <span className="mq-series-brief-text"><span className="mq-sr-only">Edit the brief: </span>{series.brief.trimEnd()}</span>
+              <PenLine size={13} className="mq-series-brief-edit" aria-hidden="true" />
+            </>
+          ) : (
+            <><Plus size={14} aria-hidden="true" /> Add a brief: who it&apos;s for and what it covers</>
+          )}
         </button>
       ) : (
         <InPlaceForm
@@ -166,7 +187,7 @@ function SeriesOpening({
 }
 
 /** The Studio's prompt card, always writing into this Series. */
-function SeriesComposer({ seriesId, researchAvailable }: { seriesId: string; researchAvailable: boolean }) {
+function SeriesComposer({ seriesId, researchAvailable, isFirst }: { seriesId: string; researchAvailable: boolean; isFirst: boolean }) {
   const composer = useArtifactComposer({ researchAvailable, seriesId });
   return (
     <>
@@ -177,7 +198,7 @@ function SeriesComposer({ seriesId, researchAvailable }: { seriesId: string; res
           limitBytes={composer.storageSummary.limitBytes}
         />
       ) : null}
-      <ArtifactComposer composer={composer} placeholder="What happens next?" />
+      <ArtifactComposer composer={composer} placeholder={isFirst ? "What should the first post be about?" : "What should the next post be about?"} />
     </>
   );
 }
@@ -310,6 +331,9 @@ function SeriesPosts({
     if (isPasting) endRef.current?.scrollIntoView?.({ block: "end" });
   }, [isPasting]);
 
+  /** Nothing published, scheduled or drafted: no time line to hang the page on. */
+  const isBlank = Boolean(published && !published.items.length && upcoming && !upcoming.items.length);
+
   // The page opens at the end, where the next post goes, once it has its length.
   const isPublishedSettled = Boolean(published || publishedError);
   const isSettled = isPublishedSettled && Boolean(upcoming || upcomingError);
@@ -322,13 +346,14 @@ function SeriesPosts({
   return (
     <>
       {membership.ui}
-      <div ref={lineRef} tabIndex={-1} className="mq-series-line">
+      <div ref={lineRef} tabIndex={-1} className={`mq-series-line${isBlank ? " is-blank" : ""}`}>
         {publishedError ? <LoadError text="We couldn't load what's published." onRetry={reloadPublished} /> : null}
         {published?.items.length ? (
           <SeriesTimeline
             {...published}
             seriesId={id}
             counts={counts}
+            reads={{ read: series.reads.read, written: series.entryCount - series.reads.skipped }}
             shown={shown}
             canUnfold={!publishedError}
             onShow={setShown}
@@ -367,14 +392,16 @@ function SeriesPosts({
         ) : null}
       </div>
 
-      <section className="mq-series-next" aria-label="Write the next one">
+      <section className={`mq-series-next${isBlank ? " is-blank" : ""}`} aria-label="Write the next one">
         <span className="mq-series-next-mark"><MarquillMark size={20} theme="auto" title="" /></span>
-        <SeriesComposer seriesId={id} researchAvailable={researchAvailable} />
+        <SeriesComposer seriesId={id} researchAvailable={researchAvailable} isFirst={isBlank} />
         <div className="mq-series-add">
           <button ref={pasteButtonRef} type="button" className="mq-quiet-button" aria-expanded={isPasting} onClick={() => setIsPasting(!isPasting)}>
-            Paste a post from elsewhere
+            <ClipboardPaste size={14} aria-hidden="true" /> Paste a post from elsewhere
           </button>
-          <button type="button" className="mq-quiet-button" onClick={() => setIsAdding(true)}>Add an existing artifact</button>
+          <button type="button" className="mq-quiet-button" onClick={() => setIsAdding(true)}>
+            <Plus size={14} aria-hidden="true" /> Add an existing artifact
+          </button>
         </div>
         {isPasting ? (
           <SeriesPasteForm
@@ -414,14 +441,20 @@ function SeriesPosts({
 export function SeriesStory({
   seriesId,
   researchAvailable = false,
+  onHeading,
 }: {
   seriesId: string;
   researchAvailable?: boolean;
+  /** The Series' name while its title is scrolled out of view, else null. */
+  onHeading?: (heading: string | null) => void;
 }) {
+  const [isTitleShown, setIsTitleShown] = useState(true);
   const load = useCallback((signal: AbortSignal) => fetchSeries(seriesId, signal), [seriesId]);
   const { data: series, setData: setSeries, error, retry } = useAuthedLoad(load);
   // If these fail to load, the switcher still offers New Series.
   const { data: all, retry: reloadAll } = useAuthedLoad(fetchSeriesList);
+  const heading = series && !isTitleShown ? series.name : null;
+  useEffect(() => onHeading?.(heading), [heading, onHeading]);
 
   if (isNotFound(error)) {
     return (
@@ -440,7 +473,7 @@ export function SeriesStory({
     <div className="mq-series-page">
       {series ? (
         <>
-          <SeriesOpening series={series} all={all} onChange={setSeries} />
+          <SeriesOpening series={series} all={all} onChange={setSeries} onTitleShown={setIsTitleShown} />
           <SeriesPosts
             series={series}
             counts={all?.find(({ id }) => id === seriesId)}
@@ -479,6 +512,7 @@ export default function SeriesClient({
   subscription?: SubscriptionTier | null;
   seriesId: string;
 }) {
+  const [heading, setHeading] = useState<string | null>(null);
   return (
     <RedesignShell
       user={user}
@@ -486,7 +520,7 @@ export default function SeriesClient({
       selectedAccountId={primaryAccountId}
       subscription={subscription}
       active="series"
-      title="Series"
+      title={heading ?? "Series"}
       topbar={{ back: { href: "/series", label: "All Series" }, credits: {} }}
       showAccountSelector={false}
       newArtifactHref={studioHref(seriesId)}
@@ -495,6 +529,7 @@ export default function SeriesClient({
         key={seriesId}
         seriesId={seriesId}
         researchAvailable={canUseResearch(subscription ?? user.tier)}
+        onHeading={setHeading}
       />
     </RedesignShell>
   );

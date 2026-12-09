@@ -198,7 +198,7 @@ describe("SeriesStory", () => {
       const view = await openStory();
 
       const retry = await view.findByRole("button", { name: "Try again" });
-      expect(view.getByPlaceholderText("What happens next?")).toBeTruthy();
+      expect(view.getByPlaceholderText("What should the next post be about?")).toBeTruthy();
       replies[page(1)] = upcoming([launch]);
       fireEvent.click(retry);
 
@@ -342,6 +342,9 @@ describe("SeriesStory", () => {
     const titles = (view: ReturnType<typeof render>) =>
       within(view.getByRole("region", { name: "Published posts" })).getAllByRole("heading").map(({ textContent }) => textContent);
     const row = (view: ReturnType<typeof render>, title: string) => view.getByRole("heading", { name: title }).closest("li")!;
+    /** A pasted post is named by its day, which is kept in UTC. */
+    const pastedTitle = (iso: string) =>
+      `Post from elsewhere, ${new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(iso))}`;
 
     test("shows the newest, oldest first, and unfolds the rest in steps across the API's pages", async () => {
       const entries = many(27);
@@ -429,12 +432,12 @@ describe("SeriesStory", () => {
       expect(within(row(view, "Post 3")).queryByRole("link", { name: "Post 3" })).toBeNull();
       expect(menu("Post 3")).toEqual(["Edit entry", "Delete entry"]);
 
-      const pasted = row(view, "Post from elsewhere");
-      expect(pasted.textContent).toContain("Added by hand");
+      const pasted = row(view, pastedTitle("2026-01-02"));
+      expect(pasted.textContent).toContain("Pasted");
       expect(pasted.querySelector("time")?.textContent).toBe(
         new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date("2026-01-02")),
       );
-      expect(menu("Post from elsewhere")).toEqual(["Edit entry", "Delete entry"]);
+      expect(menu(pastedTitle("2026-01-02"))).toEqual(["Edit entry", "Delete entry"]);
     });
 
     test("links each account a post was published to", async () => {
@@ -605,7 +608,7 @@ describe("SeriesStory", () => {
       replies["DELETE /series/s1/entries/e2"] = { status: 404, body: { message: "Memory Entry not found" } };
       const view = await openStory();
 
-      await act(view, "Post from elsewhere", "Delete entry");
+      await act(view, pastedTitle(new Date(Date.UTC(2026, 0, 2, 12)).toISOString()), "Delete entry");
       publish([entry(3), entry(1)]);
       fireEvent.click(within(view.getByRole("dialog")).getByRole("button", { name: "Delete entry" }));
 
@@ -645,7 +648,7 @@ describe("SeriesStory", () => {
         add(view);
         await view.findByText(/^Added the post from Jan 29, 2026/);
         // It joins what is on screen, and pushes nothing out.
-        expect(titles(view)).toEqual(["Post 27", "Post 28", "Post from elsewhere", "Post 29", "Post 30"]);
+        expect(titles(view)).toEqual(["Post 27", "Post 28", pastedTitle("2026-01-29"), "Post 29", "Post 30"]);
         expect([field(view, "Post text").value, input(view, "Published on").value, input(view, "LinkedIn link (optional)").value]).toEqual(["", "", ""]);
         expect(document.activeElement).toBe(field(view, "Post text"));
 
@@ -718,7 +721,7 @@ describe("SeriesStory", () => {
     replies["POST /artifacts"] = { status: 202, body: { artifactId: "a9", runId: "r9" } };
     const view = await openStory();
 
-    type(view.getByPlaceholderText("What happens next?") as HTMLTextAreaElement, "We shipped search");
+    type(await view.findByPlaceholderText("What should the first post be about?") as HTMLTextAreaElement, "We shipped search");
     fireEvent.click(view.getByRole("button", { name: /^Poll/ }));
     expect(view.queryByRole("button", { name: /^Series$/ })).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Create artifact" }));
@@ -753,10 +756,10 @@ describe("SeriesList", () => {
 
     const releasesRow = await view.findByRole("link", { name: /Weekly releases/ });
     expect(releasesRow.getAttribute("href")).toBe("/series/s1");
-    expect(releasesRow.textContent).toContain("3 posts");
+    expect(releasesRow.textContent).toContain("3 published posts");
     expect(releasesRow.textContent).toContain("1 entry couldn't be written");
     const callsRow = view.getByRole("link", { name: /Customer calls/ });
-    expect(callsRow.textContent).toBe("Customer callsNo posts yet");
+    expect(callsRow.textContent).toBe("Customer callsNothing published yet");
   });
 
   test("shows a pasted date as the day it is, west of UTC too", async () => {
@@ -827,5 +830,15 @@ describe("NewSeriesForm", () => {
     expect((await view.findByRole("alert")).textContent).toContain("You have 50 Series");
     type(field(view, "Name"), "One more");
     expect((view.getByRole("button", { name: "Start Series" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("memoryLine", () => {
+  test("says how many posts Mark remembers, and why the rest are left out", async () => {
+    const { memoryLine } = await import("./SeriesTimeline");
+    expect(memoryLine(5, 5)).toBe("Mark remembers these posts when he writes the next one.");
+    expect(memoryLine(4, 5)).toBe("Mark remembers 4 of these 5 posts when he writes the next one. Posts without an entry are left out.");
+    expect(memoryLine(50, 60, 58)).toBe("Mark remembers the newest 50 written entries of these 60 posts when he writes the next one.");
+    expect(memoryLine(0, 2)).toBe("Mark has no entries to remember from these posts yet.");
   });
 });

@@ -13,9 +13,6 @@ import { SERIES_LIMITS, type MemoryEntry } from "./seriesTypes";
 import { formatDay } from "./types";
 import useWritingEntry from "./useWritingEntry";
 
-/** A pasted post has no title of its own: its text isn't kept. */
-export const entryTitle = ({ artifact, pasted }: MemoryEntry) =>
-  pasted ? "Post from elsewhere" : artifact ? artifactDisplayTitle(artifact) : "Published post";
 
 function LinkedInLink({ href, children }: { href?: string; children: string }) {
   if (!href) return <span>{children}</span>;
@@ -31,6 +28,10 @@ export const entryElementId = (entryId: string) => `entry-${entryId}`;
 
 /** A pasted date is a day, kept as midnight UTC. */
 const entryDay = ({ pasted, publishedAt }: MemoryEntry) => formatDay(publishedAt, pasted ? "UTC" : undefined);
+
+/** A pasted post has no title of its own: its text isn't kept, so its day tells it apart. */
+export const entryTitle = (entry: MemoryEntry) =>
+  entry.pasted ? `Post from elsewhere, ${entryDay(entry)}` : entry.artifact ? artifactDisplayTitle(entry.artifact) : "Published post";
 
 /** Once its entry is deleted, a post stays on the page only while its artifact is there. */
 const outlivesEntry = ({ artifact }: MemoryEntry) => artifact?.deleted === false;
@@ -56,7 +57,7 @@ function EntryFacts({ entry }: { entry: MemoryEntry }) {
         );
       })}
       {pasted?.link ? <LinkedInLink href={pasted.link}>LinkedIn</LinkedInLink> : null}
-      {pasted ? <span className="is-mark">Added by hand</span> : null}
+      {pasted ? <span>Pasted</span> : null}
       {!pasted && artifact?.deleted !== false ? <span className="is-mark">Artifact deleted</span> : null}
     </>
   );
@@ -142,10 +143,16 @@ function EntryText({ entry, onEdit }: { entry: MemoryEntry; onEdit: (field: Entr
       return (
         <>
           <button type="button" data-edits="said" className="mq-page-text-button" title="Click to edit" onClick={() => onEdit("said")}>
-            <span className="mq-sr-only">Edit what it said: </span>{entry.whatItSaid}
+            <span className="mq-series-said-label"><span className="mq-sr-only">Edit </span>Mark&apos;s summary</span>
+            {entry.whatItSaid}
           </button>
           <button type="button" data-edits="told" className="mq-page-text-button mq-series-told" title="Click to edit" onClick={() => onEdit("told")}>
-            {entry.howItWasTold ? <><span className="mq-sr-only">Edit how it was told: </span>{entry.howItWasTold}</> : "Add how it was told."}
+            {entry.howItWasTold ? (
+              <>
+                <span className="mq-series-told-label"><span className="mq-sr-only">Edit </span>How it was told</span>
+                <span className="mq-series-told-text">{entry.howItWasTold}</span>
+              </>
+            ) : "Add how it was told."}
           </button>
         </>
       );
@@ -156,6 +163,7 @@ function EntryText({ entry, onEdit }: { entry: MemoryEntry; onEdit: (field: Entr
 export default function SeriesEntry({
   seriesId,
   entry,
+  isLabelled = false,
   draft,
   actions,
   onDraft,
@@ -164,6 +172,8 @@ export default function SeriesEntry({
 }: {
   seriesId: string;
   entry: MemoryEntry;
+  /** Shows what its two texts are, for the whole time line. */
+  isLabelled?: boolean;
   /** What the user is writing in place of the entry's text, if anything. */
   draft?: EntryDraft;
   /** What can be done with its artifact. */
@@ -230,8 +240,10 @@ export default function SeriesEntry({
     <SeriesPassage
       id={entryElementId(entry.id)}
       passageRef={ref}
-      className={`is-published${status === "WRITTEN" ? " is-written" : ""}`}
+      className={`is-published${status === "WRITTEN" ? " is-written" : ""}${entry.pasted ? " is-pasted" : ""}${isLabelled ? " is-labelled" : ""}`}
       title={entryTitle(entry)}
+      // A pasted post has no title of its own, so its date and "Pasted" lead instead.
+      isTitleHidden={Boolean(entry.pasted)}
       artifactId={artifact && !artifact.deleted ? artifact.id : undefined}
       facts={<EntryFacts entry={entry} />}
       // None while writing: they would take the entry, and the text with it.

@@ -16,12 +16,23 @@ const MIN_FOLDED = 3;
 export const visiblePosts = (loaded: number, hasMore: boolean, shown: number) =>
   (hasMore || loaded - shown >= MIN_FOLDED ? Math.min(loaded, shown) : loaded);
 
+/** What the line under the published posts says Mark takes from them. */
+export function memoryLine(read: number | undefined, total: number, written = read ?? 0) {
+  const tail = "when he writes the next one.";
+  if (read === undefined || read >= total) return `Mark remembers these posts ${tail}`;
+  if (read === 0) return "Mark has no entries to remember from these posts yet.";
+  // More written entries than he reads: the limit, not a missing entry, leaves the oldest out.
+  if (written > read) return `Mark remembers the newest ${read} written entries of these ${total} posts ${tail}`;
+  return `Mark remembers ${read} of these ${total} posts ${tail} Posts without an entry are left out.`;
+}
+
 /** The story so far, oldest first: older posts folded away, then the newest. */
 export default function SeriesTimeline({
   seriesId,
   items,
   hasMore,
   counts,
+  reads,
   shown,
   canUnfold,
   onShow,
@@ -36,6 +47,8 @@ export default function SeriesTimeline({
   hasMore: boolean;
   /** The whole Series, for what is folded away. Absent until loaded. */
   counts?: Pick<SeriesSummary, "postCount" | "failedCount">;
+  /** How many entries Mark reads for the next post, and how many are written. */
+  reads?: { read: number; written: number };
   /** How many posts the user has asked to see. */
   shown: number;
   /** False when the older ones couldn't be loaded, which the page says above this. */
@@ -59,6 +72,8 @@ export default function SeriesTimeline({
   /** The oldest entry Mark reads, when he leaves out older ones. */
   const written = visible.filter(({ status }) => status === "WRITTEN");
   const oldestRead = written.length > SERIES_LIMITS.entriesRead ? written[SERIES_LIMITS.entriesRead - 1].id : undefined;
+  /** The newest written entry, the one in view when the page opens, labels its two texts for the rest. */
+  const labelled = written[0]?.id;
 
   return (
     <section className="mq-series-past" aria-label="Published posts">
@@ -88,6 +103,7 @@ export default function SeriesTimeline({
             <SeriesEntry
               seriesId={seriesId}
               entry={entry}
+              isLabelled={entry.id === labelled}
               draft={drafts[entry.id]}
               actions={actionsFor(entry)}
               onDraft={(draft) => setDrafts((current) => ({ ...current, [entry.id]: draft }))}
@@ -97,7 +113,7 @@ export default function SeriesTimeline({
           </Fragment>
         ))}
       </ul>
-      <p className="mq-series-memory-line">Mark&apos;s memory ends here. He reads the newest {SERIES_LIMITS.entriesRead} entries.</p>
+      <p className="mq-series-memory-line">{memoryLine(reads?.read, counts?.postCount ?? items.length, reads?.written)}</p>
     </section>
   );
 }

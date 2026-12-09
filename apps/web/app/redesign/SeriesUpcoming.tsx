@@ -10,14 +10,15 @@ import { formatScheduledDate } from "./types";
 function UpcomingPassage({ artifact, actions }: { artifact: UpcomingArtifact; actions: ActionMenuItem[] }) {
   return (
     <SeriesPassage
+      className={artifact.scheduledAt ? "is-scheduled" : ""}
       title={artifactDisplayTitle(artifact)}
       artifactId={artifact.id}
       actions={actions}
       facts={(
         <>
           {artifact.scheduledAt ? (
-            <span>Scheduled for <time dateTime={artifact.scheduledAt}>{formatScheduledDate(artifact.scheduledAt)}</time></span>
-          ) : <span>Draft</span>}
+            <span className="is-mark">Scheduled for <time dateTime={artifact.scheduledAt}>{formatScheduledDate(artifact.scheduledAt)}</time></span>
+          ) : <span className="is-mark">Draft</span>}
           <span>{artifactTypeLabels[artifact.type]}</span>
           {artifact.status === "GENERATING" ? <span>Mark is working on it</span> : null}
           {artifact.status === "FAILED" ? <span className="is-warning">Needs attention</span> : null}

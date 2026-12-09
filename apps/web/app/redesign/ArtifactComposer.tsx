@@ -153,11 +153,20 @@ export default function ArtifactComposer({
 
       {!type ? (
         <fieldset className="mq-artifact-type-options">
-          <legend className="sr-only">Choose one artifact type</legend>
+          <legend className="sr-only">Choose a format</legend>
           {typeOptions.map(({ type: option, description }) => {
             const Icon = artifactTypeIcons[option];
             return (
-              <button key={option} type="button" aria-pressed="false" onClick={() => update({ type: option })}>
+              <button
+                key={option}
+                type="button"
+                aria-pressed="false"
+                onClick={() => {
+                  update({ type: option });
+                  // The row goes once a format is chosen, so focus moves on to the prompt instead of being lost.
+                  promptRef.current?.focus({ preventScroll: true });
+                }}
+              >
                 <Icon size={16} />
                 <span><strong>{artifactTypeLabels[option]}</strong><small>{description}</small></span>
               </button>

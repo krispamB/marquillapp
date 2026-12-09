@@ -440,7 +440,7 @@ html[data-theme="dark"] .mq-schedule-theme { --surface:#161614;--surface-2:#1e1e
 .mq-secondary-button { padding: 0 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-900); }
 .mq-secondary-button:hover, .mq-chip-button:hover { background: var(--surface-2); }
 .mq-secondary-button:disabled, .mq-chip-button:disabled { cursor: not-allowed; opacity: .5; }
-.mq-primary-button:disabled { border-color: var(--line); background: var(--surface-2); color: var(--ink-500); cursor: not-allowed; opacity: 1; }
+.mq-primary-button:disabled { border-color: var(--line-strong); background: var(--surface-2); color: var(--ink-500); cursor: not-allowed; opacity: 1; }
 .mq-light-button { padding: 0 12px; background: var(--inverse-fg); color: var(--inverse-bg); }
 .mq-dark-outline-button { padding: 0 12px; border: 1px solid var(--inverse-line); background: transparent; color: var(--inverse-fg); }
 .mq-dark-outline-button:disabled { cursor: not-allowed; opacity: .5; }
@@ -1774,6 +1774,8 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 @media (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea, select, [contenteditable]:not([contenteditable="false"]) { font-size: 16px !important; }
   .mq-shell .mq-artifact-prompt-card textarea { font-size: 16px !important; }
+  /* Already above 16px, so it can stay the heading it stands in for. */
+  .mq-page-text textarea.mq-series-title-field { font-size: var(--fs-xl) !important; }
   /* The autocomplete ghost overlays the date input and has to match its size. */
   .mq-natural-date-ghost { font-size: 16px; }
 }
@@ -1830,6 +1832,11 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
   html.mq-keyboard-open .mq-artifact-prompt-card:has(.mq-studio-series) textarea {
     max-height: max(1.55em, min(7.75em, calc(var(--mq-visual-height, 100svh) - 210px)));
   }
+  /* In a Series the format is still to choose while typing, so its row stays, and the text gives up its height. */
+  html.mq-keyboard-open .mq-series-next .mq-artifact-studio-form:focus-within .mq-artifact-type-options { display: grid; }
+  html.mq-keyboard-open .mq-series-next .mq-artifact-studio-form:has(.mq-artifact-type-options) .mq-artifact-prompt-card textarea {
+    max-height: max(1.55em, min(7.75em, calc(var(--mq-visual-height, 100svh) - 214px)));
+  }
   /* The menu opens upward from the pinned card; keep the list inside the visible area. */
   html.mq-keyboard-open .mq-artifact-studio .mq-design-list {
     max-height: min(180px, max(96px, calc(var(--mq-visual-height, 100svh) - 160px)));
@@ -1855,13 +1862,15 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
    The list, and the Series page: one reading column whose text is edited where
    it stands. */
 .mq-library-switch { display: none; }
+.mq-series-index { width: 100%; max-width: 640px; margin: 0 auto; }
 .mq-series-toolbar { display: flex; justify-content: flex-end; margin-bottom: var(--gap-section); }
 .mq-series-list { margin: 0; padding: 0; list-style: none; }
 .mq-series-list > li:last-child > .mq-series-row { border-bottom: 0; }
 .mq-series-row { align-items: center; }
 .mq-series-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-lg); }
 .mq-series-row strong, .mq-modal-dialog h2 { overflow-wrap: anywhere; }
-.mq-series-row small { flex-wrap: wrap; gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.mq-series-row small { flex-wrap: wrap; gap: 4px 8px; font-variant-numeric: tabular-nums; }
+.mq-series-row small > span + span::before { margin-right: 8px; color: var(--ink-500); content: "·"; }
 .mq-series-failed { display: inline-flex; align-items: center; gap: 4px; color: var(--warn-ink); font-weight: 500; }
 .mq-series-skeleton { display: flex; flex-direction: column; gap: 16px; }
 .mq-series-skeleton.mq-card { padding: 20px var(--card-pad); }
@@ -1879,6 +1888,16 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 /* A long name wraps instead of being cut off. */
 .mq-series-title .mq-select-value { flex: 0 1 auto; overflow: visible; white-space: normal; }
 .mq-series-brief { margin-top: 4px; }
+/* No brief yet: an invitation to write one, not a sentence to read. */
+.mq-page-text-button.mq-series-brief.is-blank { display: flex; width: 100%; align-items: flex-start; gap: 6px; margin: 8px 0 0; padding: 8px 12px; border: 1px dashed var(--ink-500); border-radius: var(--r-md); background: var(--surface); color: var(--ink-600); cursor: pointer; }
+.mq-page-text-button.mq-series-brief.is-blank > svg { flex: none; height: 1.6em; }
+.mq-page-text-button.mq-series-brief.is-blank:hover { border-color: var(--ink-700); background: var(--surface); color: var(--ink-800); }
+/* The brief is edited where it stands: a pencil says so, always on touch, on hover or focus with a mouse. */
+.mq-page-text-button.mq-series-brief:not(.is-blank) { display: flex; align-items: flex-start; gap: 8px; }
+.mq-series-brief-text { min-width: 0; flex: 1; }
+.mq-series-brief-edit { flex: none; height: 1.6em; color: var(--ink-500); opacity: 0; transition: opacity .15s ease; }
+.mq-series-brief:is(:hover, :focus-visible) .mq-series-brief-edit { opacity: 1; }
+@media (hover: none) and (pointer: coarse) { .mq-series-brief-edit { opacity: 1; } }
 
 /* Text you read, and click to edit where it stands. */
 .mq-page-text-button { display: block; width: calc(100% + 16px); margin-inline: -8px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-800); font: 400 var(--fs-md)/1.6 var(--font-inter); text-align: left; white-space: pre-wrap; cursor: text; }
@@ -1903,8 +1922,14 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 /* Busy, but still focusable, so the keyboard keeps its place. */
 :is(.mq-primary-button, .mq-secondary-button)[aria-disabled="true"] { border-color: var(--line-strong); background: var(--surface-2); color: var(--ink-500); cursor: not-allowed; }
 :is(.mq-quiet-button, .mq-series-fold)[aria-disabled="true"] { background: transparent; color: var(--ink-500); cursor: not-allowed; }
-/* A new Series is a blank page, so its fields have no boxes. */
-.mq-series-blank .mq-page-text textarea { padding: 0; border-color: transparent; border-radius: 0; background: transparent; box-shadow: none; }
+/* A new Series is a blank page: its name is written straight onto it, and the brief goes in a box below. */
+.mq-series-blank .mq-page-text textarea.mq-series-title-field { min-height: var(--ctl-md); padding: 0 0 4px; border-width: 0 0 1px; border-color: var(--line-strong); border-radius: 0; background: transparent; box-shadow: none; }
+/* The heading-sized field says what it is; its label is for screen readers. */
+.mq-series-blank .mq-page-text:has(.mq-series-title-field) .mq-page-text-head label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mq-series-blank .mq-page-text textarea.mq-series-title-field::placeholder { color: var(--ink-500); font-weight: 500; }
+.mq-series-blank .mq-page-text textarea.mq-series-title-field:focus { border-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
+.mq-series-blank .mq-page-text textarea:not(.mq-series-title-field) { min-height: calc(3 * 1.6em + 18px); }
+.mq-series-blank .mq-in-place-actions .mq-primary-button { min-height: var(--ctl-lg); padding-inline: 16px; }
 
 /* The story's time line. Solid is what Mark remembers. Dashed is what he can't yet: scheduled posts and drafts. */
 .mq-series-page { --rail: 24px; }
@@ -1912,16 +1937,18 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-series-line:focus { outline: 0; }
 .mq-series-past, .mq-series-ahead { position: relative; }
 /* It stops level with the line that says so. */
-.mq-series-past::before { position: absolute; top: 12px; bottom: 24px; left: calc(4px - var(--rail)); border-left: 1px solid var(--line-strong); content: ""; }
-.mq-series-ahead::before { position: absolute; top: 12px; bottom: 0; left: calc(4px - var(--rail)); border-left: 1px dashed var(--ink-400); content: ""; }
+.mq-series-past > ul { position: relative; }
+.mq-series-past > ul::before { position: absolute; top: 12px; bottom: 20px; left: calc(4px - var(--rail)); border-left: 1px solid var(--line-strong); content: ""; }
+.mq-series-ahead::before { position: absolute; top: 12px; bottom: 0; left: calc(4px - var(--rail)); border-left: 1px dashed var(--line-strong); content: ""; }
 .mq-series-past > ul, .mq-series-ahead > ul { margin: 0; padding: 0; list-style: none; }
 .mq-series-ahead > .mq-quiet-button { margin: -4px 0 16px -12px; }
 .mq-series-passage { position: relative; padding-bottom: 12px; }
 .mq-series-passage.is-published, .mq-series-passage:last-child { padding-bottom: 20px; }
 .mq-series-passage:focus { outline: 0; }
 .mq-series-passage::before { position: absolute; top: calc(var(--icon-btn) / 2 - 4px); left: calc(0px - var(--rail)); width: 9px; height: 9px; border: 1px dashed var(--ink-500); border-radius: var(--r-full); background: var(--canvas); content: ""; }
-.mq-series-passage.is-published::before { border-style: solid; }
-.mq-series-passage.is-written::before { background: var(--ink-500); }
+.mq-series-passage:is(.is-published, .is-scheduled)::before { border-style: solid; }
+.mq-series-passage.is-scheduled::before { background: color-mix(in srgb, var(--ink-500) 30%, var(--canvas)); }
+.mq-series-passage.is-written::before { border-color: var(--ink-700); background: var(--ink-700); }
 .mq-series-passage-head { display: flex; min-height: var(--icon-btn); align-items: flex-start; justify-content: space-between; gap: 8px; }
 /* The first line is level with the menu, however many follow. */
 .mq-series-passage-head > .mq-series-meta { padding-top: calc((var(--icon-btn) - 1.6em) / 2); }
@@ -1929,13 +1956,23 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-series-passage h2 a { color: var(--ink-700); text-decoration: none; }
 .mq-series-passage.is-published h2, .mq-series-passage.is-published h2 a { color: var(--ink-900); font-weight: 600; }
 .mq-series-passage h2 a:hover { color: var(--ink-900); text-decoration: underline; text-underline-offset: 2px; }
-.mq-series-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
+.mq-series-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
 .mq-series-meta .is-warning { color: var(--warn-ink); font-weight: 500; }
 .mq-series-meta .is-mark { color: var(--ink-700); font-weight: 500; }
+.mq-series-passage.is-published .mq-series-meta time { color: var(--ink-800); font-weight: 500; }
+.mq-series-passage .mq-page-text-button[data-edits="said"] { margin-top: 4px; }
 .mq-series-meta a { color: inherit; text-decoration: none; }
 .mq-series-meta a:hover { color: var(--ink-900); text-decoration: underline; text-underline-offset: 2px; }
 .mq-series-meta a > svg { display: inline; vertical-align: -1px; }
-.mq-page-text-button.mq-series-told { padding-block: 2px; color: var(--ink-500); font-size: var(--fs-xs); }
+.mq-page-text-button.mq-series-brief:not(.is-blank) { color: var(--ink-600); font-size: var(--fs-sm); }
+.mq-page-text-button.mq-series-told { margin-top: 4px; padding-block: 4px; color: var(--ink-600); font-size: var(--fs-sm); }
+/* The craft note is the second thing to read: two lines here, all of it in the editor. */
+.mq-series-told-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* The labelled entry explains the pair for the whole time line, so it shows its note in full. */
+.mq-series-passage.is-labelled .mq-series-told-text { display: block; overflow: visible; -webkit-line-clamp: unset; }
+.mq-series-told-label, .mq-series-said-label { display: block; color: var(--ink-500); font-size: var(--fs-2xs); font-weight: 500; line-height: 1.6; }
+/* Size and colour tell the two texts apart; the labels say so once, on the newest post (the one in view when the page opens), and to screen readers on every one. */
+.mq-series-passage:not(.is-labelled) :is(.mq-series-said-label, .mq-series-told-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mq-series-passage > .mq-in-place-form { margin-top: 8px; }
 .mq-series-entry-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 0; color: var(--ink-500); font-size: var(--fs-sm); line-height: 1.6; }
 .mq-series-entry-note.is-warning { color: var(--warn-ink); }
@@ -1944,11 +1981,22 @@ button, a, [role="button"], label, summary, select { touch-action: manipulation;
 .mq-series-fold > svg { flex: none; }
 .mq-series-fold strong { color: var(--ink-800); font-weight: 600; }
 .mq-series-fold em { color: var(--warn-ink); font-style: normal; font-weight: 500; }
-.mq-series-memory-line { display: flex; align-items: center; gap: 12px; margin: 0; padding-bottom: 16px; color: var(--ink-500); font-size: var(--fs-2xs); line-height: 1.5; list-style: none; }
-.mq-series-memory-line::after { min-width: 12px; flex: 1; border-top: 1px solid var(--line-strong); content: ""; }
+/* A full-width rule above the words, so the boundary holds when they wrap. */
+.mq-series-memory-line { margin: 0 0 20px; padding-top: 8px; border-top: 1px solid var(--line-strong); color: var(--ink-600); font-size: var(--fs-xs); line-height: 1.5; list-style: none; }
 .mq-series-none { margin: 0 0 20px; color: var(--ink-500); font-size: var(--fs-md); line-height: 1.6; }
 .mq-series-next { position: relative; padding-left: var(--rail); }
 .mq-series-next-mark { position: absolute; top: 12px; left: -5px; }
+/* An empty Series has no time line, so the page keeps one left edge. */
+.mq-series-line.is-blank, .mq-series-next.is-blank { padding-left: 0; }
+.mq-series-next.is-blank .mq-series-next-mark { display: none; }
+.mq-series-add .mq-quiet-button { color: var(--ink-700); }
+/* Inside a Series the format is a quick choice under the prompt, not the start of the page: compact chips at every width. */
+.mq-series-next .mq-artifact-type-options { gap: 4px 8px; margin-top: 8px; }
+/* A format has to be chosen before the arrow sends, so the row says so. */
+.mq-series-next .mq-artifact-type-options legend { position: static; float: left; grid-column: 1 / -1; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; clip-path: none; color: var(--ink-600); font-size: var(--fs-xs); font-weight: 500; white-space: normal; }
+.mq-series-next .mq-artifact-type-options button { min-height: var(--ctl-md); justify-content: center; padding: 8px; border-radius: var(--r-md); color: var(--ink-800); }
+html[data-theme="dark"] .mq-series-next .mq-artifact-type-options button { color: var(--ink-800); }
+.mq-series-next .mq-artifact-type-options small { display: none; }
 .mq-series-add { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0 -12px; }
 .mq-series-paste { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .mq-series-paste > .mq-alert { margin: 0; }
@@ -2000,6 +2048,11 @@ dialog.mq-modal-dialog { width: 100%; max-width: none; height: 100%; max-height:
   .mq-series-paste-facts { grid-template: none / minmax(0, 1fr); grid-auto-flow: row; }
   .mq-series-paste-facts input + label { margin-top: 8px; }
   .mq-series-next .mq-artifact-studio-form { margin-top: 0; }
+  /* Here the prompt comes first, so Mark lines up with it and the type follows in reading order. */
+  .mq-series-next .mq-artifact-type-options { order: 0; margin: 8px 0 0; }
+  .mq-series-told-text { -webkit-line-clamp: 3; }
+  .mq-series-next .mq-artifact-research-toggle { width: auto; padding: 0 10px 0 7px; }
+  .mq-series-next .mq-artifact-research-toggle .mq-artifact-research-label { display: inline; }
   .mq-series-end { scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom)); }
   /* The Series gets its own row: beside the other controls there is no room for its name. */
   .mq-artifact-prompt-footer:has(.mq-studio-series) { flex-wrap: wrap; }

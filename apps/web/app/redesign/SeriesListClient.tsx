@@ -22,7 +22,7 @@ function SeriesRow({ series }: { series: SeriesSummary }) {
         <span className="mq-row-copy">
           <strong>{series.name}</strong>
           <small>
-            <span>{postCount === 0 ? "No posts yet" : `${postCount} ${postCount === 1 ? "post" : "posts"}`}</span>
+            <span>{postCount === 0 ? "Nothing published yet" : `${postCount} published ${postCount === 1 ? "post" : "posts"}`}</span>
             {lastPublishedAt ? <span>Last published <time dateTime={lastPublishedAt}>{formatDay(lastPublishedAt, publishedTimeZone(lastPublishedAt))}</time></span> : null}
             {failedCount ? (
               <span className="mq-series-failed">
@@ -104,9 +104,11 @@ export default function SeriesListClient({
       topbar={{ credits: {} }}
       showAccountSelector={false}
     >
-      <LibrarySwitch active="series" />
-      <h1 className="mq-h1-dup">Series</h1>
-      <SeriesList />
+      <div className="mq-series-index">
+        <LibrarySwitch active="series" />
+        <h1 className="mq-h1-dup">Series</h1>
+        <SeriesList />
+      </div>
     </RedesignShell>
   );
 }
