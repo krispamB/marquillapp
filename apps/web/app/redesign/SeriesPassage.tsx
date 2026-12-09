@@ -13,6 +13,7 @@ export default function SeriesPassage({
   actions,
   className = "",
   passageRef,
+  isTitleHidden = false,
   children,
 }: {
   id?: string;
@@ -23,6 +24,8 @@ export default function SeriesPassage({
   actions: ActionMenuItem[];
   className?: string;
   passageRef?: RefObject<HTMLLIElement | null>;
+  /** For a title that says nothing the facts don't: it stays for screen readers only. */
+  isTitleHidden?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -31,7 +34,7 @@ export default function SeriesPassage({
         <p className="mq-series-meta">{facts}</p>
         {actions.length ? <ActionMenu label={`Actions for ${title}`} items={actions} /> : null}
       </div>
-      <h2>{artifactId ? <Link href={`/artifacts/${encodeURIComponent(artifactId)}`}>{title}</Link> : title}</h2>
+      <h2 className={isTitleHidden ? "mq-sr-only" : undefined}>{artifactId ? <Link href={`/artifacts/${encodeURIComponent(artifactId)}`}>{title}</Link> : title}</h2>
       {children}
     </li>
   );

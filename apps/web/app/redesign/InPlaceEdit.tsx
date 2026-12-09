@@ -70,7 +70,8 @@ export function PageTextField({
     <div className="mq-page-text">
       <div className="mq-page-text-head">
         <label htmlFor={id}>{label}</label>
-        <span id={`${id}-count`} className={value.length > maxLength ? "is-over" : undefined}>
+        {/* Read out always, but shown only once the limit is near. */}
+        <span id={`${id}-count`} className={value.length > maxLength ? "is-over" : value.length < maxLength * 0.8 ? "mq-sr-only" : undefined}>
           {value.length.toLocaleString("en-US")} / {maxLength.toLocaleString("en-US")}
         </span>
       </div>

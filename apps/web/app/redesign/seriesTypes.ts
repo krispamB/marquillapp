@@ -63,7 +63,7 @@ export const failedEntriesLabel = (count: number) =>
 export const SERIES_LIMITS = { perUser: 50, name: 100, brief: 1000, whatItSaid: 600, howItWasTold: 400, entriesRead: 50, pasted: 50, pastedText: 3000, pastedLink: 1000 } as const;
 
 export const BRIEF_HINT =
-  "Say who the Series is for and what it covers. Mark reads this for every post, so a distinctive phrase here tends to turn up in all of them.";
+  "Mark reads the brief for every post in this Series, so a distinctive phrase here tends to turn up in all of them.";
 
 /** The Studio with this Series chosen. */
 export const studioHref = (seriesId: string) => `/artifacts/new?${new URLSearchParams({ series: seriesId })}`;
