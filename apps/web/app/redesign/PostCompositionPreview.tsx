@@ -4,8 +4,10 @@
 import { MoreHorizontal } from "lucide-react";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -21,6 +23,14 @@ type DragState = {
   scrollLeft: number;
 };
 
+function centeredScrollLeft(rail: HTMLElement, image: HTMLElement) {
+  const railRect = rail.getBoundingClientRect();
+  const imageRect = image.getBoundingClientRect();
+  const railCenter = railRect.left + railRect.width / 2;
+  const imageCenter = imageRect.left + imageRect.width / 2;
+  return rail.scrollLeft + imageCenter - railCenter;
+}
+
 function PostImageCarousel({
   media,
   previewUrls,
@@ -32,12 +42,34 @@ function PostImageCarousel({
   const imageRefs = useRef<Array<HTMLDivElement | null>>([]);
   const dragRef = useRef<DragState | null>(null);
   const scrollFrameRef = useRef<number | null>(null);
+  const currentIndexRef = useRef(0);
   const [currentImage, setCurrentImage] = useState(1);
+  const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => () => {
     if (scrollFrameRef.current !== null) cancelAnimationFrame(scrollFrameRef.current);
   }, []);
+
+  // A loaded ratio resizes its slide and shifts the ones after it, so put the current image back in the centre.
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    const image = imageRefs.current[currentIndexRef.current];
+    if (!rail || !image || dragRef.current) return;
+    // "auto" would follow the rail's smooth scroll-behavior.
+    rail.scrollTo({ left: centeredScrollLeft(rail, image), behavior: "instant" });
+  }, [imageRatios]);
+
+  function selectImage(index: number) {
+    currentIndexRef.current = index;
+    setCurrentImage(index + 1);
+  }
+
+  function handleImageLoad(id: string, { naturalWidth, naturalHeight }: HTMLImageElement) {
+    if (!naturalWidth || !naturalHeight) return;
+    const ratio = naturalWidth / naturalHeight;
+    setImageRatios((ratios) => (ratios[id] === ratio ? ratios : { ...ratios, [id]: ratio }));
+  }
 
   function closestImageIndex() {
     const rail = railRef.current;
@@ -65,7 +97,7 @@ function PostImageCarousel({
   function handleScroll() {
     if (scrollFrameRef.current !== null) cancelAnimationFrame(scrollFrameRef.current);
     scrollFrameRef.current = requestAnimationFrame(() => {
-      setCurrentImage(closestImageIndex() + 1);
+      selectImage(closestImageIndex());
       scrollFrameRef.current = null;
     });
   }
@@ -75,12 +107,8 @@ function PostImageCarousel({
     const image = imageRefs.current[index];
     if (!rail || !image) return;
 
-    const railRect = rail.getBoundingClientRect();
-    const imageRect = image.getBoundingClientRect();
-    const railCenter = railRect.left + railRect.width / 2;
-    const imageCenter = imageRect.left + imageRect.width / 2;
-    rail.scrollTo({ left: rail.scrollLeft + imageCenter - railCenter, behavior });
-    setCurrentImage(index + 1);
+    rail.scrollTo({ left: centeredScrollLeft(rail, image), behavior });
+    selectImage(index);
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -144,6 +172,7 @@ function PostImageCarousel({
             key={item.id}
             ref={(node) => { imageRefs.current[index] = node; }}
             className="mq-composition-media-slide"
+            style={imageRatios[item.id] ? { "--slide-ratio": imageRatios[item.id] } as CSSProperties : undefined}
             role="group"
             aria-label={`Image ${index + 1} of ${media.length}`}
           >
@@ -151,6 +180,7 @@ function PostImageCarousel({
               src={previewUrls[item.id]}
               alt={item.altText ?? item.title ?? `Attached image ${index + 1}`}
               draggable={false}
+              onLoad={(event) => handleImageLoad(item.id, event.currentTarget)}
             />
           </div>
         ))}

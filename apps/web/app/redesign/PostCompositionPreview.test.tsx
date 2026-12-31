@@ -70,6 +70,12 @@ function mockCarouselGeometry(view: ReturnType<typeof render>) {
   return { rail, slides };
 }
 
+function loadImage(element: HTMLElement, naturalWidth: number, naturalHeight: number) {
+  Object.defineProperty(element, "naturalWidth", { configurable: true, value: naturalWidth });
+  Object.defineProperty(element, "naturalHeight", { configurable: true, value: naturalHeight });
+  fireEvent.load(element);
+}
+
 beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, "scrollTo", {
     configurable: true,
@@ -132,6 +138,56 @@ describe("PostCompositionPreview media", () => {
     fireEvent.scroll(rail);
 
     await waitFor(() => expect(view.getByText("2/3")).toBeTruthy());
+  });
+
+  test("sizes each slide to its own image ratio once that image loads", () => {
+    const media = [image("image-1"), image("image-2")];
+    const view = render(
+      <PostCompositionPreview user={user} artifact={artifact} media={media} previewUrls={previewUrls(media)} />,
+    );
+    const slideRatios = () => view.getAllByRole("group").map((slide) => slide.style.getPropertyValue("--slide-ratio"));
+
+    // Unset, the stylesheet falls back to 4 / 5.
+    expect(slideRatios()).toEqual(["", ""]);
+
+    loadImage(view.getByAltText("Description for image-1"), 900, 1600);
+    expect(slideRatios()).toEqual(["0.5625", ""]);
+
+    loadImage(view.getByAltText("Description for image-2"), 1600, 800);
+    expect(slideRatios()).toEqual(["0.5625", "2"]);
+  });
+
+  test("keeps the fallback ratio when a loaded image reports no dimensions", () => {
+    const media = [image("image-1"), image("image-2")];
+    const view = render(
+      <PostCompositionPreview user={user} artifact={artifact} media={media} previewUrls={previewUrls(media)} />,
+    );
+
+    loadImage(view.getByAltText("Description for image-1"), 0, 0);
+    expect(view.getAllByRole("group")[0].style.getPropertyValue("--slide-ratio")).toBe("");
+  });
+
+  test("keeps the current image centered when an earlier image changes width on load", async () => {
+    const media = [image("image-1"), image("image-2"), image("image-3")];
+    const view = render(
+      <PostCompositionPreview user={user} artifact={artifact} media={media} previewUrls={previewUrls(media)} />,
+    );
+    const { rail, slides } = mockCarouselGeometry(view);
+    rail.scrollLeft = 100;
+    fireEvent.scroll(rail);
+    await waitFor(() => expect(view.getByText("2/3")).toBeTruthy());
+
+    // The first slide narrows by 60, so the second and third move left by 60.
+    slides.slice(1).forEach((slide, index) => {
+      Object.defineProperty(slide, "getBoundingClientRect", {
+        configurable: true,
+        value: () => rect((index + 1) * 100 - 60 - rail.scrollLeft + 10, 80),
+      });
+    });
+    loadImage(view.getByAltText("Description for image-1"), 100, 300);
+
+    expect(rail.scrollLeft).toBe(40);
+    expect(view.getByText("2/3")).toBeTruthy();
   });
 
   test("supports mouse dragging and settles on the nearest image", () => {

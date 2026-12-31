@@ -1652,13 +1652,17 @@ a.mq-storage-row-title:hover { color: var(--accent-ink); }
 @keyframes mq-pdf-shimmer { to { background-position-x: -200%; } }
 .mq-composition-media-grid { display: block; margin-top: 12px; overflow: hidden; background: var(--canvas-sub); }
 .mq-composition-media-grid img, .mq-composition-media-grid video { display: block; width: 100%; max-height: min(70vh, 560px); height: auto; object-fit: contain; }
-.mq-composition-media-carousel { position: relative; min-width: 0; margin-top: 12px; overflow: hidden; background: var(--canvas-sub); }
-.mq-composition-media-rail { display: flex; width: 100%; min-width: 0; align-items: stretch; gap: 10px; overflow-x: auto; padding: 10px 9% 12px; cursor: grab; scroll-behavior: smooth; scroll-padding-inline: 9%; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+.mq-composition-media-carousel { container-type: inline-size; position: relative; min-width: 0; margin-top: 12px; overflow: hidden; background: var(--canvas-sub); }
+.mq-composition-media-rail { display: flex; width: 100%; min-width: 0; align-items: center; gap: 10px; overflow-x: auto; padding: 10px 0 12px; cursor: grab; scroll-behavior: smooth; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
 .mq-composition-media-rail::-webkit-scrollbar { display: none; }
 .mq-composition-media-rail:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .mq-composition-media-rail.is-dragging { cursor: grabbing; scroll-behavior: auto; scroll-snap-type: none; user-select: none; }
-.mq-composition-media-slide { aspect-ratio: 4 / 5; min-width: 0; flex: 0 0 82%; overflow: hidden; border: 1px solid color-mix(in srgb, var(--ink-900) 14%, var(--line)); border-radius: var(--r-md); background: var(--surface); scroll-snap-align: center; scroll-snap-stop: always; }
-.mq-composition-media-slide img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+/* --slide-ratio is the image's own width / height, set once it loads. Height is explicit because WebKit counts the border in aspect-ratio. */
+.mq-composition-media-slide { --slide-width: min(82cqw, min(70vh, 560px) * var(--slide-ratio, 0.8)); --slide-inset: calc((100cqw - var(--slide-width) - 2px) / 2); box-sizing: content-box; width: var(--slide-width); height: calc(var(--slide-width) / var(--slide-ratio, 0.8)); flex: none; overflow: hidden; border: 1px solid color-mix(in srgb, var(--ink-900) 14%, var(--line)); border-radius: var(--r-md); background: var(--surface); scroll-snap-align: center; scroll-snap-stop: always; }
+/* The end slides need room to reach the centre of the rail, where they snap and are counted. */
+.mq-composition-media-slide:first-child { margin-inline-start: var(--slide-inset); }
+.mq-composition-media-slide:last-child { margin-inline-end: var(--slide-inset); }
+.mq-composition-media-slide img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .mq-composition-media-count { position: absolute; top: 20px; right: 18px; z-index: 2; min-width: 42px; padding: 7px 9px; border-radius: var(--r-sm); background: rgba(255,255,255,.9); box-shadow: 0 1px 5px rgba(0,0,0,.16); color: #15171a; font: 600 var(--fs-xs)/1 var(--font-inter); text-align: center; backdrop-filter: blur(5px); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .mq-composition-media-rail { scroll-behavior: auto; } }
 .mq-artifact-picker-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgba(11,12,14,.66); backdrop-filter: blur(2px); }
